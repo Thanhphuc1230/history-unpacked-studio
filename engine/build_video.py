@@ -1,0 +1,1090 @@
+"""Build an MP4 video from timestamped images and an audio narration track."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass
+from pathlib import Path
+
+FILENAME_PATTERN = re.compile(r"^(\d+)_\[(\d{2})(\d{2})\]")
+IMAGE_EXTENSIONS = {".webp", ".png", ".jpg", ".jpeg"}
+
+
+@dataclass(frozen=True)
+class Slide:
+    index: int
+    start_sec: float
+    path: Path
+
+
+def probe_audio_duration(audio_path: Path) -> float:
+    """Return the exact duration of the audio file in seconds using ffprobe."""
+    cmd = [
+        "ffprobe",
+        "-v",
+        "error",
+        "-show_entries",
+        "format=duration",
+        "-of",
+        "default=noprint_wrappers=1:nokey=1",
+        str(audio_path),
+    ]
+    result = subprocess.run(cmd, capture_output=True, text=True, check=True)
+    return float(result.stdout.strip())
+
+
+def parse_slides(images_dir: Path) -> list[Slide]:
+    """Scan images_dir and parse sequence index and [MMSS] start timestamp."""
+    if not images_dir.is_dir():
+        raise FileNotFoundError(f"Images directory not found: {images_dir}")
+
+    slides: list[Slide] = []
+    skipped: list[str] = []
+
+    for entry in sorted(images_dir.iterdir()):
+        if not entry.is_file() or entry.suffix.lower() not in IMAGE_EXTENSIONS:
+            continue
+        match = FILENAME_PATTERN.match(entry.name)
+        if not match:
+            skipped.append(entry.name)
+            continue
+        idx = int(match.group(1))
+        minutes = int(match.group(2))
+        seconds = int(match.group(3))
+        if seconds >= 60:
+            raise ValueError(f"Invalid timestamp seconds (>= 60) in file: {entry.name}")
+        slides.append(Slide(index=idx, start_sec=float(minutes * 60 + seconds), path=entry.resolve()))
+
+    if skipped:
+        print(f"Warning: skipped {len(skipped)} file(s) without [MMSS] prefix: {skipped[:3]}", file=sys.stderr)
+
+    if not slides:
+        raise ValueError(f"No valid timestamped images found in {images_dir}")
+
+    slides.sort(key=lambda s: (s.start_sec, s.index))
+
+    for prev, curr in zip(slides, slides[1:]):
+        if curr.start_sec <= prev.start_sec:
+            raise ValueError(
+                f"Non-increasing timestamp: {prev.path.name} ({prev.start_sec}s) >= {curr.path.name} ({curr.start_sec}s)"
+            )
+
+    return slides
+
+
+def build_timeline(slides: list[Slide], audio_duration: float) -> list[tuple[Path, float]]:
+    """Compute (image_path, duration_sec) pairs covering the full audio duration."""
+    if audio_duration <= slides[-1].start_sec:
+        raise ValueError(
+            f"Audio duration ({audio_duration:.3f}s) must exceed last slide start ({slides[-1].start_sec:.3f}s)"
+        )
+
+    timeline: list[tuple[Path, float]] = []
+    for i, slide in enumerate(slides):
+        start_sec = slide.start_sec
+        if i == 0 and start_sec > 0.0:
+            print(
+                f"Warning: first slide '{slide.path.name}' starts at {start_sec:.3f}s (> 0s); extending from 0.0s.",
+                file=sys.stderr,
+            )
+            start_sec = 0.0
+        end_sec = slides[i + 1].start_sec if i + 1 < len(slides) else audio_duration
+        duration = end_sec - start_sec
+        timeline.append((slide.path, duration))
+    return timeline
+
+
+def escape_concat_path(path: Path) -> str:
+    """Escape a file path for FFmpeg concat demuxer single-quoted syntax."""
+    posix = path.as_posix()
+    return posix.replace("'", r"'\''")
+
+
+DEFAULT_WATERMARK_MASK = Path(__file__).resolve().parent / "gemini_watermark_mask.npy"
+WATERMARK_REF_W = 1376
+WATERMARK_REF_H = 768
+WATERMARK_X0 = 1216
+WATERMARK_Y0 = 608
+
+
+def clean_watermark_timeline(
+    timeline: list[tuple[Path, float]],
+    mask_path: Path,
+    work_dir: Path,
+) -> list[tuple[Path, float]]:
+    """Remove the Gemini star watermark from each slide in parallel via inverse alpha blending."""
+    import numpy as np
+    from PIL import Image
+
+    alpha_ref = np.load(mask_path).astype(np.float32)
+    mh, mw = alpha_ref.shape
+    cleaned_dir = work_dir / "cleaned_frames"
+    cleaned_dir.mkdir(parents=True, exist_ok=True)
+    scaled_cache: dict[tuple[int, int], tuple[int, int, int, int, "np.ndarray"]] = {}
+
+    def get_roi_params(w: int, h: int) -> tuple[int, int, int, int, "np.ndarray"]:
+        if (w, h) in scaled_cache:
+            return scaled_cache[(w, h)]
+        if (w, h) == (WATERMARK_REF_W, WATERMARK_REF_H):
+            res = (WATERMARK_X0, WATERMARK_Y0, mw, mh, alpha_ref)
+        else:
+            sx, sy = w / WATERMARK_REF_W, h / WATERMARK_REF_H
+            x0 = int(round(WATERMARK_X0 * sx))
+            y0 = int(round(WATERMARK_Y0 * sy))
+            tw = max(1, int(round(mw * sx)))
+            th = max(1, int(round(mh * sy)))
+            yy = (np.linspace(0, mh - 1, th)).astype(int)
+            xx = (np.linspace(0, mw - 1, tw)).astype(int)
+            res = (x0, y0, tw, th, alpha_ref[np.ix_(yy, xx)])
+        scaled_cache[(w, h)] = res
+        return res
+
+    def process_one(item: tuple[int, Path, float]) -> tuple[Path, float]:
+        i, img_path, duration = item
+        with Image.open(img_path) as im:
+            rgb = im.convert("RGB")
+            arr = np.asarray(rgb, dtype=np.float32).copy()
+
+        h, w, _ = arr.shape
+        x0, y0, tw, th, alpha = get_roi_params(w, h)
+        if y0 + th <= h and x0 + tw <= w:
+            roi = arr[y0 : y0 + th, x0 : x0 + tw]
+            a3 = alpha[:, :, None]
+            arr[y0 : y0 + th, x0 : x0 + tw] = np.clip((roi - 255.0 * a3) / (1.0 - a3), 0.0, 255.0)
+
+        out_path = cleaned_dir / f"{i:04d}.png"
+        Image.fromarray(arr.astype(np.uint8), mode="RGB").save(out_path, format="PNG", compress_level=1)
+        return out_path, duration
+
+    workers = min(8, os.cpu_count() or 4)
+    tasks = [(i, p, d) for i, (p, d) in enumerate(timeline)]
+    with ThreadPoolExecutor(max_workers=workers) as pool:
+        return list(pool.map(process_one, tasks))
+
+
+def validate_prompts_file(prompts_path: Path, slides: list[Slide]) -> None:
+    """Check that image prompt timestamps match the slide sequence and warn on mismatches."""
+    if not prompts_path.is_file():
+        print(f"Warning: prompts file not found: {prompts_path}", file=sys.stderr)
+        return
+    prompt_times: list[float] = []
+    for line in prompts_path.read_text(encoding="utf-8", errors="ignore").splitlines():
+        m = re.match(r"^\s*\[(\d{2}):(\d{2})\]", line)
+        if m:
+            prompt_times.append(float(int(m.group(1)) * 60 + int(m.group(2))))
+    if not prompt_times:
+        print(f"Warning: no [MM:SS] timestamps found in {prompts_path.name}", file=sys.stderr)
+        return
+    slide_times = [s.start_sec for s in slides]
+    if len(prompt_times) != len(slide_times):
+        print(
+            f"Warning: prompts count ({len(prompt_times)}) != images count ({len(slide_times)})",
+            file=sys.stderr,
+        )
+    else:
+        diffs = sum(1 for a, b in zip(prompt_times, slide_times) if abs(a - b) > 0.5)
+        if diffs:
+            print(f"Warning: {diffs} timestamp mismatch(es) between prompts and image filenames.", file=sys.stderr)
+        else:
+            print(f"Prompts verified: {len(prompt_times)} timestamps match images 100%.")
+
+
+def write_concat_file(timeline: list[tuple[Path, float]], target: Path) -> None:
+    """Write an ffconcat v1.0 manifest with exact per-slide durations."""
+    lines = ["ffconcat version 1.0"]
+    for img_path, duration in timeline:
+        escaped = escape_concat_path(img_path)
+        lines.append(f"file '{escaped}'")
+        lines.append(f"duration {duration:.6f}")
+    # FFmpeg concat demuxer requires repeating the final file without duration.
+    lines.append(f"file '{escape_concat_path(timeline[-1][0])}'")
+    target.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+
+def format_srt_timestamp(seconds: float) -> str:
+    """Format seconds as HH:MM:SS,mmm for SRT subtitles."""
+    total_ms = max(0, int(round(seconds * 1000)))
+    hours, rem = divmod(total_ms, 3_600_000)
+    minutes, rem = divmod(rem, 60_000)
+    secs, ms = divmod(rem, 1000)
+    return f"{hours:02d}:{minutes:02d}:{secs:02d},{ms:03d}"
+
+
+def wrap_subtitle_text(text: str, max_line_chars: int = 42) -> str:
+    """Wrap a subtitle cue into at most two balanced lines when it exceeds max_line_chars."""
+    clean = " ".join(text.strip().split())
+    if len(clean) <= max_line_chars:
+        return clean
+    words = clean.split(" ")
+    mid = len(clean) / 2
+    best_idx = 1
+    best_diff = float("inf")
+    running = 0
+    for i, word in enumerate(words[:-1], start=1):
+        running += len(word) + (1 if i > 1 else 0)
+        diff = abs(running - mid)
+        if diff < best_diff:
+            best_diff = diff
+            best_idx = i
+    line1 = " ".join(words[:best_idx])
+    line2 = " ".join(words[best_idx:])
+    return f"{line1}\n{line2}"
+
+
+PROMPT_STOPWORDS = {
+    "I", "A", "An", "The", "In", "On", "At", "To", "Of", "For", "And", "But", "Or",
+    "If", "It", "Is", "As", "By", "So", "Yet", "No", "Not", "You", "Your", "They",
+    "Their", "There", "This", "That", "These", "Those", "When", "Where", "What",
+    "Why", "How", "Even", "Most", "Many", "Some", "Each", "More", "Much", "One",
+    "Two", "Three", "Today", "Now", "Then", "Here", "All", "Just", "Only", "Still",
+    "Think", "Picture", "Across", "Around", "Without", "Inside", "Outside",
+}
+
+
+def build_whisper_prompt(script_path: Path | None) -> str | None:
+    """Extract proper nouns, numbers, hyphenated, and ALL-CAPS terms from script_path."""
+    if script_path is None or not script_path.is_file():
+        return None
+    text = script_path.read_text(encoding="utf-8", errors="ignore")
+    seen: list[str] = []
+
+    def add_token(tok: str) -> None:
+        cleaned = tok.strip(".,!?;:\"'()[]")
+        if not cleaned or cleaned in PROMPT_STOPWORDS or cleaned in seen:
+            return
+        seen.append(cleaned)
+
+    # 1. Words with digits, hyphens, or ALL-CAPS (2+ chars).
+    for tok in re.findall(r"\b(?:[A-Z0-9]{2,}|[A-Za-z0-9]+-[A-Za-z0-9-]+|[A-Za-z]*\d+[A-Za-z0-9]*)\b", text):
+        add_token(tok)
+        if len(seen) >= 60:
+            return ", ".join(seen)
+
+    # 2. Capitalized words NOT at the start of a sentence.
+    for sentence in re.split(r"(?<=[.!?])\s+|\n+", text):
+        words = sentence.strip().split()
+        for tok in words[1:]:
+            if re.match(r"^[A-Z][a-zA-Z'-]+", tok):
+                add_token(tok)
+                if len(seen) >= 60:
+                    return ", ".join(seen)
+
+    return ", ".join(seen) if seen else None
+
+
+def load_audio_16k_mono(audio_path: Path) -> "np.ndarray":
+    """Decode audio_path to a 16 kHz mono float32 numpy array using ffmpeg."""
+    import numpy as np
+
+    cmd = [
+        "ffmpeg",
+        "-v",
+        "error",
+        "-i",
+        str(audio_path),
+        "-f",
+        "f32le",
+        "-acodec",
+        "pcm_f32le",
+        "-ac",
+        "1",
+        "-ar",
+        "16000",
+        "pipe:1",
+    ]
+    result = subprocess.run(cmd, capture_output=True, check=True)
+    return np.frombuffer(result.stdout, dtype=np.float32)
+
+
+def split_into_cues(
+    words: list[dict[str, float | str]],
+    max_line_chars: int = 42,
+    max_lines: int = 2,
+    max_duration: float = 5.0,
+) -> list[tuple[float, float, str]]:
+    """Group word-level timestamps into cues of at most 2 lines x 42 chars and 5.0s."""
+    cues: list[tuple[float, float, str]] = []
+    buf_words: list[str] = []
+    cue_start: float | None = None
+    cue_end: float = 0.0
+
+    def fits_limits(candidate_words: list[str]) -> bool:
+        wrapped = wrap_subtitle_text(" ".join(candidate_words), max_line_chars=max_line_chars)
+        lines = wrapped.split("\n")
+        return len(lines) <= max_lines and all(len(line) <= max_line_chars for line in lines)
+
+    def flush() -> None:
+        nonlocal buf_words, cue_start, cue_end
+        if buf_words and cue_start is not None:
+            wrapped = wrap_subtitle_text(" ".join(buf_words), max_line_chars=max_line_chars)
+            cues.append((cue_start, cue_end, wrapped))
+        buf_words = []
+        cue_start = None
+
+    for w in words:
+        token = str(w["word"]).strip()
+        if not token:
+            continue
+        w_start = float(w["start"])
+        w_end = float(w["end"])
+        if cue_start is None:
+            cue_start = w_start
+
+        candidate = buf_words + [token]
+        projected_dur = w_end - cue_start
+        if buf_words and (projected_dur > max_duration or not fits_limits(candidate)):
+            flush()
+            cue_start = w_start
+
+        buf_words.append(token)
+        cue_end = w_end
+
+        if token[-1] in ".?!" or (token[-1] in ",;:" and len(" ".join(buf_words)) >= max_line_chars):
+            flush()
+
+    flush()
+    return cues
+
+
+def get_transcript_cache_path(output_path: Path) -> Path:
+    """Return the sidecar transcript JSON path next to output_path."""
+    return Path(f"{output_path}.transcript.json")
+
+
+def load_or_transcribe_words(
+    audio_path: Path,
+    transcript_path: Path,
+    model_name: str = "small.en",
+    language: str = "en",
+    script_path: Path | None = None,
+) -> list[dict[str, float | str]]:
+    """Load cached word timestamps from JSON if audio is unchanged, else run Whisper."""
+    stat = audio_path.stat()
+    audio_size = stat.st_size
+    audio_mtime = stat.st_mtime
+
+    if transcript_path.is_file():
+        try:
+            cached = json.loads(transcript_path.read_text(encoding="utf-8"))
+            if (
+                cached.get("audio_size") == audio_size
+                and cached.get("audio_mtime") == audio_mtime
+                and cached.get("language") == language
+                and isinstance(cached.get("words"), list)
+            ):
+                print(f"Using cached transcript: {transcript_path.name}")
+                return cached["words"]
+        except (json.JSONDecodeError, OSError):
+            pass
+
+    from faster_whisper import WhisperModel
+
+    effective_model = model_name
+    if language != "en" and effective_model.endswith(".en"):
+        effective_model = effective_model[:-3]
+
+    audio_array = load_audio_16k_mono(audio_path)
+    model = WhisperModel(effective_model, device="cpu", compute_type="int8")
+    prompt = build_whisper_prompt(script_path)
+    segments, _info = model.transcribe(
+        audio_array,
+        language=language,
+        vad_filter=True,
+        word_timestamps=True,
+        initial_prompt=prompt,
+    )
+
+    words: list[dict[str, float | str]] = []
+    for seg in segments:
+        seg_words = getattr(seg, "words", None) or []
+        if seg_words:
+            for w in seg_words:
+                tok = w.word.strip()
+                if tok:
+                    words.append({"start": float(w.start), "end": float(w.end), "word": tok})
+        else:
+            tok = seg.text.strip()
+            if tok:
+                words.append({"start": float(seg.start), "end": float(seg.end), "word": tok})
+
+    payload = {
+        "audio_size": audio_size,
+        "audio_mtime": audio_mtime,
+        "language": language,
+        "model": effective_model,
+        "words": words,
+    }
+    transcript_path.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+    return words
+
+
+def generate_srt(
+    audio_path: Path,
+    srt_path: Path,
+    transcript_path: Path,
+    model_name: str = "small.en",
+    language: str = "en",
+    script_path: Path | None = None,
+) -> int:
+    """Transcribe audio_path (or load cached transcript) and write an SRT file."""
+    words = load_or_transcribe_words(
+        audio_path=audio_path,
+        transcript_path=transcript_path,
+        model_name=model_name,
+        language=language,
+        script_path=script_path,
+    )
+    cues: list[str] = []
+    for idx, (start_sec, end_sec, text) in enumerate(split_into_cues(words), start=1):
+        if not text:
+            continue
+        start = format_srt_timestamp(start_sec)
+        end = format_srt_timestamp(end_sec)
+        cues.append(f"{idx}\n{start} --> {end}\n{text}\n")
+
+    srt_path.write_text("\n".join(cues), encoding="utf-8")
+    return len(cues)
+
+
+def format_mmss(seconds: float) -> str:
+    """Format seconds as [MM:SS.ss] for human-readable reports."""
+    mins, secs = divmod(max(0.0, seconds), 60.0)
+    return f"[{int(mins):02d}:{secs:05.2f}]"
+
+
+def average_hash(path: Path, size: int = 16) -> str:
+    """Compute a 16x16 grayscale average hash bitstring using Pillow."""
+    from PIL import Image
+
+    with Image.open(path) as img:
+        gray = img.convert("L").resize((size, size), Image.Resampling.BILINEAR)
+        pixels = list(gray.get_flattened_data() if hasattr(gray, "get_flattened_data") else gray.getdata())
+    mean_val = sum(pixels) / len(pixels)
+    return "".join("1" if p >= mean_val else "0" for p in pixels)
+
+
+def hamming_distance(hash_a: str, hash_b: str) -> int:
+    """Return the Hamming distance between two equal-length bitstrings."""
+    return sum(a != b for a, b in zip(hash_a, hash_b))
+
+
+def find_short_slides(
+    timeline: list[tuple[Path, float]],
+    min_duration: float,
+) -> list[tuple[int, Path, float, float]]:
+    """Return (index, path, start_sec, duration) for slides shorter than min_duration."""
+    short: list[tuple[int, Path, float, float]] = []
+    cursor = 0.0
+    for idx, (path, dur) in enumerate(timeline):
+        if dur < min_duration:
+            short.append((idx, path, cursor, dur))
+        cursor += dur
+    return short
+
+
+def merge_short_slides(
+    timeline: list[tuple[Path, float]],
+    min_duration: float,
+) -> list[tuple[Path, float]]:
+    """Merge slides shorter than min_duration into the preceding slide."""
+    if not timeline:
+        return timeline
+    merged: list[tuple[Path, float]] = [timeline[0]]
+    for path, dur in timeline[1:]:
+        if dur < min_duration:
+            prev_path, prev_dur = merged[-1]
+            merged[-1] = (prev_path, prev_dur + dur)
+        else:
+            merged.append((path, dur))
+    return merged
+
+
+def find_duplicate_slides(
+    timeline: list[tuple[Path, float]],
+    dup_threshold: int,
+) -> list[tuple[int, Path, Path, float, int]]:
+    """Return consecutive slide pairs whose average_hash Hamming distance <= dup_threshold."""
+    if len(timeline) < 2:
+        return []
+    hashes = [average_hash(path) for path, _ in timeline]
+    dups: list[tuple[int, Path, Path, float, int]] = []
+    cursor = timeline[0][1]
+    for idx in range(1, len(timeline)):
+        dist = hamming_distance(hashes[idx - 1], hashes[idx])
+        if dist <= dup_threshold:
+            dups.append((idx, timeline[idx - 1][0], timeline[idx][0], cursor, dist))
+        cursor += timeline[idx][1]
+    return dups
+
+
+def merge_duplicate_slides(
+    timeline: list[tuple[Path, float]],
+    dup_threshold: int,
+) -> list[tuple[Path, float]]:
+    """Drop the second slide in consecutive near-duplicate pairs, extending the first."""
+    if len(timeline) < 2:
+        return timeline
+    hashes = [average_hash(path) for path, _ in timeline]
+    merged: list[tuple[Path, float]] = [timeline[0]]
+    last_kept_hash = hashes[0]
+    for idx in range(1, len(timeline)):
+        path, dur = timeline[idx]
+        if hamming_distance(last_kept_hash, hashes[idx]) <= dup_threshold:
+            prev_path, prev_dur = merged[-1]
+            merged[-1] = (prev_path, prev_dur + dur)
+        else:
+            merged.append((path, dur))
+            last_kept_hash = hashes[idx]
+    return merged
+
+
+def extract_speech_pauses(words: list[dict[str, float | str]]) -> list[float]:
+    """Return midpoints of pauses between consecutive subtitle cues."""
+    cues = split_into_cues(words)
+    pauses: list[float] = []
+    for ( _s1, e1, _t1), (s2, _e2, _t2) in zip(cues, cues[1:]):
+        if s2 >= e1:
+            pauses.append((e1 + s2) / 2.0)
+    return pauses
+
+
+def snap_timeline_to_speech(
+    timeline: list[tuple[Path, float]],
+    pauses: list[float],
+    snap_window: float,
+) -> tuple[list[tuple[Path, float]], list[tuple[Path, float, float]]]:
+    """Snap slide start times within +-snap_window to the nearest speech pause midpoint."""
+    if len(timeline) < 2 or not pauses:
+        return timeline, []
+
+    total_dur = sum(d for _, d in timeline)
+    starts: list[float] = []
+    cursor = 0.0
+    for _, dur in timeline:
+        starts.append(cursor)
+        cursor += dur
+
+    new_starts = list(starts)
+    changes: list[tuple[Path, float, float]] = []
+    for i in range(1, len(starts)):
+        orig = starts[i]
+        candidates = [p for p in pauses if abs(p - orig) <= snap_window]
+        if not candidates:
+            continue
+        best = min(candidates, key=lambda p: abs(p - orig))
+        min_allowed = new_starts[i - 1] + 0.1
+        max_allowed = (starts[i + 1] - 0.1) if i + 1 < len(starts) else (total_dur - 0.1)
+        if min_allowed < best < max_allowed and abs(best - orig) > 1e-3:
+            new_starts[i] = best
+            changes.append((timeline[i][0], orig, best))
+
+    snapped: list[tuple[Path, float]] = []
+    for i, (path, _) in enumerate(timeline):
+        end_t = new_starts[i + 1] if i + 1 < len(new_starts) else total_dur
+        snapped.append((path, end_t - new_starts[i]))
+    return snapped, changes
+
+
+def run_lint_report(
+    timeline: list[tuple[Path, float]],
+    min_duration: float,
+    dup_threshold: int,
+    pauses: list[float] | None,
+    snap_window: float,
+) -> None:
+    """Print short-scene, near-duplicate, and speech-snap reports for the timeline."""
+    short = find_short_slides(timeline, min_duration)
+    print(f"\n[LINT 1] Short slides (< {min_duration:.2f}s): {len(short)}")
+    for _idx, path, start_s, dur in short:
+        print(f"  - {format_mmss(start_s)} {path.name}: {dur:.2f}s")
+
+    dups = find_duplicate_slides(timeline, dup_threshold)
+    print(f"\n[LINT 2] Consecutive near-duplicates (Hamming <= {dup_threshold}): {len(dups)}")
+    for _idx, prev_p, curr_p, start_s, dist in dups:
+        print(f"  - {format_mmss(start_s)} dist={dist}: {prev_p.name} -> {curr_p.name}")
+
+    if pauses is not None:
+        _, changes = snap_timeline_to_speech(timeline, pauses, snap_window)
+        print(f"\n[LINT 3] Cut points snappable to speech pauses (+-{snap_window:.2f}s): {len(changes)}")
+        for path, before, after in changes:
+            print(f"  - {path.name}: {before:.2f}s -> {after:.2f}s ({after - before:+.2f}s)")
+    else:
+        print("\n[LINT 3] Speech pauses: skipped (no transcript JSON found; run --srt-only first).")
+
+
+def build_video_filter(
+    fps: int,
+    resolution: str,
+    hardsub_srt: Path | None = None,
+    sub_size: int = 16,
+) -> str:
+    """Build the FFmpeg video filter chain."""
+    filters: list[str] = []
+    width, height = 1920, 1080
+    if resolution != "source":
+        width_str, height_str = resolution.lower().split("x", maxsplit=1)
+        width, height = int(width_str), int(height_str)
+        filters.append(
+            f"scale={width}:{height}:force_original_aspect_ratio=increase:flags=lanczos:out_color_matrix=bt709"
+        )
+        filters.append(f"crop={width}:{height}")
+        filters.append("setsar=1")
+    filters.append(f"fps={fps}")
+    if hardsub_srt is not None:
+        # FFmpeg subtitles filter requires escaping colons and backslashes on Windows.
+        escaped_srt = hardsub_srt.resolve().as_posix().replace(":", r"\:").replace("'", r"\'")
+        margin_v = max(20, int(round(height * 0.04)))
+        orig_opt = f":original_size={width}x{height}" if resolution != "source" else ""
+        filters.append(
+            f"subtitles='{escaped_srt}'{orig_opt}:force_style='FontSize={sub_size},OutlineColour=&H80000000,BorderStyle=3,Outline=1,MarginV={margin_v}'"
+        )
+    filters.append("setparams=color_primaries=bt709:color_trc=bt709:colorspace=bt709")
+    filters.append("format=yuv420p")
+    return ",".join(filters)
+
+
+def trim_timeline(timeline: list[tuple[Path, float]], limit_seconds: float) -> list[tuple[Path, float]]:
+    """Trim timeline to at most limit_seconds for quick test renders."""
+    trimmed: list[tuple[Path, float]] = []
+    remaining = limit_seconds
+    for path, dur in timeline:
+        if remaining <= 0:
+            break
+        take = min(dur, remaining)
+        if take > 0:
+            trimmed.append((path, take))
+        remaining -= take
+    return trimmed
+
+
+def parse_resolution(resolution: str, sample_image: Path | None = None) -> tuple[int, int]:
+    """Parse WxH resolution string or probe sample_image when resolution == 'source'."""
+    if resolution != "source":
+        w_str, h_str = resolution.lower().split("x", maxsplit=1)
+        return int(w_str), int(h_str)
+    if sample_image is not None:
+        from PIL import Image
+
+        with Image.open(sample_image) as img:
+            return img.size
+    return 1920, 1080
+
+
+def detect_video_encoder(preferred: str = "auto") -> str:
+    """Return 'h264_qsv' when hardware QSV is available and requested, else 'libx264'."""
+    if preferred == "libx264":
+        return "libx264"
+    if preferred in {"auto", "h264_qsv"}:
+        res = subprocess.run(
+            ["ffmpeg", "-y", "-v", "error", "-f", "lavfi", "-i", "color=c=black:s=64x64:d=0.05", "-c:v", "h264_qsv", "-f", "null", "-"],
+            capture_output=True,
+        )
+        if res.returncode == 0:
+            return "h264_qsv"
+    return "libx264"
+
+
+def build_encoder_args(encoder: str, fps: int, preset: str, crf: int, stillimage: bool) -> list[str]:
+    """Build FFmpeg H.264 encoder flags for libx264 or h264_qsv."""
+    common = [
+        "-g",
+        str(fps * 2),
+        "-colorspace",
+        "bt709",
+        "-color_primaries",
+        "bt709",
+        "-color_trc",
+        "bt709",
+    ]
+    if encoder == "h264_qsv":
+        return ["-c:v", "h264_qsv", "-preset", "faster", "-global_quality", str(crf), "-look_ahead", "0", *common]
+    tune = ["-tune", "stillimage"] if stillimage else []
+    return ["-c:v", "libx264", *tune, "-preset", preset, "-crf", str(crf), *common]
+
+
+def render_zoom_segments(
+    timeline: list[tuple[Path, float]],
+    work_dir: Path,
+    fps: int,
+    width: int,
+    height: int,
+    zoom_factor: float,
+    preset: str,
+    crf: int,
+    encoder: str = "libx264",
+) -> Path:
+    """Render each slide as a slow-zoom MP4 segment in parallel and return the concat manifest."""
+    seg_dir = work_dir / "zoom_segments"
+    seg_dir.mkdir(parents=True, exist_ok=True)
+    enc_args = build_encoder_args(encoder, fps, preset, crf, stillimage=False)
+
+    def render_one(item: tuple[int, Path, float]) -> Path:
+        i, img_path, dur = item
+        frames = max(1, int(round(dur * fps)))
+        denom = max(1, frames - 1)
+        if i % 2 == 0:
+            z_expr = f"1.0+({zoom_factor - 1.0:.6f})*on/{denom}"
+        else:
+            z_expr = f"{zoom_factor:.6f}-({zoom_factor - 1.0:.6f})*on/{denom}"
+
+        vf = (
+            f"scale=3840:2160:force_original_aspect_ratio=increase:flags=lanczos:out_color_matrix=bt709,"
+            f"crop=3840:2160,"
+            f"zoompan=z='{z_expr}':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d={frames}:s={width}x{height}:fps={fps},"
+            f"setsar=1,setparams=color_primaries=bt709:color_trc=bt709:colorspace=bt709,format=yuv420p"
+        )
+        seg_path = seg_dir / f"seg_{i:04d}.mp4"
+        cmd = [
+            "ffmpeg",
+            "-y",
+            "-v",
+            "error",
+            "-loop",
+            "1",
+            "-i",
+            str(img_path),
+            "-vf",
+            vf,
+            "-t",
+            f"{frames / fps:.6f}",
+            *enc_args,
+            "-an",
+            str(seg_path),
+        ]
+        subprocess.run(cmd, check=True)
+        return seg_path
+
+    workers = min(4, os.cpu_count() or 2)
+    tasks = [(i, p, d) for i, (p, d) in enumerate(timeline)]
+    with ThreadPoolExecutor(max_workers=workers) as pool:
+        seg_paths = list(pool.map(render_one, tasks))
+
+    concat_path = work_dir / "zoom_concat.txt"
+    lines = ["ffconcat version 1.0"]
+    for sp in seg_paths:
+        lines.append(f"file '{escape_concat_path(sp)}'")
+    concat_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    return concat_path
+
+
+def render_video(
+    concat_file: Path,
+    audio_path: Path,
+    output_path: Path,
+    fps: int,
+    resolution: str,
+    preset: str,
+    crf: int,
+    total_duration: float,
+    loudness: float = -14.0,
+    hardsub_srt: Path | None = None,
+    sub_size: int = 16,
+    music_path: Path | None = None,
+    music_db: float = -24.0,
+    zoom_mode: bool = False,
+    limit_seconds: float | None = None,
+    encoder: str = "libx264",
+) -> None:
+    """Invoke FFmpeg to render the final MP4 video with optional music mixing and loudness norm."""
+    cmd: list[str] = [
+        "ffmpeg",
+        "-y",
+        "-f",
+        "concat",
+        "-safe",
+        "0",
+        "-i",
+        str(concat_file),
+        "-i",
+        str(audio_path),
+    ]
+    if music_path is not None:
+        cmd.extend(["-stream_loop", "-1", "-i", str(music_path)])
+
+    if zoom_mode and hardsub_srt is None:
+        cmd.extend(["-map", "0:v", "-c:v", "copy"])
+    else:
+        if zoom_mode and hardsub_srt is not None:
+            width, height = parse_resolution(resolution)
+            escaped_srt = hardsub_srt.resolve().as_posix().replace(":", r"\:").replace("'", r"\'")
+            margin_v = max(20, int(round(height * 0.04)))
+            vf = (
+                f"subtitles='{escaped_srt}':original_size={width}x{height}:"
+                f"force_style='FontSize={sub_size},OutlineColour=&H80000000,BorderStyle=3,Outline=1,MarginV={margin_v}',"
+                f"setparams=color_primaries=bt709:color_trc=bt709:colorspace=bt709,format=yuv420p"
+            )
+            stillimage = False
+        else:
+            vf = build_video_filter(fps=fps, resolution=resolution, hardsub_srt=hardsub_srt, sub_size=sub_size)
+            stillimage = True
+        enc_args = build_encoder_args(encoder, fps, preset, crf, stillimage=stillimage)
+        cmd.extend(["-map", "0:v", "-vf", vf, *enc_args])
+
+    if music_path is not None:
+        fade_out_start = max(0.0, total_duration - 3.0)
+        fc = (
+            f"[2:a]volume={music_db}dB,afade=t=in:st=0:d=2,afade=t=out:st={fade_out_start:.3f}:d=3[bg];"
+            f"[1:a][bg]amix=inputs=2:duration=first:dropout_transition=2:normalize=0[mixed]"
+        )
+        if loudness != 0:
+            fc += f";[mixed]loudnorm=I={loudness}:TP=-1.5:LRA=11[aout]"
+            cmd.extend(["-filter_complex", fc, "-map", "[aout]", "-ar", "48000"])
+        else:
+            cmd.extend(["-filter_complex", fc, "-map", "[mixed]"])
+    else:
+        cmd.extend(["-map", "1:a"])
+        if loudness != 0:
+            cmd.extend(["-af", f"loudnorm=I={loudness}:TP=-1.5:LRA=11", "-ar", "48000"])
+
+    if limit_seconds is not None:
+        cmd.extend(["-t", f"{limit_seconds:.3f}"])
+
+    cmd.extend([
+        "-c:a",
+        "aac",
+        "-b:a",
+        "192k",
+        "-movflags",
+        "+faststart",
+        "-shortest",
+        str(output_path),
+    ])
+    subprocess.run(cmd, check=True)
+
+
+def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
+    parser = argparse.ArgumentParser(
+        description="Assemble timestamped images (NNN_[MMSS]-...) and audio into an MP4 video."
+    )
+    parser.add_argument("--images", type=Path, default=Path("image"), help="Directory of timestamped images.")
+    parser.add_argument("--audio", type=Path, default=Path("voice.mp3"), help="Narration audio file.")
+    parser.add_argument("--output", type=Path, default=Path("output.mp4"), help="Output MP4 file path.")
+    parser.add_argument("--fps", type=int, default=30, help="Output video frame rate (default: 30).")
+    parser.add_argument(
+        "--resolution",
+        default="1920x1080",
+        help="Output WxH resolution or 'source' to keep original size (default: 1920x1080).",
+    )
+    parser.add_argument("--preset", default="veryfast", help="x264 encoding preset (default: veryfast).")
+    parser.add_argument("--crf", type=int, default=18, help="x264 CRF quality 0-51, lower is sharper (default: 18).")
+    parser.add_argument(
+        "--loudness",
+        type=float,
+        default=-14.0,
+        help="Target integrated loudness in LUFS (default: -14, set 0 to disable).",
+    )
+    parser.add_argument("--overwrite", action="store_true", help="Overwrite output file without prompting.")
+    parser.add_argument("--srt", action="store_true", help="Generate .srt subtitle file alongside output.")
+    parser.add_argument("--srt-only", action="store_true", help="Only generate the .srt subtitle file, skip video render.")
+    parser.add_argument("--script", type=Path, default=None, help="Optional .txt script to guide proper-noun spelling.")
+    parser.add_argument("--prompts", type=Path, default=None, help="Optional .txt image prompts file to verify timestamps.")
+    parser.add_argument(
+        "--encoder",
+        choices=["auto", "libx264", "h264_qsv"],
+        default="auto",
+        help="Video encoder: auto (prefers Intel QSV GPU if available), libx264, or h264_qsv (default: auto).",
+    )
+    parser.add_argument("--language", default="en", help="Audio language code for Whisper (default: en).")
+    parser.add_argument("--whisper-model", default="small.en", help="faster-whisper model name (default: small.en).")
+    parser.add_argument("--sub-size", type=int, default=16, help="Hardsub font size for libass (default: 16).")
+    parser.add_argument("--hardsub", action="store_true", help="Burn generated .srt subtitles into video (for Shorts/Reels).")
+    parser.add_argument("--keep-watermark", action="store_true", help="(Deprecated) Watermark removal is now handled by clean_watermarks.py.")
+    parser.add_argument("--clean-watermark", action="store_true", help="Run watermark removal during render (slower; prefer clean_watermarks.py).")
+    parser.add_argument("--min-duration", type=float, default=2.0, help="Warn on slides shorter than N seconds (default: 2.0).")
+    parser.add_argument("--merge-short", action="store_true", help="Merge slides shorter than --min-duration into previous slide.")
+    parser.add_argument("--dup-threshold", type=int, default=6, help="Hamming distance threshold for near-duplicate slides (default: 6).")
+    parser.add_argument("--merge-duplicates", action="store_true", help="Merge consecutive near-duplicate slides.")
+    parser.add_argument("--snap-to-speech", action="store_true", help="Snap cut points to nearby speech pauses.")
+    parser.add_argument("--snap-window", type=float, default=1.0, help="Max +-seconds window to snap cuts to pauses (default: 1.0).")
+    parser.add_argument("--lint", action="store_true", help="Run short/duplicate/snap reports and exit without rendering.")
+    parser.add_argument("--zoom", type=float, default=None, help="Slow zoompan factor (e.g. 1.06), alternates in/out.")
+    parser.add_argument("--music", type=Path, default=None, help="Optional background music/ambience audio file.")
+    parser.add_argument("--music-db", type=float, default=-24.0, help="Background music volume in dB (default: -24).")
+    parser.add_argument("--limit-seconds", type=float, default=None, help="Render only the first N seconds (for testing).")
+    parser.add_argument("--dry-run", action="store_true", help="Print timeline summary without rendering.")
+    return parser.parse_args(argv)
+
+
+def check_required_tools() -> bool:
+    """Verify that ffmpeg and ffprobe are available on PATH."""
+    missing = [tool for tool in ("ffmpeg", "ffprobe") if shutil.which(tool) is None]
+    if missing:
+        print(
+            f"Error: missing required tool(s) on PATH: {', '.join(missing)}. Please install FFmpeg.",
+            file=sys.stderr,
+        )
+        return False
+    return True
+
+
+def main(argv: list[str] | None = None) -> int:
+    if not check_required_tools():
+        return 1
+
+    args = parse_args(argv)
+    audio_path = args.audio.resolve()
+    if not audio_path.is_file():
+        print(f"Error: audio file not found: {audio_path}", file=sys.stderr)
+        return 1
+
+    output_path = args.output.resolve()
+    srt_path = output_path.with_suffix(".srt")
+    transcript_path = get_transcript_cache_path(output_path)
+
+    if args.srt_only:
+        cue_count = generate_srt(
+            audio_path=audio_path,
+            srt_path=srt_path,
+            transcript_path=transcript_path,
+            model_name=args.whisper_model,
+            language=args.language,
+            script_path=args.script,
+        )
+        print(f"SRT generated: {srt_path} ({cue_count} cues)")
+        return 0
+
+    slides = parse_slides(args.images)
+    if args.prompts is not None:
+        validate_prompts_file(args.prompts.resolve(), slides)
+    audio_duration = probe_audio_duration(audio_path)
+    timeline = build_timeline(slides, audio_duration)
+
+    total_video_duration = sum(d for _, d in timeline)
+    print(f"Slides: {len(timeline)} | Audio: {audio_duration:.3f}s | Timeline: {total_video_duration:.3f}s")
+    print(f"First: {slides[0].path.name} ({timeline[0][1]:.3f}s)")
+    print(f"Last : {slides[-1].path.name} ({timeline[-1][1]:.3f}s)")
+
+    pauses: list[float] | None = None
+    if (args.lint and transcript_path.is_file()) or args.snap_to_speech:
+        words = load_or_transcribe_words(
+            audio_path=audio_path,
+            transcript_path=transcript_path,
+            model_name=args.whisper_model,
+            language=args.language,
+            script_path=args.script,
+        )
+        pauses = extract_speech_pauses(words)
+
+    if args.lint:
+        run_lint_report(
+            timeline=timeline,
+            min_duration=args.min_duration,
+            dup_threshold=args.dup_threshold,
+            pauses=pauses,
+            snap_window=args.snap_window,
+        )
+        return 0
+
+    if args.merge_duplicates:
+        before_cnt = len(timeline)
+        timeline = merge_duplicate_slides(timeline, args.dup_threshold)
+        print(f"Merged near-duplicates: {before_cnt} -> {len(timeline)} slides")
+
+    if args.merge_short:
+        before_cnt = len(timeline)
+        timeline = merge_short_slides(timeline, args.min_duration)
+        print(f"Merged short slides (< {args.min_duration:.2f}s): {before_cnt} -> {len(timeline)} slides")
+
+    if args.snap_to_speech and pauses is not None:
+        timeline, snap_changes = snap_timeline_to_speech(timeline, pauses, args.snap_window)
+        print(f"Snapped {len(snap_changes)} cut point(s) to speech pauses:")
+        for path, before, after in snap_changes:
+            print(f"  - {path.name}: {before:.2f}s -> {after:.2f}s ({after - before:+.2f}s)")
+
+    if args.limit_seconds is not None:
+        timeline = trim_timeline(timeline, args.limit_seconds)
+        print(f"Limited timeline to {args.limit_seconds:.2f}s ({len(timeline)} slides)")
+
+    if args.dry_run:
+        return 0
+
+    music_path: Path | None = None
+    if args.music is not None:
+        music_path = args.music.resolve()
+        if not music_path.is_file():
+            print(f"Error: music file not found: {music_path}", file=sys.stderr)
+            return 1
+
+    if output_path.exists() and not args.overwrite:
+        reply = input(f"Output file '{output_path}' already exists. Overwrite? [y/N]: ").strip().lower()
+        if reply not in {"y", "yes"}:
+            print("Aborted.")
+            return 1
+
+    hardsub_path: Path | None = None
+    if args.srt or args.hardsub:
+        cue_count = generate_srt(
+            audio_path=audio_path,
+            srt_path=srt_path,
+            transcript_path=transcript_path,
+            model_name=args.whisper_model,
+            language=args.language,
+            script_path=args.script,
+        )
+        print(f"SRT generated: {srt_path} ({cue_count} cues)")
+        if args.hardsub:
+            hardsub_path = srt_path
+
+    render_total_duration = sum(d for _, d in timeline)
+    with tempfile.TemporaryDirectory() as tmpdir:
+        work_dir = Path(tmpdir)
+        render_timeline = timeline
+        if args.clean_watermark and not args.keep_watermark and DEFAULT_WATERMARK_MASK.is_file():
+            print("Removing Gemini watermark from frames...")
+            render_timeline = clean_watermark_timeline(timeline, DEFAULT_WATERMARK_MASK, work_dir)
+
+        encoder = detect_video_encoder(args.encoder)
+        print(f"Using video encoder: {encoder}")
+
+        zoom_mode = args.zoom is not None and args.zoom > 1.0
+        if zoom_mode:
+            print(f"Warning: --zoom {args.zoom} enabled; per-slide zoompan rendering is significantly slower.")
+            w, h = parse_resolution(args.resolution, sample_image=render_timeline[0][0])
+            concat_path = render_zoom_segments(
+                timeline=render_timeline,
+                work_dir=work_dir,
+                fps=args.fps,
+                width=w,
+                height=h,
+                zoom_factor=args.zoom,
+                preset=args.preset,
+                crf=args.crf,
+                encoder=encoder,
+            )
+        else:
+            concat_path = work_dir / "concat.txt"
+            write_concat_file(render_timeline, concat_path)
+
+        render_video(
+            concat_file=concat_path,
+            audio_path=audio_path,
+            output_path=output_path,
+            fps=args.fps,
+            resolution=args.resolution,
+            preset=args.preset,
+            crf=args.crf,
+            total_duration=render_total_duration,
+            loudness=args.loudness,
+            hardsub_srt=hardsub_path,
+            sub_size=args.sub_size,
+            music_path=music_path,
+            music_db=args.music_db,
+            zoom_mode=zoom_mode,
+            limit_seconds=args.limit_seconds,
+            encoder=encoder,
+        )
+
+    print(f"Done: {output_path}")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
