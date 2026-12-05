@@ -18,20 +18,45 @@ STYLE_ANCHOR = (
     "slightly wobbly imperfect marker lines,"
 )
 STYLE_LOCK = (
+    "chalk-white paper circular heads, minimalist stick-figure doodle proportions, thin black ink stick limbs, "
     "no gradients, no drop shadows, no photographic textures, no photorealism, no 3D render, "
     "no realistic faces, no anime, 16:9 widescreen, simple educational YouTube explainer doodle style."
 )
 TS_LINE_RE = re.compile(r"^\[(\d{2}:\d{2})\]\s*(.+)$")
 
 
+_UNSAFE_PROMPT_REPLACEMENTS: list[tuple[re.Pattern[str], str]] = [
+    (re.compile(r"\(\s*no pants[^)]*\)", re.IGNORECASE), ""),
+    (re.compile(r"\bno pants\b,?\s*", re.IGNORECASE), ""),
+    (re.compile(r"\bno jeans\b,?\s*", re.IGNORECASE), ""),
+    (re.compile(r"\bno colored shirt\b,?\s*", re.IGNORECASE), ""),
+    (re.compile(r"\b(?:with\s+)?(?:zero|no)\s+(?:human\s+)?skin\s*tone\b,?\s*", re.IGNORECASE), "blank white circle face, "),
+    (re.compile(r"\bno\s+peach\s+skin\b,?\s*", re.IGNORECASE), ""),
+    (re.compile(r"\bno\s+noses?\b,?\s*", re.IGNORECASE), "without a nose, "),
+    (re.compile(r"\bno\s+detailed\s+cartoon\s+human\s+bodies\b,?\s*", re.IGNORECASE), "minimalist stick-figure doodle proportions, "),
+]
+
+
+def _sanitize_for_flow_safety(text: str) -> str:
+    """Strip phrases that trigger Google Flow/Imagen safety filters (e.g. 'no pants', 'skin tone')."""
+    out = text
+    for pat, repl in _UNSAFE_PROMPT_REPLACEMENTS:
+        out = pat.sub(repl, out)
+    out = re.sub(r",\s*,+", ", ", out)
+    out = re.sub(r"\s{2,}", " ", out)
+    return out.strip(" ,")
+
+
 def _normalize_prompt_line(ts: str, raw_desc: str) -> str:
-    """Guarantee exact `[MM:SS] <anchor> <scene>, <lock>` format."""
-    desc = raw_desc.strip()
+    """Guarantee exact `[MM:SS] <anchor> <scene>, <lock>` format and Flow safety compliance."""
+    desc = _sanitize_for_flow_safety(raw_desc.strip())
     desc = re.sub(r"^\[\d{2}:\d{2}\]\s*", "", desc).strip()
     if not desc.lower().startswith("hand-drawn 2d doodle"):
         desc = f"{STYLE_ANCHOR} {desc}"
     if "simple educational youtube explainer doodle style" not in desc.lower():
         desc = desc.rstrip("., ") + f", {STYLE_LOCK}"
+    elif "chalk-white paper circular heads" not in desc.lower():
+        desc = re.sub(r"no gradients,.*", STYLE_LOCK, desc, flags=re.IGNORECASE)
     return f"[{ts}] {desc}"
 
 
@@ -92,10 +117,10 @@ STRICT OUTPUT RULES:
 - Return ONLY the {len(batch)} prompt lines (no markdown fences, no intro, no batch header, no commentary).
 - Every line MUST start with its exact `[MM:SS]` timestamp followed by `{STYLE_ANCHOR}`
 - Every line MUST end with `{STYLE_LOCK}`
-- STRICT CHARACTER LOCK (COPY VERBATIM whenever a character appears — NEVER shorten to "a stick figure"):
-  * Main character ("you" / narrator — matches channel avatar): "a minimalist white-headed stick figure with a large circular pure-white (#FFFFFF) head, small white C-shaped ears, no skin tone, no nose, chunky spiky bright red hair swept upward, oversized round black-rimmed glasses with small vertical black oval pupils inside the lenses, thin expressive black eyebrows above the glasses, a simple single-line mouth, a plain flat white boxy short-sleeve t-shirt, thin black single-line stick arms ending in simple white cartoon hands, and thin black single-line stick legs (no pants, no jeans, no colored shirt)"
-  * Ancient / prehistoric human: "a minimalist white-headed stick figure with a large circular pure-white head, no skin tone, no nose, shaggy messy brown hair, simple oval white eyes with black dot pupils, a simple flat brown tunic, and thin black single-line stick arms and stick legs"
-  * Secondary neutral figure: "a minimalist bald white-headed stick figure with a large circular pure-white head, no skin tone, no nose, simple oval eyes, and thin black single-line stick body and limbs"
+- STRICT CHARACTER LOCK (COPY VERBATIM whenever a character appears — NEVER shorten to "a stick figure", and NEVER use words like "no pants" or "bare" which trigger image safety filters):
+  * Main character ("you" / narrator — matches channel avatar): "a minimalist whiteboard stick-figure doodle with a large circular pure chalk-white (#FFFFFF) paper head, small white C-shaped ears, blank white circle face without a nose, chunky spiky bright red hair swept upward, oversized round black-rimmed glasses with small vertical black oval pupils inside the lenses, thin expressive black eyebrows above the glasses, a simple single-line mouth, wearing a plain flat white boxy short-sleeve t-shirt with thin black single-line ink stick arms ending in simple white cartoon hands and thin black single-line ink stick legs"
+  * Ancient / prehistoric human: "a minimalist whiteboard stick-figure doodle with a large circular pure chalk-white (#FFFFFF) paper head, blank white circle face without a nose, shaggy messy brown hair, simple oval white eyes with black dot pupils, wearing a simple flat brown tunic with thin black single-line ink stick arms and stick legs"
+  * Secondary neutral figure: "a minimalist bald whiteboard stick-figure doodle with a large circular pure chalk-white (#FFFFFF) paper head, blank white circle face without a nose, simple oval eyes, and thin black single-line ink stick body and limbs"
 - Describe exact expression, objects, flat background color, and bold hand-lettered text when appropriate.
 - Hold scenes across consecutive timestamps describing the same moment (adjust expression or add 1 element).
 

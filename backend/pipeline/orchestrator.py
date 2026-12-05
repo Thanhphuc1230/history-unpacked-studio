@@ -137,6 +137,9 @@ class PipelineOrchestrator:
                 if state.is_running and (t is None or not t.is_alive()):
                     state.is_running = False
                     state.current_step = None
+                # Always keep default master prompt synced with latest bundled version
+                if state.master_prompt_id == "ancient_humans_default" and DEFAULT_MASTER_PROMPT_PATH.exists():
+                    state.master_prompt_text = DEFAULT_MASTER_PROMPT_PATH.read_text(encoding="utf-8")
                 return state
             if self.project_dir(slug).is_dir():
                 return self._infer_existing_project(slug)

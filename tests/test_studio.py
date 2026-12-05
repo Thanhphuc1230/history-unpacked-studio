@@ -146,6 +146,22 @@ def test_completed_topics_registry():
     assert "ice_age_24_hours" in slugs
 
 
+def test_prompt_safety_sanitizer_and_avatar_lock():
+    dirty = (
+        "a stick figure with no skin tone, no peach skin, no nose, "
+        "(no pants, no jeans, no colored shirt) standing by a tree"
+    )
+    cleaned = _normalize_prompt_line("00:12", dirty)
+    low = cleaned.lower()
+    assert "no pants" not in low
+    assert "no jeans" not in low
+    assert "skin tone" not in low
+    assert "peach skin" not in low
+    assert "chalk-white paper circular heads" in low
+    assert cleaned.startswith("[00:12] Hand-drawn 2D doodle cartoon animation")
+
+
+
 def test_token_optimizer_cache_and_memory(tmp_path: Path):
     from backend.config import DEFAULT_MASTER_PROMPT_PATH
     from backend.providers.ai_cache import AICacheManager
