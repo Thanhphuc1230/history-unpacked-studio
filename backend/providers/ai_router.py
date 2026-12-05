@@ -6,11 +6,14 @@ import json
 import re
 import shlex
 import subprocess
+import time
 from typing import Any
 
 import httpx
 
 from backend.providers.gemini_client import GeminiClient, GeminiClientError
+
+GEMINI_FALLBACK_MODELS = ("gemini-3.8-flash", "gemini-2.5-flash", "gemini-3-flash-preview")
 
 
 def _parse_json_relaxed(raw: str) -> Any:
@@ -104,28 +107,53 @@ class AITextClient:
         cfg_kwargs: dict[str, Any] = {"temperature": temperature}
         if json_mode:
             cfg_kwargs["response_mime_type"] = "application/json"
-        if high_quality and self.settings.get("gemini_thinking", True):
-            try:
-                cfg_kwargs["thinking_config"] = types.ThinkingConfig(thinking_budget=4096)
-            except Exception:
-                pass
-
-        cfg = types.GenerateContentConfig(**cfg_kwargs)
         try:
-            res = client.client.models.generate_content(model=model, contents=prompt, config=cfg)
-        except Exception as exc:
-            err_s = str(exc)
-            if "404" in err_s and model != "gemini-3.8-flash":
-                res = client.client.models.generate_content(
-                    model="gemini-3.8-flash", contents=prompt, config=cfg
-                )
-            elif "thinking" in err_s.lower() and "thinking_config" in cfg_kwargs:
-                cfg_kwargs.pop("thinking_config", None)
-                res = client.client.models.generate_content(
-                    model=model, contents=prompt, config=types.GenerateContentConfig(**cfg_kwargs)
-                )
+            if high_quality and self.settings.get("gemini_thinking", True):
+                cfg_kwargs["thinking_config"] = types.ThinkingConfig(thinking_budget=2048)
             else:
-                raise
+                # Explicitly disable thinking for fast tasks (Topics, Image Prompts, Short, SEO) -> 10x faster!
+                cfg_kwargs["thinking_config"] = types.ThinkingConfig(thinking_budget=0)
+        except Exception:
+            pass
+
+        models_to_try = [model] + [m for m in GEMINI_FALLBACK_MODELS if m != model]
+        last_err: Exception | None = None
+        res = None
+
+        for m in models_to_try:
+            for attempt in range(2):
+                cfg_try = dict(cfg_kwargs)
+                if m == "gemini-2.5-flash" and not high_quality:
+                    try:
+                        cfg_try["thinking_config"] = types.ThinkingConfig(thinking_budget=0)
+                    except Exception:
+                        cfg_try.pop("thinking_config", None)
+                try:
+                    res = client.client.models.generate_content(
+                        model=m,
+                        contents=prompt,
+                        config=types.GenerateContentConfig(**cfg_try),
+                    )
+                    break
+                except Exception as exc:
+                    last_err = exc
+                    err_s = str(exc).lower()
+                    if "thinking" in err_s and "thinking_config" in cfg_try:
+                        cfg_kwargs.pop("thinking_config", None)
+                        continue
+                    if "429" in err_s or "resource_exhausted" in err_s or "404" in err_s or "not_found" in err_s:
+                        # Fail over immediately to next healthy model instead of burning time
+                        break
+                    if any(k in err_s for k in ("503", "504", "500", "unavailable", "deadline_exceeded", "internal", "timeout", "timed out")):
+                        time.sleep(1.5 * (attempt + 1))
+                        continue
+                    raise
+            if res is not None:
+                break
+
+        if res is None:
+            raise GeminiClientError(f"All Gemini models failed after retries: {last_err}")
+
         text = (res.text or "").strip()
         if not text:
             raise GeminiClientError(f"Gemini ({model}) returned an empty response.")

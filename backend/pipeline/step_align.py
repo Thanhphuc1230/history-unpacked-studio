@@ -197,6 +197,8 @@ def run_local_whisper_alignment(
     segments, info = model.transcribe(
         audio_array,
         language="en",
+        beam_size=1,
+        best_of=1,
         word_timestamps=True,
         vad_filter=True,
     )

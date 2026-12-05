@@ -55,7 +55,7 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     "ai_provider": "gemini",  # "gemini" | "openai_compat" | "anthropic" | "cli_agent"
     "gemini_api_key": "",
     "text_model": "gemini-3.8-flash",
-    "fast_model": "gemini-3.8-flash",
+    "fast_model": "gemini-2.5-flash",
     "gemini_thinking": True,
     "openai_base_url": "https://openrouter.ai/api/v1",
     "openai_api_key": "",
@@ -75,7 +75,7 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     ),
     "edge_tts_voice": "en-US-AndrewNeural",
     # Local Whisper & Flow Bridge
-    "whisper_model": "base.en",
+    "whisper_model": "tiny.en",
     "whisper_device": "auto",
     "projects_dir": str(DEFAULT_PROJECTS_DIR),
     "flow_downloads_dir": str(DEFAULT_DOWNLOADS_DIR),
@@ -129,8 +129,8 @@ def load_settings() -> dict[str, Any]:
     if settings.get("text_model") in ("gemini-2.5-pro", "gemini-2.5-pro-preview"):
         settings["text_model"] = "gemini-3.8-flash"
         migrated = True
-    if settings.get("fast_model") in ("gemini-2.5-pro",):
-        settings["fast_model"] = "gemini-3.8-flash"
+    if settings.get("fast_model") in ("gemini-2.5-pro", "gemini-3.8-flash"):
+        settings["fast_model"] = "gemini-2.5-flash"
         migrated = True
     if settings.get("gemini_tts_model") in (
         "gemini-2.5-flash-preview-tts",

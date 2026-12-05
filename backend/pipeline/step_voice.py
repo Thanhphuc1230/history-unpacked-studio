@@ -49,20 +49,39 @@ def generate_voiceover(
 
     if engine == "gemini_tts":
         api_key = settings.get("gemini_api_key", "")
-        model = settings.get("gemini_tts_model", "gemini-3.1-flash-tts-preview")
+        model = settings.get("gemini_tts_model", "gemini-3.8-flash-tts")
         voice = settings.get("gemini_tts_voice", "Charon")
         style = settings.get("gemini_tts_style", "")
         if log:
             log(f"[Stage 3] Generating expressive voice with Gemini TTS ({voice}, {model})...")
-        client = GeminiClient(api_key)
-        client.synthesize_long_script_mp3(
-            script_text,
-            output_mp3,
-            model=model,
-            voice_name=voice,
-            style_prompt=style,
-            on_progress=_prog,
-        )
+        try:
+            client = GeminiClient(api_key)
+            client.synthesize_long_script_mp3(
+                script_text,
+                output_mp3,
+                model=model,
+                voice_name=voice,
+                style_prompt=style,
+                on_progress=_prog,
+            )
+        except Exception as exc:
+            err_s = str(exc).lower()
+            if any(k in err_s for k in ("429", "503", "resource_exhausted", "unavailable", "timeout", "timed out")):
+                fallback_voice = settings.get("edge_tts_voice", "en-US-AndrewNeural")
+                if log:
+                    log(
+                        f"[Stage 3] Gemini TTS hit quota/timeout ({str(exc)[:100]}). "
+                        f"Auto-falling back to Dynamic Edge-TTS Pro ({fallback_voice})..."
+                    )
+                engine = "edge_tts_pro (fallback)"
+                synthesize_dynamic_edge_tts(
+                    script_text,
+                    output_mp3,
+                    voice=fallback_voice,
+                    on_progress=_prog,
+                )
+            else:
+                raise
     else:
         voice = settings.get("edge_tts_voice", "en-US-AndrewNeural")
         if log:

@@ -7,7 +7,9 @@ import json
 import re
 import subprocess
 import tempfile
+import time
 import wave
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 from typing import Any, Callable
 
@@ -28,7 +30,10 @@ class GeminiClient:
 
         self._genai = genai
         self.api_key = api_key.strip()
-        self.client = genai.Client(api_key=self.api_key)
+        self.client = genai.Client(
+            api_key=self.api_key,
+            http_options={"timeout": 90_000},
+        )
 
     def generate_text(
         self,
@@ -110,12 +115,11 @@ class GeminiClient:
         model: str,
         voice_name: str,
         style_prompt: str,
+        tts_client: Any = None,
     ) -> bytes:
-        """Generate a complete WAV clip for a narration chunk via Gemini 3.8 Interactions TTS API."""
-        tts_client = self._genai.Client(
-            api_key=self.api_key,
-            http_options={"api_version": "v1beta"},
-        )
+        """Generate a WAV clip via Gemini 3.8 Interactions REST API with strict 40s httpx timeout."""
+        import httpx
+
         content_item: dict[str, Any] = {
             "type": "text",
             "text": chunk_text,
@@ -133,29 +137,52 @@ class GeminiClient:
             if fallback_m not in models_to_try:
                 models_to_try.append(fallback_m)
 
+        url = "https://generativelanguage.googleapis.com/v1beta/interactions"
+        headers = {
+            "x-goog-api-key": self.api_key,
+            "Content-Type": "application/json",
+        }
+
         last_err: Exception | None = None
         for m in models_to_try:
-            try:
-                interaction = tts_client.interactions.create(
-                    model=m,
-                    input=[{"type": "user_input", "content": [content_item]}],
-                    response_format={"type": "audio"},
-                    generation_config={
-                        "speech_config": [{"voice": voice_name}],
-                    },
-                )
-                out_audio = getattr(interaction, "output_audio", None)
-                if out_audio and getattr(out_audio, "data", None):
-                    raw = out_audio.data
-                    return base64.b64decode(raw) if isinstance(raw, str) else bytes(raw)
-                raise GeminiClientError(f"Gemini TTS ({m}) returned no audio data.")
-            except Exception as exc:
-                last_err = exc
-                err_s = str(exc)
-                if "404" in err_s or "not found" in err_s.lower():
+            payload = {
+                "model": m,
+                "input": [{"type": "user_input", "content": [content_item]}],
+                "response_format": {"type": "audio"},
+                "generation_config": {
+                    "speech_config": [{"voice": voice_name}],
+                },
+            }
+            for attempt in range(2):
+                try:
+                    with httpx.Client(timeout=httpx.Timeout(40.0, connect=10.0)) as http:
+                        resp = http.post(url, headers=headers, json=payload)
+                    if resp.status_code == 404:
+                        last_err = GeminiClientError(f"404 model {m}")
+                        break
+                    if resp.status_code in (429, 500, 502, 503, 504):
+                        last_err = GeminiClientError(f"HTTP {resp.status_code}: {resp.text[:200]}")
+                        time.sleep(2.0 * (attempt + 1))
+                        continue
+                    if resp.status_code >= 400:
+                        raise GeminiClientError(f"Gemini TTS HTTP {resp.status_code}: {resp.text[:300]}")
+                    data = resp.json()
+                    # Extract audio base64 from steps[].content[].data
+                    for step in reversed(data.get("steps") or []):
+                        if step.get("type") == "model_output":
+                            for part in reversed(step.get("content") or []):
+                                if part.get("type") == "audio" and part.get("data"):
+                                    return base64.b64decode(part["data"])
+                    raise GeminiClientError(f"Gemini TTS ({m}) returned no audio block.")
+                except httpx.TimeoutException as exc:
+                    last_err = GeminiClientError(f"timeout after 40s on {m}: {exc}")
                     continue
-                raise
-        raise GeminiClientError(f"Gemini TTS failed: {last_err}")
+                except GeminiClientError:
+                    raise
+                except Exception as exc:
+                    last_err = exc
+                    time.sleep(2.0)
+        raise GeminiClientError(f"Gemini TTS failed (timeout/quota): {last_err}")
 
     def synthesize_long_script_mp3(
         self,
@@ -167,8 +194,8 @@ class GeminiClient:
         style_prompt: str = "",
         on_progress: Callable[[int, int, str], None] | None = None,
     ) -> Path:
-        """Chunk a full script into natural paragraphs, synthesize via Gemini 3.8 TTS, and stitch to MP3."""
-        chunks = split_script_for_tts(script_text, max_chars=900)
+        """Chunk a full script into paragraphs, synthesize with 2 workers + strict 40s timeout, and stitch to MP3."""
+        chunks = split_script_for_tts(script_text, max_chars=1500)
         if not chunks:
             raise GeminiClientError("Script text is empty.")
 
@@ -176,27 +203,43 @@ class GeminiClient:
 
         with tempfile.TemporaryDirectory(prefix="hu_gem_tts_") as tmp:
             tmp_dir = Path(tmp)
-            wav_files: list[Path] = []
+            wav_map: dict[int, Path] = {}
+            done_count = 0
 
-            for idx, chunk in enumerate(chunks, start=1):
-                if on_progress:
-                    on_progress(idx, len(chunks), f"Synthesizing Gemini TTS chunk {idx}/{len(chunks)}...")
+            def _render_one(idx: int, text: str) -> tuple[int, Path]:
                 wav_bytes = self._synthesize_chunk_wav(
-                    chunk,
+                    text,
                     model=model,
                     voice_name=voice_name,
                     style_prompt=style_prompt,
                 )
                 raw_wav = tmp_dir / f"raw_{idx:03d}.wav"
                 raw_wav.write_bytes(wav_bytes)
-                # Normalize every chunk to uniform 48kHz mono WAV for seamless concat
                 norm_wav = tmp_dir / f"chunk_{idx:03d}.wav"
                 subprocess.run(
                     ["ffmpeg", "-y", "-i", str(raw_wav), "-ar", "48000", "-ac", "1", str(norm_wav)],
                     check=True,
                     capture_output=True,
                 )
-                wav_files.append(norm_wav)
+                return idx, norm_wav
+
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                futures = {
+                    pool.submit(_render_one, idx, chunk): idx
+                    for idx, chunk in enumerate(chunks, start=1)
+                }
+                for fut in as_completed(futures):
+                    idx, norm_wav = fut.result()
+                    wav_map[idx] = norm_wav
+                    done_count += 1
+                    if on_progress:
+                        on_progress(
+                            done_count,
+                            len(chunks),
+                            f"Synthesized Gemini TTS chunk {done_count}/{len(chunks)}...",
+                        )
+
+            wav_files = [wav_map[i] for i in range(1, len(chunks) + 1)]
 
             silence_wav = tmp_dir / "silence.wav"
             with wave.open(str(silence_wav), "wb") as wf:

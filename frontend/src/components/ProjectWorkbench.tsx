@@ -160,8 +160,14 @@ export const ProjectWorkbench: React.FC<Props> = ({
             </button>
           ) : (
             <button
-              onClick={() => api.runProject(slug, { from_step: "script" }).then(onRefresh)}
-              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-md bg-ink dark:bg-stone-100 text-white dark:text-ink text-xs font-medium hover:opacity-90"
+              onClick={() => {
+                const nextStep =
+                  definitions.find(
+                    (d) => d.id !== "topics" && liveState.steps[d.id]?.status !== "passed"
+                  )?.id || "script";
+                api.runProject(slug, { from_step: nextStep }).then(onRefresh);
+              }}
+              className="shrink-0 whitespace-nowrap inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-md bg-ink dark:bg-stone-100 text-white dark:text-ink text-xs font-medium hover:opacity-90"
             >
               <Play className="w-3 h-3 fill-current" />
               {t.runFullAuto}
