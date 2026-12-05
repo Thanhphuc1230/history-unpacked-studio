@@ -27,7 +27,8 @@ class GeminiClient:
         from google import genai  # lazy import so app boots even before key is set
 
         self._genai = genai
-        self.client = genai.Client(api_key=api_key.strip())
+        self.api_key = api_key.strip()
+        self.client = genai.Client(api_key=self.api_key)
 
     def generate_text(
         self,
@@ -102,73 +103,71 @@ class GeminiClient:
         except json.JSONDecodeError as exc:
             raise GeminiClientError(f"Invalid JSON from Gemini: {exc}\nRaw: {raw[:400]}") from exc
 
-    def _synthesize_chunk_pcm(
+    def _synthesize_chunk_wav(
         self,
         chunk_text: str,
         *,
         model: str,
         voice_name: str,
         style_prompt: str,
-    ) -> tuple[bytes, int]:
-        """Generate raw 16-bit mono PCM audio for a single narration chunk via Gemini TTS."""
-        from google.genai import types
+    ) -> bytes:
+        """Generate a complete WAV clip for a narration chunk via Gemini 3.8 Interactions TTS API."""
+        tts_client = self._genai.Client(
+            api_key=self.api_key,
+            http_options={"api_version": "v1beta"},
+        )
+        content_item: dict[str, Any] = {
+            "type": "text",
+            "text": chunk_text,
+        }
+        if style_prompt and style_prompt.strip():
+            content_item["annotations"] = [
+                {
+                    "type": "speech_metadata",
+                    "style": style_prompt.strip(),
+                }
+            ]
 
-        prompt = (
-            f"Style direction: {style_prompt}\n"
-            f"Read the following English narration naturally and expressively. "
-            f"Do not add any extra words, introductions, or commentary:\n\n"
-            f"{chunk_text}"
-        )
-        cfg = types.GenerateContentConfig(
-            response_modalities=["AUDIO"],
-            speech_config=types.SpeechConfig(
-                voice_config=types.VoiceConfig(
-                    prebuilt_voice_config=types.PrebuiltVoiceConfig(voice_name=voice_name)
+        models_to_try = [model]
+        for fallback_m in ("gemini-3.8-flash-tts", "gemini-3.8-flash-lite-tts"):
+            if fallback_m not in models_to_try:
+                models_to_try.append(fallback_m)
+
+        last_err: Exception | None = None
+        for m in models_to_try:
+            try:
+                interaction = tts_client.interactions.create(
+                    model=m,
+                    input=[{"type": "user_input", "content": [content_item]}],
+                    response_format={"type": "audio"},
+                    generation_config={
+                        "speech_config": [{"voice": voice_name}],
+                    },
                 )
-            ),
-        )
-        try:
-            response = self.client.models.generate_content(
-                model=model,
-                contents=prompt,
-                config=cfg,
-            )
-        except Exception as exc:
-            if "404" in str(exc) and model != "gemini-3.8-flash-lite-tts":
-                response = self.client.models.generate_content(
-                    model="gemini-3.8-flash-lite-tts",
-                    contents=prompt,
-                    config=cfg,
-                )
-            else:
+                out_audio = getattr(interaction, "output_audio", None)
+                if out_audio and getattr(out_audio, "data", None):
+                    raw = out_audio.data
+                    return base64.b64decode(raw) if isinstance(raw, str) else bytes(raw)
+                raise GeminiClientError(f"Gemini TTS ({m}) returned no audio data.")
+            except Exception as exc:
+                last_err = exc
+                err_s = str(exc)
+                if "404" in err_s or "not found" in err_s.lower():
+                    continue
                 raise
-        candidates = getattr(response, "candidates", None) or []
-        for cand in candidates:
-            content = getattr(cand, "content", None)
-            parts = getattr(content, "parts", None) or []
-            for part in parts:
-                inline = getattr(part, "inline_data", None)
-                if inline and getattr(inline, "data", None):
-                    data = inline.data
-                    if isinstance(data, str):
-                        data = base64.b64decode(data)
-                    mime = str(getattr(inline, "mime_type", "") or "")
-                    rate_match = re.search(r"rate=(\d+)", mime)
-                    sample_rate = int(rate_match.group(1)) if rate_match else 24000
-                    return bytes(data), sample_rate
-        raise GeminiClientError("Gemini TTS did not return audio data.")
+        raise GeminiClientError(f"Gemini TTS failed: {last_err}")
 
     def synthesize_long_script_mp3(
         self,
         script_text: str,
         output_mp3: Path,
         *,
-        model: str = "gemini-2.5-flash-preview-tts",
+        model: str = "gemini-3.8-flash-tts",
         voice_name: str = "Charon",
         style_prompt: str = "",
         on_progress: Callable[[int, int, str], None] | None = None,
     ) -> Path:
-        """Chunk a full script into natural paragraphs, synthesize via Gemini TTS, and stitch to MP3."""
+        """Chunk a full script into natural paragraphs, synthesize via Gemini 3.8 TTS, and stitch to MP3."""
         chunks = split_script_for_tts(script_text, max_chars=900)
         if not chunks:
             raise GeminiClientError("Script text is empty.")
@@ -178,34 +177,33 @@ class GeminiClient:
         with tempfile.TemporaryDirectory(prefix="hu_gem_tts_") as tmp:
             tmp_dir = Path(tmp)
             wav_files: list[Path] = []
-            sample_rate = 24000
 
             for idx, chunk in enumerate(chunks, start=1):
                 if on_progress:
                     on_progress(idx, len(chunks), f"Synthesizing Gemini TTS chunk {idx}/{len(chunks)}...")
-                pcm_bytes, sr = self._synthesize_chunk_pcm(
+                wav_bytes = self._synthesize_chunk_wav(
                     chunk,
                     model=model,
                     voice_name=voice_name,
                     style_prompt=style_prompt,
                 )
-                sample_rate = sr
-                wav_path = tmp_dir / f"chunk_{idx:03d}.wav"
-                with wave.open(str(wav_path), "wb") as wf:
-                    wf.setnchannels(1)
-                    wf.setsampwidth(2)
-                    wf.setframerate(sample_rate)
-                    wf.writeframes(pcm_bytes)
-                wav_files.append(wav_path)
+                raw_wav = tmp_dir / f"raw_{idx:03d}.wav"
+                raw_wav.write_bytes(wav_bytes)
+                # Normalize every chunk to uniform 48kHz mono WAV for seamless concat
+                norm_wav = tmp_dir / f"chunk_{idx:03d}.wav"
+                subprocess.run(
+                    ["ffmpeg", "-y", "-i", str(raw_wav), "-ar", "48000", "-ac", "1", str(norm_wav)],
+                    check=True,
+                    capture_output=True,
+                )
+                wav_files.append(norm_wav)
 
-            # Build ffmpeg concat list with subtle 320ms silence between paragraphs
             silence_wav = tmp_dir / "silence.wav"
-            silence_frames = b"\x00\x00" * int(sample_rate * 0.32)
             with wave.open(str(silence_wav), "wb") as wf:
                 wf.setnchannels(1)
                 wf.setsampwidth(2)
-                wf.setframerate(sample_rate)
-                wf.writeframes(silence_frames)
+                wf.setframerate(48000)
+                wf.writeframes(b"\x00\x00" * int(48000 * 0.32))
 
             concat_file = tmp_dir / "concat.txt"
             lines: list[str] = []

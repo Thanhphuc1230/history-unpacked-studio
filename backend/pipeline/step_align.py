@@ -4,8 +4,33 @@ from __future__ import annotations
 
 import difflib
 import re
+import subprocess
 from pathlib import Path
 from typing import Any, Callable
+
+import numpy as np
+
+
+def _decode_audio_16k_float32(audio_path: Path) -> np.ndarray:
+    """Decode any audio file to 16kHz mono float32 PCM via FFmpeg (avoids PyAV 19 incompat)."""
+    cmd = [
+        "ffmpeg",
+        "-v",
+        "error",
+        "-i",
+        str(audio_path),
+        "-f",
+        "f32le",
+        "-acodec",
+        "pcm_f32le",
+        "-ac",
+        "1",
+        "-ar",
+        "16000",
+        "-",
+    ]
+    proc = subprocess.run(cmd, capture_output=True, check=True)
+    return np.frombuffer(proc.stdout, dtype=np.float32)
 
 
 def _norm_word(w: str) -> str:
@@ -168,8 +193,9 @@ def run_local_whisper_alignment(
     if log:
         log(f"[Stage 4] Transcribing {audio_path.name} locally (no Whisper Web needed)...")
 
+    audio_array = _decode_audio_16k_float32(audio_path)
     segments, info = model.transcribe(
-        str(audio_path),
+        audio_array,
         language="en",
         word_timestamps=True,
         vad_filter=True,

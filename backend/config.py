@@ -65,7 +65,7 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     "cli_agent_command": "agy -p",
     # Expressive Voice Studio
     "tts_engine": "gemini_tts",  # "gemini_tts" | "edge_tts_pro"
-    "gemini_tts_model": "gemini-3.1-flash-tts-preview",
+    "gemini_tts_model": "gemini-3.8-flash-tts",
     "gemini_tts_voice": "Charon",
     "gemini_tts_style": (
         "Narrate in a calm, warm, intelligent documentary voice in English. "
@@ -132,8 +132,12 @@ def load_settings() -> dict[str, Any]:
     if settings.get("fast_model") in ("gemini-2.5-pro",):
         settings["fast_model"] = "gemini-3.8-flash"
         migrated = True
-    if settings.get("gemini_tts_model") in ("gemini-2.5-flash-preview-tts", "gemini-2.5-pro-preview-tts"):
-        settings["gemini_tts_model"] = "gemini-3.1-flash-tts-preview"
+    if settings.get("gemini_tts_model") in (
+        "gemini-2.5-flash-preview-tts",
+        "gemini-2.5-pro-preview-tts",
+        "gemini-3.1-flash-tts-preview",
+    ):
+        settings["gemini_tts_model"] = "gemini-3.8-flash-tts"
         migrated = True
     if migrated and SETTINGS_PATH.exists():
         try:
