@@ -136,7 +136,7 @@ export interface StudioSettings {
   flow_downloads_dir: string;
   auto_watch_flow: boolean;
   short_duration_sec: number;
-  theme: "light" | "dark";
+  theme: "light" | "dark" | "system";
   language: "vi" | "en";
   show_guide_on_startup: boolean;
 }

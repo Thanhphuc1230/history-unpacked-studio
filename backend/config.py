@@ -95,7 +95,7 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     "target_slide_sec": 5.5,
     "short_duration_sec": 45,
     # UI & Language
-    "theme": "light",
+    "theme": "system",  # "light" | "dark" | "system"
     "language": "vi",
     "show_guide_on_startup": True,
 }

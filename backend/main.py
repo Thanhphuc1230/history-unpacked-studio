@@ -57,7 +57,7 @@ async def lifespan(app: FastAPI):
     yield
 
 
-app = FastAPI(title="History Unpacked Studio", version="1.0.0", lifespan=lifespan)
+app = FastAPI(title="Studio Render Video AI", version="1.1.0", lifespan=lifespan)
 
 app.add_middleware(
     CORSMiddleware,
@@ -384,7 +384,7 @@ def launch_desktop() -> None:
     import webview
 
     webview.create_window(
-        "History Unpacked Studio",
+        "Studio Render Video AI",
         url=url,
         width=1360,
         height=880,

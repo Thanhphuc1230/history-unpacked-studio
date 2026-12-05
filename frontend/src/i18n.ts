@@ -95,7 +95,7 @@ export const dict = {
     downloadsDirLabel: "Thư mục Downloads của Chrome (theo dõi ảnh h2dev_flow)",
 
     // Onboarding Modal
-    guideTitle: "Chào mừng đến với History Unpacked Studio",
+    guideTitle: "Chào mừng đến với Studio Render Video AI",
     guideSubtitle: "Quy trình sản xuất video YouTube tiếng Anh tự động 9 bước — không cần thao tác tay lặp lại.",
     guideStep1Title: "1. Dán Gemini API Key & Chọn Giọng Biểu Cảm",
     guideStep1Body:
@@ -206,7 +206,7 @@ export const dict = {
     downloadsDirLabel: "Chrome Downloads Root (watched for h2dev_flow folders)",
 
     // Onboarding Modal
-    guideTitle: "Welcome to History Unpacked Studio",
+    guideTitle: "Welcome to Studio Render Video AI",
     guideSubtitle: "End-to-end 9-stage English YouTube production pipeline — zero repetitive manual steps.",
     guideStep1Title: "1. Add Gemini API Key & Pick Expressive Voice",
     guideStep1Body:

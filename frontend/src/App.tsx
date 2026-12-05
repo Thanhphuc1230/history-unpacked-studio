@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from "react";
-import { BookOpen, Film, Moon, Plus, Settings, Sun } from "lucide-react";
+import { BookOpen, Film, Monitor, Moon, Plus, Settings, Sun } from "lucide-react";
 import { api, connectWs } from "./api";
 import { NewProjectView } from "./components/NewProjectView";
 import { OnboardingModal } from "./components/OnboardingModal";
@@ -24,7 +24,7 @@ export default function App() {
   const [settings, setSettings] = useState<StudioSettings | null>(null);
   const [projectState, setProjectState] = useState<ProjectState | null>(null);
   const [artifacts, setArtifacts] = useState<ProjectArtifacts | null>(null);
-  const [dark, setDark] = useState(false);
+  const [themeMode, setThemeMode] = useState<"light" | "dark" | "system">("system");
   const [showGuide, setShowGuide] = useState(false);
 
   const lang: Lang = settings?.language === "en" ? "en" : "vi";
@@ -41,7 +41,11 @@ export default function App() {
     setProjects(projs);
     setProfiles(profs);
     setSettings(setts);
-    setDark(setts.theme === "dark");
+    setThemeMode(
+      setts.theme === "dark" || setts.theme === "light" || setts.theme === "system"
+        ? setts.theme
+        : "system"
+    );
     if (setts.show_guide_on_startup !== false) {
       setShowGuide(true);
     }
@@ -58,8 +62,15 @@ export default function App() {
   }, [loadGlobal]);
 
   useEffect(() => {
-    document.documentElement.classList.toggle("dark", dark);
-  }, [dark]);
+    const mq = window.matchMedia("(prefers-color-scheme: dark)");
+    const apply = () => {
+      const isDark = themeMode === "dark" || (themeMode === "system" && mq.matches);
+      document.documentElement.classList.toggle("dark", isDark);
+    };
+    apply();
+    mq.addEventListener("change", apply);
+    return () => mq.removeEventListener("change", apply);
+  }, [themeMode]);
 
   useEffect(() => {
     if (view === "project" && activeSlug) {
@@ -85,11 +96,12 @@ export default function App() {
     });
   }, [activeSlug]);
 
-  const toggleTheme = async () => {
-    const next = !dark;
-    setDark(next);
+  const cycleTheme = async () => {
+    const order: Array<"light" | "dark" | "system"> = ["light", "dark", "system"];
+    const next = order[(order.indexOf(themeMode) + 1) % order.length];
+    setThemeMode(next);
     if (settings) {
-      const updated = await api.saveSettings({ theme: next ? "dark" : "light" });
+      const updated = await api.saveSettings({ theme: next });
       setSettings(updated);
     }
   };
@@ -130,7 +142,7 @@ export default function App() {
             </div>
             <div>
               <div className="text-sm font-semibold leading-none tracking-tight">
-                History Unpacked
+                Studio Render Video AI
               </div>
               <div className="text-[10px] font-mono uppercase tracking-widest text-muted mt-0.5">
                 {t.appSubtitle}
@@ -138,11 +150,17 @@ export default function App() {
             </div>
           </div>
           <button
-            onClick={toggleTheme}
-            title={t.toggleTheme}
+            onClick={cycleTheme}
+            title={`${t.toggleTheme} (${themeMode})`}
             className="p-1.5 rounded-md text-muted hover:text-ink dark:hover:text-white hover:bg-stone-100 dark:hover:bg-stone-800"
           >
-            {dark ? <Sun className="w-3.5 h-3.5" /> : <Moon className="w-3.5 h-3.5" />}
+            {themeMode === "dark" ? (
+              <Moon className="w-3.5 h-3.5" />
+            ) : themeMode === "light" ? (
+              <Sun className="w-3.5 h-3.5" />
+            ) : (
+              <Monitor className="w-3.5 h-3.5" />
+            )}
           </button>
         </div>
 
@@ -259,6 +277,9 @@ export default function App() {
             settings={settings}
             onSaved={(next) => {
               setSettings(next);
+              if (next.theme === "light" || next.theme === "dark" || next.theme === "system") {
+                setThemeMode(next.theme);
+              }
               api.listProjects().then(setProjects);
             }}
           />

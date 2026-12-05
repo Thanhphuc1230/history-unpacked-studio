@@ -85,9 +85,9 @@ export const SettingsView: React.FC<Props> = ({ lang, settings, onSaved }) => {
         <div className="text-xs font-semibold uppercase tracking-wider text-muted">
           {t.generalSection}
         </div>
-        <div className="flex flex-wrap items-center justify-between gap-4">
+        <div className="flex flex-wrap items-end justify-between gap-4">
           <div className="space-y-1">
-            <label className="text-xs font-medium text-ink dark:text-stone-200">
+            <label className="block text-xs font-medium text-ink dark:text-stone-200">
               {t.languageLabel}
             </label>
             <div className="inline-flex rounded-md border border-line dark:border-graphite-line overflow-hidden">
@@ -116,7 +116,35 @@ export const SettingsView: React.FC<Props> = ({ lang, settings, onSaved }) => {
             </div>
           </div>
 
-          <label className="inline-flex items-center gap-2 text-xs text-ink dark:text-stone-200 cursor-pointer">
+          <div className="space-y-1">
+            <label className="block text-xs font-medium text-ink dark:text-stone-200">
+              {activeLang === "vi" ? "Giao diện (Theme)" : "Theme"}
+            </label>
+            <div className="inline-flex rounded-md border border-line dark:border-graphite-line overflow-hidden">
+              {(
+                [
+                  { id: "light", vi: "Sáng", en: "Light" },
+                  { id: "dark", vi: "Tối", en: "Dark" },
+                  { id: "system", vi: "Hệ thống", en: "System" },
+                ] as const
+              ).map((opt) => (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => setForm({ ...form, theme: opt.id })}
+                  className={`px-3 py-1.5 text-xs font-medium whitespace-nowrap ${
+                    (form.theme || "system") === opt.id
+                      ? "bg-ink text-white dark:bg-stone-100 dark:text-ink"
+                      : "bg-paper dark:bg-graphite text-muted hover:text-ink dark:hover:text-white"
+                  }`}
+                >
+                  {activeLang === "vi" ? opt.vi : opt.en}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <label className="inline-flex items-center gap-2 text-xs text-ink dark:text-stone-200 cursor-pointer pb-1">
             <input
               type="checkbox"
               checked={form.show_guide_on_startup !== false}
