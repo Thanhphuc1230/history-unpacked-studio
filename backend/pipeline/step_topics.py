@@ -23,10 +23,23 @@ def generate_topic_ideas(
     *,
     settings: dict[str, Any],
     niche_hint: str = "",
+    completed_topics: list[dict[str, str]] | None = None,
 ) -> list[dict[str, str]]:
-    """Return 5 structured viral topic ideas with hook angle and suggested slug."""
+    """Return 5 structured viral topic ideas, strictly excluding already-produced topics."""
     client = AITextClient(settings)
     extra = f"\nAdditional focus requested by creator: {niche_hint.strip()}" if niche_hint.strip() else ""
+
+    avoid_block = ""
+    if completed_topics:
+        lines = "\n".join(
+            f"- {item.get('title', item.get('slug', ''))} (slug: {item.get('slug', '')})"
+            for item in completed_topics
+        )
+        avoid_block = f"""
+ALREADY PRODUCED VIDEOS — STRICTLY DO NOT DUPLICATE OR OVERLAP THESE TOPICS/ANGLES:
+{lines}
+All 5 new ideas MUST explore completely fresh, distinct topics and angles (do NOT repeat the Ice Age survival / 24-hour Ice Age or any topic listed above).
+"""
 
     prompt = f"""You are executing STAGE 1 of the following Channel Master Prompt.
 
@@ -34,6 +47,7 @@ def generate_topic_ideas(
 {master_prompt}
 === END MASTER PROMPT ===
 {extra}
+{avoid_block}
 
 Generate exactly 5 high-CTR, viral English YouTube video topic ideas that strictly match the Channel DNA and Proven Viral Topic Angles above.
 Return a JSON array of 5 objects, each with:

@@ -137,3 +137,12 @@ def test_bundled_engine_scripts_in_process(tmp_path: Path):
     rc, out = run_engine_script(QA_DIR / "analyze_script.py", [str(sample_script)])
     assert "Word count" in out or len(out) > 0
 
+
+def test_completed_topics_registry():
+    r = client.get("/api/topics/completed")
+    assert r.status_code == 200
+    slugs = {item["slug"] for item in r.json()}
+    assert "how_ancient_humans_survived_the_ice_age_without_houses" in slugs
+    assert "ice_age_24_hours" in slugs
+
+

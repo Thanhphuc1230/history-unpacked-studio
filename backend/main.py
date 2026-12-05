@@ -25,7 +25,9 @@ from backend.config import (
     APP_ROOT,
     get_projects_dir,
     list_prompt_profiles,
+    load_completed_topics,
     load_settings,
+    record_completed_topic,
     save_prompt_profile,
     save_settings,
 )
@@ -94,6 +96,20 @@ def api_save_profile(req: SaveProfileRequest) -> dict[str, str]:
     return save_prompt_profile(req.id, req.name, req.content)
 
 
+@app.get("/api/topics/completed")
+def api_get_completed_topics() -> list[dict[str, str]]:
+    return load_completed_topics()
+
+
+@app.post("/api/topics/completed")
+def api_add_completed_topic(payload: dict[str, str]) -> list[dict[str, str]]:
+    slug = str(payload.get("slug") or "").strip()
+    title = str(payload.get("title") or slug).strip()
+    if not slug:
+        raise HTTPException(status_code=400, detail="slug is required")
+    return record_completed_topic(slug, title, status=payload.get("status", "completed"), notes=payload.get("notes", ""))
+
+
 @app.post("/api/topics/generate")
 def api_generate_topics(req: GenerateTopicsRequest) -> dict[str, Any]:
     settings = load_settings()
@@ -102,6 +118,7 @@ def api_generate_topics(req: GenerateTopicsRequest) -> dict[str, Any]:
             req.master_prompt_text,
             settings=settings,
             niche_hint=req.niche_hint,
+            completed_topics=load_completed_topics(),
         )
         return {"ideas": ideas}
     except Exception as exc:

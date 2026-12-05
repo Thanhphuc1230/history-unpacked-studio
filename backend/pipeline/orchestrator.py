@@ -10,7 +10,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-from backend.config import DEFAULT_MASTER_PROMPT_PATH, get_projects_dir, load_settings
+from backend.config import DEFAULT_MASTER_PROMPT_PATH, get_projects_dir, load_settings, record_completed_topic
 from backend.models import PIPELINE_STEPS, ProjectState, StepState, StepStatus
 from backend.pipeline.step_align import run_local_whisper_alignment
 from backend.pipeline.step_audit_meta import run_youtube_auditor_and_seo
@@ -209,6 +209,7 @@ class PipelineOrchestrator:
             logs=[f"[{now}] Created project '{final_slug}' — {title.strip()}"],
         )
         self.save_state(state)
+        record_completed_topic(final_slug, title.strip(), status="in_progress")
         return state
 
     def _append_log(self, state: ProjectState, msg: str) -> None:

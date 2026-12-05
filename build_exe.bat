@@ -23,6 +23,7 @@ echo [2/2] Packaging 100%% standalone lean HistoryUnpackedStudio.exe (WebView2 n
   --add-data "frontend\dist;frontend_dist" ^
   --add-data "engine;engine" ^
   --add-data "data\default_master_prompt.md;data" ^
+  --add-data "data\completed_topics.json;data" ^
   --exclude-module pytest ^
   --exclude-module _pytest ^
   --exclude-module tkinter ^

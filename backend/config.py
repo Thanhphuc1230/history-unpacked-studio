@@ -42,10 +42,12 @@ BUNDLE_ROOT = get_bundle_root()
 ENGINE_DIR = BUNDLE_ROOT / "engine"
 QA_DIR = ENGINE_DIR / "qa"
 DEFAULT_MASTER_PROMPT_PATH = BUNDLE_ROOT / "data" / "default_master_prompt.md"
+DEFAULT_COMPLETED_TOPICS_PATH = BUNDLE_ROOT / "data" / "completed_topics.json"
 
 DATA_DIR = get_user_data_dir()
 SETTINGS_PATH = DATA_DIR / "studio_settings.json"
 PROFILES_DIR = DATA_DIR / "prompt_profiles"
+COMPLETED_TOPICS_PATH = DATA_DIR / "completed_topics.json"
 DEFAULT_PROJECTS_DIR = Path.home() / "Documents" / "HistoryUnpackedStudio" / "projects"
 DEFAULT_DOWNLOADS_DIR = Path.home() / "Downloads"
 
@@ -193,3 +195,65 @@ def save_prompt_profile(profile_id: str, name: str, content: str) -> dict[str, s
     out_path = PROFILES_DIR / f"{safe_id}.json"
     out_path.write_text(json.dumps(payload, indent=2, ensure_ascii=False), encoding="utf-8")
     return payload
+
+
+def load_completed_topics() -> list[dict[str, str]]:
+    """Return deduplicated list of already-produced topics (seeded + AppData + projects dir)."""
+    ensure_data_dirs()
+    by_slug: dict[str, dict[str, str]] = {}
+
+    for src in (DEFAULT_COMPLETED_TOPICS_PATH, COMPLETED_TOPICS_PATH):
+        if src.exists():
+            try:
+                items = json.loads(src.read_text(encoding="utf-8"))
+                if isinstance(items, list):
+                    for item in items:
+                        if isinstance(item, dict) and item.get("slug"):
+                            by_slug[str(item["slug"])] = {
+                                "slug": str(item["slug"]),
+                                "title": str(item.get("title") or item["slug"].replace("_", " ").title()),
+                                "status": str(item.get("status") or "completed"),
+                                "notes": str(item.get("notes") or ""),
+                            }
+            except Exception:
+                pass
+
+    # Also include any project folder currently in projects_dir
+    proj_dir = get_projects_dir()
+    for entry in sorted(proj_dir.iterdir()):
+        if not entry.is_dir() or entry.name.startswith("."):
+            continue
+        if entry.name not in by_slug:
+            title = entry.name.replace("_", " ").title()
+            st_file = entry / "pipeline_state.json"
+            if st_file.exists():
+                try:
+                    st_data = json.loads(st_file.read_text(encoding="utf-8"))
+                    if st_data.get("title"):
+                        title = str(st_data["title"])
+                except Exception:
+                    pass
+            by_slug[entry.name] = {
+                "slug": entry.name,
+                "title": title,
+                "status": "in_progress",
+                "notes": "Auto-detected from projects directory",
+            }
+
+    return list(by_slug.values())
+
+
+def record_completed_topic(slug: str, title: str, status: str = "completed", notes: str = "") -> list[dict[str, str]]:
+    """Persist a produced/in-progress topic into completed_topics.json so future ideas never duplicate it."""
+    ensure_data_dirs()
+    existing = {item["slug"]: item for item in load_completed_topics()}
+    existing[slug] = {
+        "slug": slug,
+        "title": title.strip() or slug.replace("_", " ").title(),
+        "status": status,
+        "notes": notes,
+    }
+    ordered = list(existing.values())
+    COMPLETED_TOPICS_PATH.write_text(json.dumps(ordered, indent=2, ensure_ascii=False), encoding="utf-8")
+    return ordered
+
