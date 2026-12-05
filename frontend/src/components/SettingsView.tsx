@@ -65,18 +65,18 @@ export const SettingsView: React.FC<Props> = ({ lang, settings, onSaved }) => {
 
   return (
     <div className="max-w-3xl mx-auto py-8 px-6 space-y-6">
-      <div className="flex items-center justify-between">
-        <div>
+      <div className="flex items-center justify-between gap-4">
+        <div className="min-w-0">
           <h1 className="text-xl font-semibold text-ink dark:text-stone-100">{t.settingsTitle}</h1>
           <p className="text-xs text-muted mt-1">{t.settingsDesc}</p>
         </div>
         <button
           onClick={handleSave}
           disabled={saving}
-          className="inline-flex items-center gap-1.5 px-4 py-2 rounded-md bg-ink dark:bg-stone-100 text-white dark:text-ink text-xs font-medium hover:opacity-90"
+          className="shrink-0 whitespace-nowrap inline-flex items-center gap-1.5 px-4 py-2 rounded-md bg-ink dark:bg-stone-100 text-white dark:text-ink text-xs font-medium hover:opacity-90"
         >
-          {savedOk ? <Check className="w-3.5 h-3.5" /> : <Save className="w-3.5 h-3.5" />}
-          {savedOk ? t.saved : t.saveSettings}
+          {savedOk ? <Check className="w-3.5 h-3.5 shrink-0" /> : <Save className="w-3.5 h-3.5 shrink-0" />}
+          <span>{savedOk ? t.saved : t.saveSettings}</span>
         </button>
       </div>
 
@@ -171,21 +171,21 @@ export const SettingsView: React.FC<Props> = ({ lang, settings, onSaved }) => {
 
       {/* Expressive Narration Voice */}
       <div className="bg-surface dark:bg-graphite-surface border border-line dark:border-graphite-line rounded-lg p-5 space-y-4">
-        <div className="flex items-center justify-between">
+        <div className="flex items-center justify-between gap-4">
           <div className="text-xs font-semibold uppercase tracking-wider text-muted">
             {t.voiceSection}
           </div>
           <button
             onClick={handlePreviewVoice}
             disabled={previewing}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border border-line dark:border-graphite-line text-xs font-medium hover:bg-stone-50 dark:hover:bg-stone-800"
+            className="shrink-0 whitespace-nowrap inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border border-line dark:border-graphite-line text-xs font-medium hover:bg-stone-50 dark:hover:bg-stone-800"
           >
             {previewing ? (
-              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
             ) : (
-              <Volume2 className="w-3.5 h-3.5" />
+              <Volume2 className="w-3.5 h-3.5 shrink-0" />
             )}
-            {t.testVoiceBtn}
+            <span>{t.testVoiceBtn}</span>
           </button>
         </div>
 

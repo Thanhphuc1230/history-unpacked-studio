@@ -22,7 +22,7 @@ def generate_topic_ideas(
     master_prompt: str,
     *,
     api_key: str,
-    model: str = "gemini-2.5-flash",
+    model: str = "gemini-3.8-flash",
     niche_hint: str = "",
 ) -> list[dict[str, str]]:
     """Return 5 structured viral topic ideas with hook angle and suggested slug."""

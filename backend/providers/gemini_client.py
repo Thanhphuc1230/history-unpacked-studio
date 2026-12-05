@@ -33,7 +33,7 @@ class GeminiClient:
         self,
         prompt: str,
         *,
-        model: str = "gemini-2.5-pro",
+        model: str = "gemini-3.8-flash",
         system_instruction: str | None = None,
         temperature: float = 0.7,
     ) -> str:
@@ -43,11 +43,21 @@ class GeminiClient:
             temperature=temperature,
             system_instruction=system_instruction,
         )
-        response = self.client.models.generate_content(
-            model=model,
-            contents=prompt,
-            config=cfg,
-        )
+        try:
+            response = self.client.models.generate_content(
+                model=model,
+                contents=prompt,
+                config=cfg,
+            )
+        except Exception as exc:
+            if "404" in str(exc) and model != "gemini-3.8-flash":
+                response = self.client.models.generate_content(
+                    model="gemini-3.8-flash",
+                    contents=prompt,
+                    config=cfg,
+                )
+            else:
+                raise
         text = (response.text or "").strip()
         if not text:
             raise GeminiClientError(f"Gemini ({model}) returned an empty response.")
@@ -57,7 +67,7 @@ class GeminiClient:
         self,
         prompt: str,
         *,
-        model: str = "gemini-2.5-flash",
+        model: str = "gemini-3.8-flash",
         system_instruction: str | None = None,
         temperature: float = 0.4,
     ) -> Any:
@@ -68,11 +78,21 @@ class GeminiClient:
             system_instruction=system_instruction,
             response_mime_type="application/json",
         )
-        response = self.client.models.generate_content(
-            model=model,
-            contents=prompt,
-            config=cfg,
-        )
+        try:
+            response = self.client.models.generate_content(
+                model=model,
+                contents=prompt,
+                config=cfg,
+            )
+        except Exception as exc:
+            if "404" in str(exc) and model != "gemini-3.8-flash":
+                response = self.client.models.generate_content(
+                    model="gemini-3.8-flash",
+                    contents=prompt,
+                    config=cfg,
+                )
+            else:
+                raise
         raw = (response.text or "").strip()
         # Strip accidental markdown fences if present
         raw = re.sub(r"^```(?:json)?\s*", "", raw)
@@ -107,11 +127,21 @@ class GeminiClient:
                 )
             ),
         )
-        response = self.client.models.generate_content(
-            model=model,
-            contents=prompt,
-            config=cfg,
-        )
+        try:
+            response = self.client.models.generate_content(
+                model=model,
+                contents=prompt,
+                config=cfg,
+            )
+        except Exception as exc:
+            if "404" in str(exc) and model != "gemini-3.8-flash-lite-tts":
+                response = self.client.models.generate_content(
+                    model="gemini-3.8-flash-lite-tts",
+                    contents=prompt,
+                    config=cfg,
+                )
+            else:
+                raise
         candidates = getattr(response, "candidates", None) or []
         for cand in candidates:
             content = getattr(cand, "content", None)

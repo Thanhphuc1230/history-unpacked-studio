@@ -39,7 +39,7 @@ def generate_all_image_prompts(
     out_flow_queue_path: Path,
     *,
     api_key: str,
-    model: str = "gemini-2.5-pro",
+    model: str = "gemini-3.8-flash",
     batch_size: int = 20,
     log: Callable[[str], None] | None = None,
     on_progress: Callable[[int, str], None] | None = None,

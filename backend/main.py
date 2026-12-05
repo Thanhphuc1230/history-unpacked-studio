@@ -101,7 +101,7 @@ def api_generate_topics(req: GenerateTopicsRequest) -> dict[str, Any]:
         ideas = generate_topic_ideas(
             req.master_prompt_text,
             api_key=settings.get("gemini_api_key", ""),
-            model=settings.get("fast_model", "gemini-2.5-flash"),
+            model=settings.get("fast_model", "gemini-3.8-flash"),
             niche_hint=req.niche_hint,
         )
         return {"ideas": ideas}
@@ -267,7 +267,7 @@ def api_preview_voice(req: PreviewVoiceRequest) -> FileResponse:
             client.synthesize_long_script_mp3(
                 sample_text,
                 out_file,
-                model=settings.get("gemini_tts_model", "gemini-2.5-flash-preview-tts"),
+                model=settings.get("gemini_tts_model", "gemini-3.1-flash-tts-preview"),
                 voice_name=req.voice or settings.get("gemini_tts_voice", "Charon"),
                 style_prompt=req.style or settings.get("gemini_tts_style", ""),
             )

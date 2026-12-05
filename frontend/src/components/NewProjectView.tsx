@@ -152,7 +152,7 @@ export const NewProjectView: React.FC<Props> = ({
             <button
               onClick={handleGenerateTopics}
               disabled={loadingIdeas}
-              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-md bg-ink dark:bg-stone-100 text-white dark:text-ink text-xs font-medium hover:opacity-90 disabled:opacity-50"
+              className="shrink-0 whitespace-nowrap inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-md bg-ink dark:bg-stone-100 text-white dark:text-ink text-xs font-medium hover:opacity-90 disabled:opacity-50"
             >
               {loadingIdeas ? (
                 <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -214,7 +214,7 @@ export const NewProjectView: React.FC<Props> = ({
             <button
               disabled={!customTitle.trim() || launching}
               onClick={() => handleLaunch(customTitle)}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-md bg-ink dark:bg-stone-100 text-white dark:text-ink text-sm font-medium hover:opacity-90 disabled:opacity-40"
+              className="shrink-0 whitespace-nowrap inline-flex items-center gap-1.5 px-4 py-2 rounded-md bg-ink dark:bg-stone-100 text-white dark:text-ink text-sm font-medium hover:opacity-90 disabled:opacity-40"
             >
               {launching ? (
                 <Loader2 className="w-4 h-4 animate-spin" />

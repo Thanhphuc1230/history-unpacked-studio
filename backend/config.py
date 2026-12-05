@@ -39,10 +39,10 @@ DEFAULT_DOWNLOADS_DIR = Path.home() / "Downloads"
 
 DEFAULT_SETTINGS: dict[str, Any] = {
     "gemini_api_key": "",
-    "text_model": "gemini-2.5-pro",
-    "fast_model": "gemini-2.5-flash",
+    "text_model": "gemini-3.8-flash",
+    "fast_model": "gemini-3.8-flash",
     "tts_engine": "gemini_tts",  # "gemini_tts" | "edge_tts_pro"
-    "gemini_tts_model": "gemini-2.5-flash-preview-tts",
+    "gemini_tts_model": "gemini-3.1-flash-tts-preview",
     "gemini_tts_voice": "Charon",
     "gemini_tts_style": (
         "Narrate in a calm, warm, intelligent documentary voice in English. "
@@ -85,6 +85,23 @@ def load_settings() -> dict[str, Any]:
         settings["gemini_api_key"] = os.environ.get("GEMINI_API_KEY", "")
     if not settings.get("projects_dir"):
         settings["projects_dir"] = str(DEFAULT_PROJECTS_DIR)
+
+    # Auto-migrate deprecated Gemini 2.5 models in existing user settings
+    migrated = False
+    if settings.get("text_model") in ("gemini-2.5-pro", "gemini-2.5-pro-preview"):
+        settings["text_model"] = "gemini-3.8-flash"
+        migrated = True
+    if settings.get("fast_model") in ("gemini-2.5-pro",):
+        settings["fast_model"] = "gemini-3.8-flash"
+        migrated = True
+    if settings.get("gemini_tts_model") in ("gemini-2.5-flash-preview-tts", "gemini-2.5-pro-preview-tts"):
+        settings["gemini_tts_model"] = "gemini-3.1-flash-tts-preview"
+        migrated = True
+    if migrated and SETTINGS_PATH.exists():
+        try:
+            SETTINGS_PATH.write_text(json.dumps(settings, indent=2, ensure_ascii=False), encoding="utf-8")
+        except Exception:
+            pass
     return settings
 
 

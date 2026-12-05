@@ -61,7 +61,7 @@ def generate_optimized_script(
     project_dir: Path,
     *,
     api_key: str,
-    text_model: str = "gemini-2.5-pro",
+    text_model: str = "gemini-3.8-flash",
     log: Callable[[str], None] | None = None,
 ) -> tuple[Path, dict[str, Any]]:
     """Run 2-Pass Script Generation (Draft -> Retention & Dramatic Polish) + Gate 1 QA."""

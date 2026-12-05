@@ -49,7 +49,7 @@ def generate_voiceover(
 
     if engine == "gemini_tts":
         api_key = settings.get("gemini_api_key", "")
-        model = settings.get("gemini_tts_model", "gemini-2.5-flash-preview-tts")
+        model = settings.get("gemini_tts_model", "gemini-3.1-flash-tts-preview")
         voice = settings.get("gemini_tts_voice", "Charon")
         style = settings.get("gemini_tts_style", "")
         if log:
