@@ -1,0 +1,87 @@
+"""Stage 3: Expressive Narration Voice Studio (Gemini TTS / Dynamic Edge-TTS)."""
+
+from __future__ import annotations
+
+import subprocess
+from pathlib import Path
+from typing import Any, Callable
+
+from backend.providers.edge_tts_pro import synthesize_dynamic_edge_tts
+from backend.providers.gemini_client import GeminiClient
+
+
+def probe_duration_sec(audio_path: Path) -> float:
+    cmd = [
+        "ffprobe",
+        "-v",
+        "error",
+        "-show_entries",
+        "format=duration",
+        "-of",
+        "default=noprint_wrappers=1:nokey=1",
+        str(audio_path),
+    ]
+    res = subprocess.run(cmd, capture_output=True, text=True, check=True)
+    return round(float(res.stdout.strip()), 2)
+
+
+def generate_voiceover(
+    script_path: Path,
+    output_mp3: Path,
+    settings: dict[str, Any],
+    *,
+    log: Callable[[str], None] | None = None,
+    on_progress: Callable[[int, str], None] | None = None,
+) -> dict[str, Any]:
+    """Generate expressive voiceover MP3 using configured TTS engine."""
+    script_text = script_path.read_text(encoding="utf-8").strip()
+    if not script_text:
+        raise ValueError(f"Script file is empty: {script_path}")
+
+    engine = settings.get("tts_engine", "gemini_tts")
+
+    def _prog(done: int, total: int, msg: str) -> None:
+        pct = int(done * 100 / max(total, 1))
+        if on_progress:
+            on_progress(pct, msg)
+        if log:
+            log(f"[Stage 3] {msg}")
+
+    if engine == "gemini_tts":
+        api_key = settings.get("gemini_api_key", "")
+        model = settings.get("gemini_tts_model", "gemini-2.5-flash-preview-tts")
+        voice = settings.get("gemini_tts_voice", "Charon")
+        style = settings.get("gemini_tts_style", "")
+        if log:
+            log(f"[Stage 3] Generating expressive voice with Gemini TTS ({voice}, {model})...")
+        client = GeminiClient(api_key)
+        client.synthesize_long_script_mp3(
+            script_text,
+            output_mp3,
+            model=model,
+            voice_name=voice,
+            style_prompt=style,
+            on_progress=_prog,
+        )
+    else:
+        voice = settings.get("edge_tts_voice", "en-US-AndrewNeural")
+        if log:
+            log(f"[Stage 3] Generating expressive voice with Dynamic Edge-TTS Pro ({voice})...")
+        synthesize_dynamic_edge_tts(
+            script_text,
+            output_mp3,
+            voice=voice,
+            on_progress=_prog,
+        )
+
+    duration = probe_duration_sec(output_mp3)
+    if log:
+        mins = int(duration // 60)
+        secs = int(duration % 60)
+        log(f"[Stage 3] Voiceover ready: {output_mp3.name} ({mins:02d}:{secs:02d}, {duration:.1f}s)")
+
+    return {
+        "engine": engine,
+        "duration_sec": duration,
+        "audio_path": str(output_mp3),
+    }

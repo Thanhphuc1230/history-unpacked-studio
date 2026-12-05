@@ -1,0 +1,366 @@
+"""FastAPI backend + pywebview lightweight native Windows desktop launcher."""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import os
+import socket
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+from contextlib import asynccontextmanager
+from pathlib import Path
+from typing import Any
+
+import uvicorn
+from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
+
+from backend.config import (
+    APP_ROOT,
+    get_projects_dir,
+    list_prompt_profiles,
+    load_settings,
+    save_prompt_profile,
+    save_settings,
+)
+from backend.models import (
+    PIPELINE_STEPS,
+    CreateProjectRequest,
+    GenerateTopicsRequest,
+    ImportFlowImagesRequest,
+    PreviewVoiceRequest,
+    RunPipelineRequest,
+    SaveProfileRequest,
+    SaveScriptRequest,
+    StepStatus,
+)
+from backend.pipeline.orchestrator import orchestrator
+from backend.pipeline.step_topics import generate_topic_ideas
+from backend.providers.edge_tts_pro import synthesize_dynamic_edge_tts
+from backend.providers.gemini_client import GeminiClient
+from backend.providers.h2dev_bridge import import_flow_images, scan_flow_folder
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    orchestrator.bind_event_loop(asyncio.get_running_loop())
+    yield
+
+
+app = FastAPI(title="History Unpacked Studio", version="1.0.0", lifespan=lifespan)
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+
+@app.get("/api/health")
+def api_health() -> dict[str, Any]:
+    return {
+        "ok": True,
+        "projects_dir": str(get_projects_dir()),
+        "standalone": True,
+        "steps": PIPELINE_STEPS,
+    }
+
+
+@app.get("/api/settings")
+def api_get_settings() -> dict[str, Any]:
+    return load_settings()
+
+
+@app.put("/api/settings")
+def api_update_settings(payload: dict[str, Any]) -> dict[str, Any]:
+    return save_settings(payload)
+
+
+@app.get("/api/profiles")
+def api_get_profiles() -> list[dict[str, str]]:
+    return list_prompt_profiles()
+
+
+@app.post("/api/profiles")
+def api_save_profile(req: SaveProfileRequest) -> dict[str, str]:
+    return save_prompt_profile(req.id, req.name, req.content)
+
+
+@app.post("/api/topics/generate")
+def api_generate_topics(req: GenerateTopicsRequest) -> dict[str, Any]:
+    settings = load_settings()
+    try:
+        ideas = generate_topic_ideas(
+            req.master_prompt_text,
+            api_key=settings.get("gemini_api_key", ""),
+            model=settings.get("fast_model", "gemini-2.5-flash"),
+            niche_hint=req.niche_hint,
+        )
+        return {"ideas": ideas}
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@app.get("/api/projects")
+def api_list_projects() -> list[dict[str, Any]]:
+    return orchestrator.list_projects()
+
+
+@app.post("/api/projects")
+def api_create_project(req: CreateProjectRequest) -> dict[str, Any]:
+    state = orchestrator.create_project(
+        req.title,
+        slug=req.slug,
+        master_prompt_id=req.master_prompt_id,
+        master_prompt_text=req.master_prompt_text,
+    )
+    if req.auto_run:
+        state = orchestrator.start_pipeline(state.slug, from_step="script")
+    return state.model_dump()
+
+
+@app.get("/api/projects/{slug}")
+def api_get_project(slug: str) -> dict[str, Any]:
+    try:
+        state = orchestrator.load_state(slug)
+        pdir = orchestrator.project_dir(slug)
+        src = pdir / "src"
+        out = pdir / "out"
+
+        script_files = list(src.glob("script*.txt"))
+        prompt_files = list(src.glob("image_prompts*.txt"))
+        queue_files = list(src.glob("flow_queue*.txt"))
+
+        extras: dict[str, Any] = {
+            "script_text": script_files[0].read_text(encoding="utf-8") if script_files else "",
+            "prompts_count": len(
+                [l for l in prompt_files[0].read_text(encoding="utf-8").splitlines() if l.strip()]
+            )
+            if prompt_files
+            else 0,
+            "flow_queue_path": str(queue_files[0]) if queue_files else "",
+            "image_count": len(scan_flow_folder(src / "image")),
+            "has_voice": (src / "voice.mp3").exists() or bool(list(src.glob("*.mp3"))),
+            "has_video": (out / "output.mp4").exists(),
+            "has_srt": (out / "output.srt").exists(),
+            "has_short": (out / "short_promo.mp4").exists(),
+            "srt_preview": (out / "output.srt").read_text(encoding="utf-8", errors="replace")[:4000]
+            if (out / "output.srt").exists()
+            else "",
+            "youtube_metadata": json.loads((out / "youtube_metadata.json").read_text(encoding="utf-8"))
+            if (out / "youtube_metadata.json").exists()
+            else None,
+            "youtube_audit": json.loads((out / "youtube_audit.json").read_text(encoding="utf-8"))
+            if (out / "youtube_audit.json").exists()
+            else None,
+            "short_metadata": json.loads((out / "short_metadata.json").read_text(encoding="utf-8"))
+            if (out / "short_metadata.json").exists()
+            else None,
+            "qa_report_md": (pdir / "qa_report.md").read_text(encoding="utf-8")
+            if (pdir / "qa_report.md").exists()
+            else "",
+        }
+        return {"state": state.model_dump(), "artifacts": extras}
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+
+@app.post("/api/projects/{slug}/run")
+def api_run_project(slug: str, req: RunPipelineRequest) -> dict[str, Any]:
+    state = orchestrator.start_pipeline(slug, from_step=req.from_step, only_step=req.only_step)
+    return state.model_dump()
+
+
+@app.post("/api/projects/{slug}/stop")
+def api_stop_project(slug: str) -> dict[str, Any]:
+    return orchestrator.stop_pipeline(slug).model_dump()
+
+
+@app.put("/api/projects/{slug}/script")
+def api_save_script(slug: str, req: SaveScriptRequest) -> dict[str, Any]:
+    pdir = orchestrator.project_dir(slug)
+    src = pdir / "src"
+    src.mkdir(parents=True, exist_ok=True)
+    script_files = list(src.glob("script*.txt"))
+    target = script_files[0] if script_files else (src / f"script_{slug}.txt")
+    target.write_text(req.content.strip() + "\n", encoding="utf-8")
+    return {"saved": str(target), "word_count": len(req.content.split())}
+
+
+@app.post("/api/projects/{slug}/sync-flow")
+def api_sync_flow(slug: str, req: ImportFlowImagesRequest) -> dict[str, Any]:
+    """Manually trigger immediate import from Downloads/<flow_folder> and continue build."""
+    state = orchestrator.load_state(slug)
+    settings = load_settings()
+    pdir = orchestrator.project_dir(slug)
+    src = pdir / "src"
+    dl_root = Path(settings.get("flow_downloads_dir") or (Path.home() / "Downloads"))
+    source_dir = Path(req.source_dir) if req.source_dir else (dl_root / (state.flow_folder_name or slug))
+
+    prompts_files = list(src.glob("image_prompts*.txt"))
+    prompts_path = prompts_files[0] if prompts_files else None
+
+    result = import_flow_images(source_dir, src / "image", prompts_path)
+    total_imgs = len(scan_flow_folder(src / "image"))
+    if total_imgs > 0:
+        state.steps["images"].status = StepStatus.PASSED
+        state.steps["images"].progress = 100
+        state.steps["images"].message = f"Synced {total_imgs} images from Google Flow"
+        orchestrator.save_state(state)
+        if not state.is_running:
+            orchestrator.start_pipeline(slug, from_step="build")
+    return {"imported": result, "total_images": total_imgs}
+
+
+@app.post("/api/projects/{slug}/open-folder")
+def api_open_folder(slug: str, target: str = "out") -> dict[str, Any]:
+    pdir = orchestrator.project_dir(slug)
+    folder = pdir / target if target in ("src", "out") else pdir
+    folder.mkdir(parents=True, exist_ok=True)
+    if sys.platform == "win32":
+        os.startfile(str(folder))
+    return {"opened": str(folder)}
+
+
+@app.get("/api/projects/{slug}/media/{kind}")
+def api_serve_media(slug: str, kind: str) -> FileResponse:
+    pdir = orchestrator.project_dir(slug)
+    mapping = {
+        "video": pdir / "out" / "output.mp4",
+        "short": pdir / "out" / "short_promo.mp4",
+        "srt": pdir / "out" / "output.srt",
+        "voice": pdir / "src" / "voice.mp3",
+        "flow_queue": pdir / "src" / f"flow_queue_{slug}.txt",
+    }
+    path = mapping.get(kind)
+    if not path or not path.exists():
+        if kind == "voice":
+            mp3s = list((pdir / "src").glob("*.mp3"))
+            if mp3s:
+                path = mp3s[0]
+    if not path or not path.exists():
+        raise HTTPException(status_code=404, detail=f"Media '{kind}' not found.")
+    return FileResponse(str(path))
+
+
+@app.post("/api/voice/preview")
+def api_preview_voice(req: PreviewVoiceRequest) -> FileResponse:
+    """Generate a quick 10-15s expressive voice sample for previewing tone."""
+    settings = load_settings()
+    engine = req.tts_engine or settings.get("tts_engine", "gemini_tts")
+    sample_text = req.text.strip()[:420] or (
+        "You wake up when your body is ready. No alarm, no schedule. "
+        "For 99% of human history, this wasn't a hypothetical. Sounds peaceful, right? Here's the catch."
+    )
+    out_file = Path(tempfile.gettempdir()) / "hu_studio_voice_preview.mp3"
+    try:
+        if engine == "gemini_tts":
+            client = GeminiClient(settings.get("gemini_api_key", ""))
+            client.synthesize_long_script_mp3(
+                sample_text,
+                out_file,
+                model=settings.get("gemini_tts_model", "gemini-2.5-flash-preview-tts"),
+                voice_name=req.voice or settings.get("gemini_tts_voice", "Charon"),
+                style_prompt=req.style or settings.get("gemini_tts_style", ""),
+            )
+        else:
+            synthesize_dynamic_edge_tts(
+                sample_text,
+                out_file,
+                voice=req.voice or settings.get("edge_tts_voice", "en-US-AndrewNeural"),
+            )
+        return FileResponse(str(out_file), media_type="audio/mpeg")
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@app.websocket("/ws")
+async def websocket_endpoint(ws: WebSocket) -> None:
+    await ws.accept()
+    orchestrator.register_ws(ws)
+    try:
+        while True:
+            await ws.receive_text()
+    except WebSocketDisconnect:
+        orchestrator.unregister_ws(ws)
+
+
+# Serve built React frontend when available
+FRONTEND_DIST = APP_ROOT / "frontend" / "dist"
+if getattr(sys, "frozen", False) and hasattr(sys, "_MEIPASS"):
+    meipass_dist = Path(sys._MEIPASS) / "frontend_dist"
+    if meipass_dist.exists():
+        FRONTEND_DIST = meipass_dist
+
+if FRONTEND_DIST.exists():
+    assets_dir = FRONTEND_DIST / "assets"
+    if assets_dir.exists():
+        app.mount("/assets", StaticFiles(directory=str(assets_dir)), name="assets")
+
+    @app.get("/{full_path:path}")
+    def serve_spa(full_path: str) -> FileResponse:
+        candidate = FRONTEND_DIST / full_path
+        if candidate.is_file():
+            return FileResponse(str(candidate))
+        return FileResponse(str(FRONTEND_DIST / "index.html"))
+
+
+def _pick_free_port(preferred: int = 8765) -> int:
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+        if s.connect_ex(("127.0.0.1", preferred)) != 0:
+            return preferred
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+        s.bind(("127.0.0.1", 0))
+        return int(s.getsockname()[1])
+
+
+def launch_desktop() -> None:
+    """Start FastAPI in background thread and open native lightweight WebView2 desktop window."""
+    if sys.stdout is None:
+        sys.stdout = open(os.devnull, "w")
+    if sys.stderr is None:
+        sys.stderr = open(os.devnull, "w")
+
+    port = _pick_free_port(8765)
+    url = f"http://127.0.0.1:{port}"
+
+    server_thread = threading.Thread(
+        target=lambda: uvicorn.run(app, host="127.0.0.1", port=port, log_config=None),
+        daemon=True,
+    )
+    server_thread.start()
+
+    # Wait briefly for server socket
+    for _ in range(40):
+        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+            if s.connect_ex(("127.0.0.1", port)) == 0:
+                break
+        time.sleep(0.1)
+
+    if "--headless" in sys.argv:
+        print(f"History Unpacked Studio API running at {url}")
+        server_thread.join()
+        return
+
+    import webview
+
+    webview.create_window(
+        "History Unpacked Studio",
+        url=url,
+        width=1360,
+        height=880,
+        min_size=(1060, 700),
+    )
+    webview.start()
+
+
+if __name__ == "__main__":
+    launch_desktop()

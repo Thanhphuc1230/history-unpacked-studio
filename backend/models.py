@@ -1,0 +1,95 @@
+"""Pydantic data models for History Unpacked Studio API and pipeline state."""
+
+from __future__ import annotations
+
+from enum import Enum
+from typing import Any
+
+from pydantic import BaseModel, Field
+
+
+class StepStatus(str, Enum):
+    IDLE = "idle"
+    RUNNING = "running"
+    WAITING_FLOW = "waiting_flow"
+    PASSED = "passed"
+    FAILED = "failed"
+    SKIPPED = "skipped"
+
+
+PIPELINE_STEPS: list[dict[str, str]] = [
+    {"id": "topics", "name": "Topic", "short": "1. Topic", "description": "Select or generate viral topic"},
+    {"id": "script", "name": "2-Pass Script & Gate 1", "short": "2. Script", "description": "Draft + Retention Polish + Script Critic QA"},
+    {"id": "voice", "name": "Expressive Voice", "short": "3. Voice", "description": "Gemini TTS / Dynamic Edge-TTS narration"},
+    {"id": "align", "name": "Local Whisper & EN SRT", "short": "4. Whisper", "description": "Force-align timestamps & generate English SRT"},
+    {"id": "prompts", "name": "Auto-Batch Prompts", "short": "5. Prompts", "description": "Generate 16:9 doodle prompts in batches of 20"},
+    {"id": "images", "name": "Google Flow Sync", "short": "6. Images", "description": "Sync Nano Banana 2.1 images from h2dev_flow"},
+    {"id": "build", "name": "Clean, Lint & Build", "short": "7. Build", "description": "Remove watermarks, Gate 2 lint, render 1080p MP4"},
+    {"id": "shorts", "name": "Promo Short (9:16)", "short": "8. Short", "description": "Extract best hook/twist into vertical YouTube Short"},
+    {"id": "audit_meta", "name": "YT Auditor & SEO", "short": "9. QA & SEO", "description": "Gate 4-5 YouTube Readiness audit + Viral Metadata"},
+]
+
+
+class StepState(BaseModel):
+    id: str
+    name: str
+    status: StepStatus = StepStatus.IDLE
+    started_at: str | None = None
+    finished_at: str | None = None
+    duration_sec: float | None = None
+    message: str = ""
+    progress: int = 0
+    metrics: dict[str, Any] = Field(default_factory=dict)
+
+
+class ProjectState(BaseModel):
+    slug: str
+    title: str
+    master_prompt_id: str = "ancient_humans_default"
+    master_prompt_text: str = ""
+    flow_folder_name: str = ""
+    created_at: str
+    updated_at: str
+    is_running: bool = False
+    current_step: str | None = None
+    steps: dict[str, StepState] = Field(default_factory=dict)
+    logs: list[str] = Field(default_factory=list)
+
+
+class GenerateTopicsRequest(BaseModel):
+    master_prompt_text: str
+    niche_hint: str = ""
+
+
+class CreateProjectRequest(BaseModel):
+    title: str
+    slug: str | None = None
+    master_prompt_id: str = "ancient_humans_default"
+    master_prompt_text: str = ""
+    auto_run: bool = True
+
+
+class RunPipelineRequest(BaseModel):
+    from_step: str | None = None
+    only_step: str | None = None
+
+
+class SaveScriptRequest(BaseModel):
+    content: str
+
+
+class PreviewVoiceRequest(BaseModel):
+    text: str
+    tts_engine: str | None = None
+    voice: str | None = None
+    style: str | None = None
+
+
+class SaveProfileRequest(BaseModel):
+    id: str
+    name: str
+    content: str
+
+
+class ImportFlowImagesRequest(BaseModel):
+    source_dir: str | None = None

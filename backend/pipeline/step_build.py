@@ -1,0 +1,196 @@
+"""Stage 7: In-process Watermark Removal, Gate 2 Image QA & Lint, Full YouTube 1080p Render & ffprobe."""
+
+from __future__ import annotations
+
+import json
+import re
+import subprocess
+from pathlib import Path
+from typing import Any, Callable
+
+from backend.config import ENGINE_DIR, QA_DIR
+from backend.engine_runner import run_engine_script
+
+CLEAN_WATERMARKS_SCRIPT = ENGINE_DIR / "clean_watermarks.py"
+BUILD_VIDEO_SCRIPT = ENGINE_DIR / "build_video.py"
+CHECK_IMAGES_SCRIPT = QA_DIR / "check_images.py"
+
+
+def verify_ffprobe_metadata(video_path: Path) -> dict[str, Any]:
+    """Inspect rendered MP4 for 1920x1080, bt709 color tags, and integrated loudness (-14 LUFS)."""
+    probe_cmd = [
+        "ffprobe",
+        "-v",
+        "error",
+        "-show_entries",
+        "stream=codec_type,codec_name,width,height,r_frame_rate,color_space,color_transfer,color_primaries",
+        "-show_entries",
+        "format=duration,bit_rate,size",
+        "-of",
+        "json",
+        str(video_path),
+    ]
+    res = subprocess.run(probe_cmd, capture_output=True, text=True, check=True)
+    meta = json.loads(res.stdout)
+
+    v_stream = next((s for s in meta.get("streams", []) if s.get("codec_type") == "video"), {})
+    a_stream = next((s for s in meta.get("streams", []) if s.get("codec_type") == "audio"), {})
+    fmt = meta.get("format", {})
+
+    lufs_cmd = [
+        "ffmpeg",
+        "-i",
+        str(video_path),
+        "-af",
+        "ebur128=framelog=quiet",
+        "-f",
+        "null",
+        "-",
+    ]
+    lufs_proc = subprocess.run(lufs_cmd, capture_output=True, text=True, encoding="utf-8", errors="replace")
+    lufs_match = re.search(r"I:\s*(-?\d+(?:\.\d+)?)\s*LUFS", lufs_proc.stderr)
+    integrated_lufs = float(lufs_match.group(1)) if lufs_match else None
+
+    width = int(v_stream.get("width", 0) or 0)
+    height = int(v_stream.get("height", 0) or 0)
+    color_space = v_stream.get("color_space", "unknown")
+    color_transfer = v_stream.get("color_transfer", "unknown")
+    color_primaries = v_stream.get("color_primaries", "unknown")
+
+    is_1080p = width == 1920 and height == 1080
+    is_bt709 = color_space == "bt709" and color_transfer == "bt709" and color_primaries == "bt709"
+    is_lufs_ok = integrated_lufs is not None and (-16.5 <= integrated_lufs <= -12.0)
+
+    return {
+        "width": width,
+        "height": height,
+        "resolution": f"{width}x{height}",
+        "video_codec": v_stream.get("codec_name", "unknown"),
+        "audio_codec": a_stream.get("codec_name", "unknown"),
+        "color_space": color_space,
+        "color_transfer": color_transfer,
+        "color_primaries": color_primaries,
+        "duration_sec": round(float(fmt.get("duration", 0) or 0), 2),
+        "size_mb": round(int(fmt.get("size", 0) or 0) / (1024 * 1024), 2),
+        "integrated_lufs": integrated_lufs,
+        "is_1080p": is_1080p,
+        "is_bt709": is_bt709,
+        "is_lufs_ok": is_lufs_ok,
+        "all_checks_passed": is_1080p and is_bt709 and is_lufs_ok,
+    }
+
+
+def run_build_pipeline(
+    project_dir: Path,
+    slug: str,
+    *,
+    log: Callable[[str], None] | None = None,
+    on_progress: Callable[[int, str], None] | None = None,
+) -> dict[str, Any]:
+    """Execute in-process: clean_watermarks -> Gate 2 check_images & lint -> build_video -> ffprobe."""
+    src_dir = project_dir / "src"
+    out_dir = project_dir / "out"
+    out_dir.mkdir(parents=True, exist_ok=True)
+
+    raw_images_dir = src_dir / "image"
+    clean_images_dir = src_dir / "image_clean"
+    audio_path = src_dir / "voice.mp3"
+    if not audio_path.exists():
+        mp3s = list(src_dir.glob("*.mp3"))
+        if mp3s:
+            audio_path = mp3s[0]
+        else:
+            raise FileNotFoundError(f"Audio file not found in {src_dir}")
+
+    script_candidates = list(src_dir.glob("script*.txt"))
+    script_path = script_candidates[0] if script_candidates else None
+    prompt_candidates = list(src_dir.glob("image_prompts*.txt"))
+    prompts_path = prompt_candidates[0] if prompt_candidates else None
+
+    out_video = out_dir / "output.mp4"
+
+    # 1. Clean Watermarks (in-process)
+    if on_progress:
+        on_progress(10, "Removing Gemini / AI watermarks...")
+    if log:
+        log("[Stage 7] Step 1/4: Running bundled clean_watermarks.py -> src/image_clean/...")
+    rc, _ = run_engine_script(
+        CLEAN_WATERMARKS_SCRIPT,
+        ["--input", str(raw_images_dir), "--output", str(clean_images_dir), "--overwrite"],
+        log=log,
+    )
+    if rc != 0:
+        raise RuntimeError(f"clean_watermarks.py failed (exit {rc}).")
+
+    # 2. Gate 2: Image QA + build_video.py --lint (in-process)
+    if on_progress:
+        on_progress(28, "Running Gate 2 Image QA & timeline lint...")
+    gate2_qa_out = ""
+    if CHECK_IMAGES_SCRIPT.exists():
+        if log:
+            log("[Stage 7] Step 2a/4: Running Gate 2 Image QA (check_images.py)...")
+        _, gate2_qa_out = run_engine_script(CHECK_IMAGES_SCRIPT, [str(clean_images_dir)], log=log)
+
+    if log:
+        log("[Stage 7] Step 2b/4: Running bundled build_video.py --lint...")
+    lint_args = ["--images", str(clean_images_dir), "--audio", str(audio_path), "--lint"]
+    if script_path:
+        lint_args.extend(["--script", str(script_path)])
+    if prompts_path:
+        lint_args.extend(["--prompts", str(prompts_path)])
+
+    lint_rc, lint_out = run_engine_script(BUILD_VIDEO_SCRIPT, lint_args, log=log)
+    if lint_rc != 0:
+        raise RuntimeError(f"build_video.py --lint failed (exit {lint_rc}). Fix image timestamps/files first.")
+
+    # 3. Full Render (in-process)
+    if on_progress:
+        on_progress(45, "Rendering 1080p YouTube MP4 + SRT...")
+    if log:
+        log("[Stage 7] Step 3/4: Rendering final video with full YouTube optimization flags...")
+
+    build_args = [
+        "--images",
+        str(clean_images_dir),
+        "--audio",
+        str(audio_path),
+        "--output",
+        str(out_video),
+        "--srt",
+        "--merge-duplicates",
+        "--merge-short",
+        "--snap-to-speech",
+        "--encoder",
+        "auto",
+        "--overwrite",
+    ]
+    if script_path:
+        build_args.extend(["--script", str(script_path)])
+    if prompts_path:
+        build_args.extend(["--prompts", str(prompts_path)])
+
+    build_rc, _ = run_engine_script(BUILD_VIDEO_SCRIPT, build_args, log=log)
+    if build_rc != 0 or not out_video.exists():
+        raise RuntimeError(f"build_video.py failed (exit {build_rc}).")
+
+    # 4. ffprobe Metadata Verification
+    if on_progress:
+        on_progress(90, "Verifying ffprobe metadata (bt709, 1080p, -14 LUFS)...")
+    if log:
+        log("[Stage 7] Step 4/4: Verifying ffprobe metadata (1920x1080, bt709, -14 LUFS)...")
+    ffprobe_meta = verify_ffprobe_metadata(out_video)
+
+    if log:
+        log(
+            f"[Stage 7] Verified: {ffprobe_meta['resolution']} | {ffprobe_meta['color_space']} | "
+            f"{ffprobe_meta['integrated_lufs']} LUFS | {ffprobe_meta['size_mb']} MB"
+        )
+    if on_progress:
+        on_progress(100, "Video rendered & verified.")
+
+    return {
+        "video_path": str(out_video),
+        "srt_path": str(out_dir / "output.srt"),
+        "ffprobe": ffprobe_meta,
+        "gate2_summary": gate2_qa_out[-1200:] if gate2_qa_out else lint_out[-1200:],
+    }

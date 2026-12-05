@@ -1,0 +1,505 @@
+"""GitHub-Actions-style Pipeline Orchestrator with persistence, WebSocket broadcast, and Flow Watcher."""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import threading
+import time
+from datetime import datetime
+from pathlib import Path
+from typing import Any
+
+from backend.config import DEFAULT_MASTER_PROMPT_PATH, get_projects_dir, load_settings
+from backend.models import PIPELINE_STEPS, ProjectState, StepState, StepStatus
+from backend.pipeline.step_align import run_local_whisper_alignment
+from backend.pipeline.step_audit_meta import run_youtube_auditor_and_seo
+from backend.pipeline.step_build import run_build_pipeline, verify_ffprobe_metadata
+from backend.pipeline.step_prompts import generate_all_image_prompts
+from backend.pipeline.step_script import generate_optimized_script
+from backend.pipeline.step_shorts import generate_promo_short
+from backend.pipeline.step_topics import slugify_topic
+from backend.pipeline.step_voice import generate_voiceover
+from backend.providers.h2dev_bridge import (
+    export_h2dev_flow_queue,
+    import_flow_images,
+    parse_prompt_file,
+    scan_flow_folder,
+)
+
+STEP_ORDER = [s["id"] for s in PIPELINE_STEPS]
+
+
+def _now_iso() -> str:
+    return datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+
+
+def _default_steps() -> dict[str, StepState]:
+    return {s["id"]: StepState(id=s["id"], name=s["name"]) for s in PIPELINE_STEPS}
+
+
+class PipelineOrchestrator:
+    """Manages project state, background pipeline execution, and live WebSocket broadcasts."""
+
+    def __init__(self) -> None:
+        self._lock = threading.RLock()
+        self._active_threads: dict[str, threading.Thread] = {}
+        self._stop_flags: dict[str, threading.Event] = {}
+        self._ws_clients: set[Any] = set()
+        self._loop: asyncio.AbstractEventLoop | None = None
+
+    def bind_event_loop(self, loop: asyncio.AbstractEventLoop) -> None:
+        self._loop = loop
+
+    def register_ws(self, ws: Any) -> None:
+        self._ws_clients.add(ws)
+
+    def unregister_ws(self, ws: Any) -> None:
+        self._ws_clients.discard(ws)
+
+    def _broadcast(self, event: dict[str, Any]) -> None:
+        if not self._loop or not self._ws_clients:
+            return
+        payload = json.dumps(event, ensure_ascii=False)
+        for ws in list(self._ws_clients):
+            try:
+                asyncio.run_coroutine_threadsafe(ws.send_text(payload), self._loop)
+            except Exception:
+                self._ws_clients.discard(ws)
+
+    def project_dir(self, slug: str) -> Path:
+        return get_projects_dir() / slug
+
+    def state_path(self, slug: str) -> Path:
+        return self.project_dir(slug) / "pipeline_state.json"
+
+    def _infer_existing_project(self, slug: str) -> ProjectState:
+        """Bootstrap pipeline_state.json for projects that already exist on disk."""
+        pdir = self.project_dir(slug)
+        src = pdir / "src"
+        out = pdir / "out"
+        now = _now_iso()
+        steps = _default_steps()
+
+        steps["topics"].status = StepStatus.PASSED
+        steps["topics"].message = "Imported existing workspace project"
+
+        if list(src.glob("script*.txt")):
+            steps["script"].status = StepStatus.PASSED
+        if list(src.glob("*.mp3")):
+            steps["voice"].status = StepStatus.PASSED
+        if list(src.glob("timestamped_script*.txt")) or (out / "output.srt").exists():
+            steps["align"].status = StepStatus.PASSED
+        if list(src.glob("image_prompts*.txt")):
+            steps["prompts"].status = StepStatus.PASSED
+        img_dir = src / "image"
+        if img_dir.is_dir() and len(scan_flow_folder(img_dir)) > 0:
+            steps["images"].status = StepStatus.PASSED
+            steps["images"].metrics = {"image_count": len(scan_flow_folder(img_dir))}
+        if (out / "output.mp4").exists():
+            steps["build"].status = StepStatus.PASSED
+        if (out / "short_promo.mp4").exists():
+            steps["shorts"].status = StepStatus.PASSED
+        if (out / "youtube_metadata.json").exists():
+            steps["audit_meta"].status = StepStatus.PASSED
+
+        default_mp = (
+            DEFAULT_MASTER_PROMPT_PATH.read_text(encoding="utf-8")
+            if DEFAULT_MASTER_PROMPT_PATH.exists()
+            else ""
+        )
+        title = slug.replace("_", " ").title()
+        state = ProjectState(
+            slug=slug,
+            title=title,
+            master_prompt_id="ancient_humans_default",
+            master_prompt_text=default_mp,
+            flow_folder_name=slug,
+            created_at=now,
+            updated_at=now,
+            steps=steps,
+        )
+        self.save_state(state)
+        return state
+
+    def load_state(self, slug: str) -> ProjectState:
+        with self._lock:
+            sp = self.state_path(slug)
+            if sp.exists():
+                data = json.loads(sp.read_text(encoding="utf-8"))
+                state = ProjectState.model_validate(data)
+                # Ensure all step keys exist
+                for s in PIPELINE_STEPS:
+                    if s["id"] not in state.steps:
+                        state.steps[s["id"]] = StepState(id=s["id"], name=s["name"])
+                # Clear stale running flag if no thread is active
+                t = self._active_threads.get(slug)
+                if state.is_running and (t is None or not t.is_alive()):
+                    state.is_running = False
+                    state.current_step = None
+                return state
+            if self.project_dir(slug).is_dir():
+                return self._infer_existing_project(slug)
+            raise FileNotFoundError(f"Project '{slug}' not found.")
+
+    def save_state(self, state: ProjectState) -> None:
+        with self._lock:
+            state.updated_at = _now_iso()
+            sp = self.state_path(state.slug)
+            sp.parent.mkdir(parents=True, exist_ok=True)
+            sp.write_text(state.model_dump_json(indent=2), encoding="utf-8")
+        self._broadcast({"type": "state", "slug": state.slug, "state": state.model_dump()})
+
+    def list_projects(self) -> list[dict[str, Any]]:
+        projects_dir = get_projects_dir()
+        items: list[dict[str, Any]] = []
+        for entry in sorted(projects_dir.iterdir()):
+            if not entry.is_dir() or entry.name.startswith("."):
+                continue
+            try:
+                st = self.load_state(entry.name)
+                passed = sum(1 for s in st.steps.values() if s.status == StepStatus.PASSED)
+                items.append(
+                    {
+                        "slug": st.slug,
+                        "title": st.title,
+                        "updated_at": st.updated_at,
+                        "is_running": st.is_running,
+                        "current_step": st.current_step,
+                        "passed_steps": passed,
+                        "total_steps": len(PIPELINE_STEPS),
+                    }
+                )
+            except Exception:
+                continue
+        items.sort(key=lambda x: x["updated_at"], reverse=True)
+        return items
+
+    def create_project(
+        self,
+        title: str,
+        *,
+        slug: str | None = None,
+        master_prompt_id: str = "ancient_humans_default",
+        master_prompt_text: str = "",
+    ) -> ProjectState:
+        final_slug = slugify_topic(slug or title)
+        pdir = self.project_dir(final_slug)
+        (pdir / "src" / "image").mkdir(parents=True, exist_ok=True)
+        (pdir / "out").mkdir(parents=True, exist_ok=True)
+
+        if not master_prompt_text and DEFAULT_MASTER_PROMPT_PATH.exists():
+            master_prompt_text = DEFAULT_MASTER_PROMPT_PATH.read_text(encoding="utf-8")
+
+        now = _now_iso()
+        steps = _default_steps()
+        steps["topics"].status = StepStatus.PASSED
+        steps["topics"].finished_at = now
+        steps["topics"].message = f"Selected topic: {title}"
+
+        state = ProjectState(
+            slug=final_slug,
+            title=title.strip(),
+            master_prompt_id=master_prompt_id,
+            master_prompt_text=master_prompt_text,
+            flow_folder_name=final_slug,
+            created_at=now,
+            updated_at=now,
+            steps=steps,
+            logs=[f"[{now}] Created project '{final_slug}' — {title.strip()}"],
+        )
+        self.save_state(state)
+        return state
+
+    def _append_log(self, state: ProjectState, msg: str) -> None:
+        line = f"[{datetime.now().strftime('%H:%M:%S')}] {msg}"
+        state.logs.append(line)
+        if len(state.logs) > 400:
+            state.logs = state.logs[-400:]
+        self._broadcast({"type": "log", "slug": state.slug, "line": line})
+
+    def stop_pipeline(self, slug: str) -> ProjectState:
+        ev = self._stop_flags.get(slug)
+        if ev:
+            ev.set()
+        state = self.load_state(slug)
+        state.is_running = False
+        self._append_log(state, "Stop requested by user.")
+        self.save_state(state)
+        return state
+
+    def start_pipeline(
+        self,
+        slug: str,
+        *,
+        from_step: str | None = None,
+        only_step: str | None = None,
+    ) -> ProjectState:
+        with self._lock:
+            existing = self._active_threads.get(slug)
+            if existing and existing.is_alive():
+                return self.load_state(slug)
+
+            stop_ev = threading.Event()
+            self._stop_flags[slug] = stop_ev
+            state = self.load_state(slug)
+            state.is_running = True
+            self.save_state(state)
+
+            t = threading.Thread(
+                target=self._run_worker,
+                args=(slug, from_step, only_step, stop_ev),
+                daemon=True,
+                name=f"pipeline-{slug}",
+            )
+            self._active_threads[slug] = t
+            t.start()
+            return state
+
+    def _run_worker(
+        self,
+        slug: str,
+        from_step: str | None,
+        only_step: str | None,
+        stop_ev: threading.Event,
+    ) -> None:
+        state = self.load_state(slug)
+        settings = load_settings()
+        pdir = self.project_dir(slug)
+
+        if only_step:
+            queue = [only_step] if only_step in STEP_ORDER else []
+        else:
+            start_idx = STEP_ORDER.index(from_step) if from_step in STEP_ORDER else 1
+            queue = STEP_ORDER[start_idx:]
+
+        try:
+            for step_id in queue:
+                if stop_ev.is_set():
+                    break
+                self._execute_step(state, step_id, pdir, settings, stop_ev)
+                if state.steps[step_id].status == StepStatus.FAILED:
+                    break
+                if state.steps[step_id].status == StepStatus.WAITING_FLOW and stop_ev.is_set():
+                    break
+        finally:
+            state.is_running = False
+            state.current_step = None
+            self.save_state(state)
+
+    def _execute_step(
+        self,
+        state: ProjectState,
+        step_id: str,
+        pdir: Path,
+        settings: dict[str, Any],
+        stop_ev: threading.Event,
+    ) -> None:
+        st = state.steps[step_id]
+        st.status = StepStatus.RUNNING
+        st.started_at = _now_iso()
+        st.finished_at = None
+        st.progress = 5
+        st.message = "Running..."
+        state.current_step = step_id
+        self.save_state(state)
+
+        t0 = time.monotonic()
+        src = pdir / "src"
+        out = pdir / "out"
+        src.mkdir(parents=True, exist_ok=True)
+        out.mkdir(parents=True, exist_ok=True)
+
+        def log_fn(msg: str) -> None:
+            self._append_log(state, msg)
+
+        def prog_fn(pct: int, msg: str) -> None:
+            st.progress = pct
+            st.message = msg
+            self.save_state(state)
+
+        try:
+            if step_id == "topics":
+                st.status = StepStatus.PASSED
+                st.message = f"Topic: {state.title}"
+
+            elif step_id == "script":
+                script_path, qa = generate_optimized_script(
+                    state.title,
+                    state.slug,
+                    state.master_prompt_text,
+                    pdir,
+                    api_key=settings.get("gemini_api_key", ""),
+                    text_model=settings.get("text_model", "gemini-2.5-pro"),
+                    log=log_fn,
+                )
+                st.metrics = qa
+                st.message = f"{qa.get('word_count', 0)} words — Gate 1 {'PASS' if qa.get('passed') else 'WARN'}"
+                st.status = StepStatus.PASSED
+
+            elif step_id == "voice":
+                script_files = list(src.glob("script*.txt"))
+                if not script_files:
+                    raise FileNotFoundError("Script file not found. Run Stage 2 first.")
+                res = generate_voiceover(
+                    script_files[0],
+                    src / "voice.mp3",
+                    settings,
+                    log=log_fn,
+                    on_progress=prog_fn,
+                )
+                st.metrics = res
+                st.message = f"{res['engine']} — {res['duration_sec']}s"
+                st.status = StepStatus.PASSED
+
+            elif step_id == "align":
+                script_files = list(src.glob("script*.txt"))
+                audio_path = src / "voice.mp3"
+                if not audio_path.exists():
+                    mp3s = list(src.glob("*.mp3"))
+                    if mp3s:
+                        audio_path = mp3s[0]
+                    else:
+                        raise FileNotFoundError("voice.mp3 not found. Run Stage 3 first.")
+                if not script_files:
+                    raise FileNotFoundError("Script file not found.")
+                res = run_local_whisper_alignment(
+                    audio_path,
+                    script_files[0],
+                    src / f"timestamped_script_{state.slug}.txt",
+                    out / "output.srt",
+                    model_size=settings.get("whisper_model", "base.en"),
+                    device=settings.get("whisper_device", "auto"),
+                    log=log_fn,
+                )
+                st.metrics = res
+                st.message = f"{res['line_count']} synced beats + EN SRT"
+                st.status = StepStatus.PASSED
+
+            elif step_id == "prompts":
+                ts_path = src / f"timestamped_script_{state.slug}.txt"
+                if not ts_path.exists():
+                    raise FileNotFoundError("Timestamped script not found. Run Stage 4 first.")
+                res = generate_all_image_prompts(
+                    ts_path,
+                    state.master_prompt_text,
+                    src / f"image_prompts_{state.slug}.txt",
+                    src / f"flow_queue_{state.slug}.txt",
+                    api_key=settings.get("gemini_api_key", ""),
+                    model=settings.get("text_model", "gemini-2.5-pro"),
+                    log=log_fn,
+                    on_progress=prog_fn,
+                )
+                st.metrics = res
+                st.message = f"{res['prompt_count']} prompts ready for Google Flow"
+                st.status = StepStatus.PASSED
+
+            elif step_id == "images":
+                prompts_files = list(src.glob("image_prompts*.txt"))
+                prompts_path = prompts_files[0] if prompts_files else None
+                expected = len(parse_prompt_file(prompts_path)) if prompts_path else 0
+                img_dir = src / "image"
+                img_dir.mkdir(parents=True, exist_ok=True)
+
+                # Ensure h2dev_flow queue file exists
+                if prompts_path and not (src / f"flow_queue_{state.slug}.txt").exists():
+                    export_h2dev_flow_queue(prompts_path, src / f"flow_queue_{state.slug}.txt")
+
+                existing_imgs = scan_flow_folder(img_dir)
+                if len(existing_imgs) > 0 and (expected == 0 or len(existing_imgs) >= expected):
+                    log_fn(f"[Stage 6] Found {len(existing_imgs)} images already in src/image/. Continuing...")
+                    st.metrics = {"synced": len(existing_imgs), "expected": expected or len(existing_imgs)}
+                    st.message = f"{len(existing_imgs)} images ready"
+                    st.status = StepStatus.PASSED
+                else:
+                    # Watch Downloads/<flow_folder_name>/ for h2dev_flow auto-sync
+                    dl_root = Path(settings.get("flow_downloads_dir") or (Path.home() / "Downloads"))
+                    watch_dir = dl_root / (state.flow_folder_name or state.slug)
+                    st.status = StepStatus.WAITING_FLOW
+                    st.message = (
+                        f"Waiting for h2dev_flow (Nano Banana 2.1) -> {watch_dir.name}/ "
+                        f"({len(existing_imgs)}/{expected or '?'})"
+                    )
+                    st.metrics = {
+                        "watch_dir": str(watch_dir),
+                        "synced": len(existing_imgs),
+                        "expected": expected,
+                    }
+                    log_fn(
+                        f"[Stage 6] Ready for Google Flow! Load src/flow_queue_{state.slug}.txt into h2dev_flow "
+                        f"with folder '{watch_dir.name}'. Auto-watching {watch_dir}..."
+                    )
+                    self.save_state(state)
+
+                    while not stop_ev.is_set():
+                        if watch_dir.is_dir():
+                            dl_imgs = scan_flow_folder(watch_dir)
+                            if len(dl_imgs) > len(scan_flow_folder(img_dir)):
+                                import_flow_images(watch_dir, img_dir, prompts_path)
+                        cur_count = len(scan_flow_folder(img_dir))
+                        st.metrics = {
+                            "watch_dir": str(watch_dir),
+                            "synced": cur_count,
+                            "expected": expected,
+                        }
+                        if expected > 0:
+                            st.progress = min(99, int(cur_count * 100 / expected))
+                            st.message = f"Synced {cur_count}/{expected} images from Google Flow..."
+                        else:
+                            st.message = f"Synced {cur_count} images..."
+                        self.save_state(state)
+
+                        if expected > 0 and cur_count >= expected:
+                            log_fn(f"[Stage 6] All {cur_count}/{expected} Flow images synced! Resuming pipeline...")
+                            st.status = StepStatus.PASSED
+                            st.message = f"Synced {cur_count}/{expected} Flow images"
+                            break
+                        time.sleep(3.0)
+
+            elif step_id == "build":
+                res = run_build_pipeline(pdir, state.slug, log=log_fn, on_progress=prog_fn)
+                st.metrics = res
+                ff = res["ffprobe"]
+                st.message = f"{ff['resolution']} · {ff['color_space']} · {ff['integrated_lufs']} LUFS"
+                st.status = StepStatus.PASSED
+
+            elif step_id == "shorts":
+                res = generate_promo_short(pdir, state.title, settings, log=log_fn)
+                st.metrics = res
+                st.message = f"9:16 Promo Short ({res['start_sec']}s–{res['end_sec']}s)"
+                st.status = StepStatus.PASSED
+
+            elif step_id == "audit_meta":
+                ff_meta = state.steps["build"].metrics.get("ffprobe")
+                if not ff_meta and (out / "output.mp4").exists():
+                    ff_meta = verify_ffprobe_metadata(out / "output.mp4")
+                res = run_youtube_auditor_and_seo(
+                    pdir,
+                    state.title,
+                    state.master_prompt_text,
+                    ff_meta or {},
+                    settings,
+                    log=log_fn,
+                )
+                st.metrics = res
+                score = res["audit"].get("upload_readiness_score", 0)
+                verdict = res["audit"].get("verdict", "DONE")
+                st.message = f"YouTube Score: {score}/100 ({verdict})"
+                st.status = StepStatus.PASSED
+
+            if st.status == StepStatus.PASSED:
+                st.progress = 100
+                st.finished_at = _now_iso()
+                st.duration_sec = round(time.monotonic() - t0, 1)
+
+        except Exception as exc:
+            st.status = StepStatus.FAILED
+            st.finished_at = _now_iso()
+            st.duration_sec = round(time.monotonic() - t0, 1)
+            st.message = str(exc)
+            log_fn(f"[ERROR in {step_id}] {exc}")
+
+        self.save_state(state)
+
+
+orchestrator = PipelineOrchestrator()

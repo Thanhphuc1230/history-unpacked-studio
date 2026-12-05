@@ -1,0 +1,169 @@
+"""Expressive Dynamic Edge-TTS engine — avoids flat/monotone narration."""
+
+from __future__ import annotations
+
+import asyncio
+import re
+import subprocess
+import tempfile
+from pathlib import Path
+from typing import Callable
+
+import edge_tts
+
+
+def _classify_sentence_prosody(sentence: str, idx: int) -> tuple[str, str, float]:
+    """Return (rate, pitch, pause_after_sec) tuned for engaging documentary pacing."""
+    s = sentence.strip()
+    word_count = len(s.split())
+
+    # Opening hook lines: slightly crisp, engaging tone
+    if idx < 4:
+        return ("+3%", "+1Hz", 0.34)
+
+    # Questions: subtle lift in pitch & slightly longer rhetorical pause
+    if s.endswith("?"):
+        return ("+2%", "+2Hz", 0.45)
+
+    # Short punchy reveal / contrast sentences ("Not even close.", "Agriculture was a trap.")
+    if word_count <= 7:
+        return ("-3%", "-1Hz", 0.42)
+
+    # Longer descriptive sentences: steady, slightly brisk flow so it doesn't drag
+    if word_count >= 22:
+        return ("+4%", "+0Hz", 0.28)
+
+    # Default calm storytelling cadence
+    return ("+1%", "+0Hz", 0.26)
+
+
+async def _render_sentence(text: str, voice: str, rate: str, pitch: str, out_mp3: Path) -> None:
+    communicate = edge_tts.Communicate(text=text, voice=voice, rate=rate, pitch=pitch)
+    await communicate.save(str(out_mp3))
+
+
+def synthesize_dynamic_edge_tts(
+    script_text: str,
+    output_mp3: Path,
+    *,
+    voice: str = "en-US-AndrewNeural",
+    on_progress: Callable[[int, int, str], None] | None = None,
+) -> Path:
+    """Synthesize script sentence-by-sentence with dynamic rate/pitch/pauses + broadcast EQ."""
+    paragraphs = [p.strip() for p in re.split(r"\n\s*\n+", script_text.strip()) if p.strip()]
+    items: list[tuple[str, str, str, float]] = []
+
+    sent_idx = 0
+    for p_i, para in enumerate(paragraphs):
+        sentences = [s.strip() for s in re.split(r"(?<=[.!?])\s+", para) if s.strip()]
+        for s_i, sent in enumerate(sentences):
+            rate, pitch, pause = _classify_sentence_prosody(sent, sent_idx)
+            # Extra breath between paragraphs
+            if s_i == len(sentences) - 1 and p_i < len(paragraphs) - 1:
+                pause = max(pause, 0.55)
+            items.append((sent, rate, pitch, pause))
+            sent_idx += 1
+
+    if not items:
+        raise ValueError("Script text is empty.")
+
+    output_mp3.parent.mkdir(parents=True, exist_ok=True)
+
+    async def _run_all(tmp_dir: Path) -> list[tuple[Path, float]]:
+        sem = asyncio.Semaphore(4)
+        results: list[tuple[Path, float] | None] = [None] * len(items)
+        done_count = 0
+
+        async def _worker(i: int, text: str, rate: str, pitch: str, pause: float) -> None:
+            nonlocal done_count
+            async with sem:
+                out_file = tmp_dir / f"s_{i:04d}.mp3"
+                last_err: Exception | None = None
+                for _ in range(3):
+                    try:
+                        await _render_sentence(text, voice, rate, pitch, out_file)
+                        last_err = None
+                        break
+                    except Exception as exc:
+                        last_err = exc
+                        await asyncio.sleep(0.8)
+                if last_err:
+                    raise last_err
+                results[i] = (out_file, pause)
+                done_count += 1
+                if on_progress and (done_count % 5 == 0 or done_count == len(items)):
+                    on_progress(done_count, len(items), f"Edge-TTS Pro: {done_count}/{len(items)} sentences")
+
+        await asyncio.gather(
+            *[_worker(i, t, r, p, ps) for i, (t, r, p, ps) in enumerate(items)]
+        )
+        return [r for r in results if r is not None]
+
+    with tempfile.TemporaryDirectory(prefix="hu_edge_pro_") as tmp:
+        tmp_dir = Path(tmp)
+        rendered = asyncio.run(_run_all(tmp_dir))
+
+        # Generate small silence clips cached by duration
+        silence_cache: dict[int, Path] = {}
+        concat_lines: list[str] = []
+
+        for idx, (mp3_path, pause_sec) in enumerate(rendered):
+            # Convert each mp3 chunk to uniform 48kHz mono wav for gapless concat
+            wav_path = tmp_dir / f"w_{idx:04d}.wav"
+            subprocess.run(
+                ["ffmpeg", "-y", "-i", str(mp3_path), "-ar", "48000", "-ac", "1", str(wav_path)],
+                check=True,
+                capture_output=True,
+            )
+            concat_lines.append(f"file '{wav_path.as_posix()}'")
+
+            if idx < len(rendered) - 1 and pause_sec > 0.05:
+                ms = int(round(pause_sec * 1000))
+                if ms not in silence_cache:
+                    sil = tmp_dir / f"sil_{ms}.wav"
+                    subprocess.run(
+                        [
+                            "ffmpeg",
+                            "-y",
+                            "-f",
+                            "lavfi",
+                            "-i",
+                            f"anullsrc=r=48000:cl=mono",
+                            "-t",
+                            f"{pause_sec:.3f}",
+                            str(sil),
+                        ],
+                        check=True,
+                        capture_output=True,
+                    )
+                    silence_cache[ms] = sil
+                concat_lines.append(f"file '{silence_cache[ms].as_posix()}'")
+
+        concat_txt = tmp_dir / "concat.txt"
+        concat_txt.write_text("\n".join(concat_lines), encoding="utf-8")
+
+        subprocess.run(
+            [
+                "ffmpeg",
+                "-y",
+                "-f",
+                "concat",
+                "-safe",
+                "0",
+                "-i",
+                str(concat_txt),
+                "-af",
+                "highpass=f=80,equalizer=f=220:t=q:w=1.2:g=1.5,acompressor=threshold=-20dB:ratio=2.5:attack=15:release=180,loudnorm=I=-16:TP=-1.5:LRA=11",
+                "-c:a",
+                "libmp3lame",
+                "-b:a",
+                "192k",
+                "-ar",
+                "48000",
+                str(output_mp3),
+            ],
+            check=True,
+            capture_output=True,
+        )
+
+    return output_mp3

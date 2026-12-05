@@ -1,0 +1,303 @@
+"""Stage 8: Automatic 9:16 Vertical Promo YouTube Short Generator (35-55s)."""
+
+from __future__ import annotations
+
+import json
+import re
+import subprocess
+import tempfile
+from pathlib import Path
+from typing import Any, Callable
+
+from backend.providers.gemini_client import GeminiClient
+
+SRT_BLOCK_RE = re.compile(
+    r"(\d+)\s*\n(\d{2}:\d{2}:\d{2},\d{3})\s*-->\s*(\d{2}:\d{2}:\d{2},\d{3})\s*\n(.*?)(?=\n\n|\Z)",
+    re.S,
+)
+
+
+def _srt_ts_to_sec(ts: str) -> float:
+    h, m, rest = ts.split(":")
+    s, ms = rest.split(",")
+    return int(h) * 3600 + int(m) * 60 + int(s) + int(ms) / 1000.0
+
+
+def _sec_to_ass_ts(sec: float) -> str:
+    sec = max(0.0, sec)
+    cs_total = int(round(sec * 100))
+    h = cs_total // 360_000
+    m = (cs_total % 360_000) // 6000
+    s = (cs_total % 6000) // 100
+    cs = cs_total % 100
+    return f"{h}:{m:02d}:{s:02d}.{cs:02d}"
+
+
+def _parse_srt(srt_path: Path) -> list[tuple[float, float, str]]:
+    if not srt_path.exists():
+        return []
+    text = srt_path.read_text(encoding="utf-8", errors="replace").replace("\r\n", "\n")
+    items: list[tuple[float, float, str]] = []
+    for m in SRT_BLOCK_RE.finditer(text):
+        st = _srt_ts_to_sec(m.group(2))
+        en = _srt_ts_to_sec(m.group(3))
+        body = " ".join(m.group(4).strip().splitlines())
+        if body:
+            items.append((st, en, body))
+    return items
+
+
+def _escape_ass(text: str) -> str:
+    return text.replace("\\", "\\\\").replace("{", "\\{").replace("}", "\\}")
+
+
+def _build_short_ass(
+    srt_items: list[tuple[float, float, str]],
+    clip_start: float,
+    clip_end: float,
+    headline: str,
+    out_ass: Path,
+) -> None:
+    """Create crisp 1080x1920 ASS subtitle file with top curiosity banner, bold lower captions, and end CTA."""
+    clip_dur = clip_end - clip_start
+    header = """[Script Info]
+ScriptType: v4.00+
+PlayResX: 1080
+PlayResY: 1920
+WrapStyle: 2
+
+[V4+ Styles]
+Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
+Style: Headline,Arial,62,&H00FFFFFF,&H00FFFFFF,&H00141414,&H80000000,-1,0,0,0,100,100,0,0,1,4,0,8,70,70,220,1
+Style: Caption,Arial,58,&H00FFFFFF,&H0030C4F4,&H00121212,&H90000000,-1,0,0,0,100,100,0,0,1,5,1,2,65,65,360,1
+Style: CTA,Arial,46,&H0030C4F4,&H00FFFFFF,&H00121212,&H80000000,-1,0,0,0,100,100,0,0,1,4,0,2,60,60,180,1
+
+[Events]
+Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
+"""
+    events: list[str] = []
+    # Persistent top curiosity headline
+    events.append(
+        f"Dialogue: 0,0:00:00.00,{_sec_to_ass_ts(clip_dur)},Headline,,0,0,0,,{_escape_ass(headline.upper())}"
+    )
+    # Burned-in synced English captions
+    for st, en, txt in srt_items:
+        if en <= clip_start or st >= clip_end:
+            continue
+        rel_st = max(0.0, st - clip_start)
+        rel_en = min(clip_dur, en - clip_start)
+        if rel_en - rel_st < 0.15:
+            continue
+        events.append(
+            f"Dialogue: 1,{_sec_to_ass_ts(rel_st)},{_sec_to_ass_ts(rel_en)},Caption,,0,0,0,,{_escape_ass(txt)}"
+        )
+
+    # Ending CTA banner for last 4.5 seconds
+    cta_start = max(0.0, clip_dur - 4.5)
+    events.append(
+        f"Dialogue: 2,{_sec_to_ass_ts(cta_start)},{_sec_to_ass_ts(clip_dur)},CTA,,0,0,0,,WATCH THE FULL VIDEO ON OUR CHANNEL"
+    )
+    out_ass.write_text(header + "\n".join(events) + "\n", encoding="utf-8")
+
+
+def _select_best_short_clip(
+    title: str,
+    srt_items: list[tuple[float, float, str]],
+    video_duration: float,
+    *,
+    target_sec: int,
+    api_key: str,
+    model: str,
+) -> dict[str, Any]:
+    """Ask Gemini to pick the highest-retention 35-55s segment + punchy Short metadata."""
+    default_end = min(float(target_sec), max(15.0, video_duration))
+    fallback = {
+        "start_sec": 0.0,
+        "end_sec": round(default_end, 1),
+        "headline": title[:48],
+        "short_title": f"{title[:58]} #shorts",
+        "short_description": f"Discover the full story in our main episode: {title}\n\n#shorts #ancienthumans #history #evolution",
+        "reason": "Opening hook segment selected automatically.",
+    }
+    if not api_key or not srt_items:
+        return fallback
+
+    try:
+        client = GeminiClient(api_key)
+        transcript_preview = "\n".join(
+            f"[{int(st // 60):02d}:{int(st % 60):02d} - {int(en // 60):02d}:{int(en % 60):02d}] {txt}"
+            for st, en, txt in srt_items[:120]
+        )
+        prompt = f"""You are a YouTube Shorts retention strategist.
+Pick the SINGLE strongest {target_sec - 8} to {target_sec + 8} second continuous clip from this English video to promote the full episode as a YouTube Short.
+Prefer either the Opening Hook (starting at 0.0s) OR the sharpest Counterintuitive Twist in the script.
+
+FULL VIDEO TITLE: {title}
+VIDEO DURATION: {video_duration:.1f}s
+
+TIMESTAMPED TRANSCRIPT:
+{transcript_preview}
+
+Return ONLY valid JSON with:
+- "start_sec": number (start second)
+- "end_sec": number (end second, between 32 and 58 seconds after start_sec, <= {video_duration:.1f})
+- "headline": punchy 4-7 word top banner text for the 9:16 Short (no hashtags)
+- "short_title": viral YouTube Shorts title (< 65 chars, include #shorts)
+- "short_description": 2-line curiosity teaser pointing viewers to the full video + 6 relevant hashtags
+- "reason": 1 sentence explaining why this clip hooks viewers"""
+
+        res = client.generate_json(prompt, model=model, temperature=0.5)
+        st = max(0.0, float(res.get("start_sec", 0.0)))
+        en = min(video_duration, float(res.get("end_sec", st + target_sec)))
+        if en - st < 20.0 or en - st > 60.0:
+            st, en = 0.0, default_end
+        return {
+            "start_sec": round(st, 1),
+            "end_sec": round(en, 1),
+            "headline": str(res.get("headline") or fallback["headline"]).strip()[:55],
+            "short_title": str(res.get("short_title") or fallback["short_title"]).strip(),
+            "short_description": str(res.get("short_description") or fallback["short_description"]).strip(),
+            "reason": str(res.get("reason") or fallback["reason"]).strip(),
+        }
+    except Exception:
+        return fallback
+
+
+def generate_promo_short(
+    project_dir: Path,
+    title: str,
+    settings: dict[str, Any],
+    *,
+    log: Callable[[str], None] | None = None,
+) -> dict[str, Any]:
+    """Render a 1080x1920 vertical promo YouTube Short from out/output.mp4 + out/output.srt."""
+    out_dir = project_dir / "out"
+    main_video = out_dir / "output.mp4"
+    srt_path = out_dir / "output.srt"
+    if not main_video.exists():
+        raise FileNotFoundError(f"Main video not found: {main_video}")
+
+    # Probe duration
+    dur_res = subprocess.run(
+        [
+            "ffprobe",
+            "-v",
+            "error",
+            "-show_entries",
+            "format=duration",
+            "-of",
+            "default=noprint_wrappers=1:nokey=1",
+            str(main_video),
+        ],
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    video_duration = float(dur_res.stdout.strip())
+    srt_items = _parse_srt(srt_path)
+
+    if log:
+        log("[Stage 8] Selecting highest-retention 35-55s hook/twist clip for YouTube Shorts...")
+
+    clip_info = _select_best_short_clip(
+        title,
+        srt_items,
+        video_duration,
+        target_sec=int(settings.get("short_duration_sec", 45)),
+        api_key=settings.get("gemini_api_key", ""),
+        model=settings.get("fast_model", "gemini-2.5-flash"),
+    )
+
+    st = clip_info["start_sec"]
+    en = clip_info["end_sec"]
+    dur = max(10.0, en - st)
+    short_video = out_dir / "short_promo.mp4"
+    short_meta_path = out_dir / "short_metadata.json"
+
+    if log:
+        log(f"[Stage 8] Rendering 9:16 Promo Short ({st:.1f}s -> {en:.1f}s, {dur:.1f}s): '{clip_info['headline']}'")
+
+    with tempfile.TemporaryDirectory(prefix="hu_short_") as tmp:
+        ass_path = Path(tmp) / "short_captions.ass"
+        _build_short_ass(srt_items, st, en, clip_info["headline"], ass_path)
+        # Escape Windows path for ffmpeg ass filter (forward slashes + escaped colon)
+        ass_escaped = ass_path.as_posix().replace(":", "\\:")
+
+        # Clean studio 9:16 composition:
+        # Soft blurred & dimmed full-bleed backdrop + sharp 1080x608 16:9 main frame centered + burned ASS captions
+        vf = (
+            "[0:v]split=2[bg][fg];"
+            "[bg]scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,"
+            "boxblur=25:8,eq=brightness=-0.18:saturation=0.85[bg_blur];"
+            "[fg]scale=1080:-2[fg_scaled];"
+            f"[bg_blur][fg_scaled]overlay=(W-w)/2:(H-h)/2-40,ass='{ass_escaped}'[vout]"
+        )
+
+        # Auto-pick fast hardware encoder when available, fallback to fast libx264
+        enc_args = ["-c:v", "libx264", "-preset", "fast", "-crf", "20"]
+        try:
+            enc_list = subprocess.run(
+                ["ffmpeg", "-hide_banner", "-encoders"], capture_output=True, text=True, check=False
+            ).stdout
+            for hw, args in [
+                ("h264_nvenc", ["-c:v", "h264_nvenc", "-preset", "p4", "-cq", "21"]),
+                ("h264_qsv", ["-c:v", "h264_qsv", "-global_quality", "21"]),
+                ("h264_amf", ["-c:v", "h264_amf", "-quality", "balanced"]),
+            ]:
+                if hw in enc_list:
+                    probe_hw = subprocess.run(
+                        ["ffmpeg", "-f", "lavfi", "-i", "color=c=black:s=64x64:d=0.1", "-c:v", hw, "-f", "null", "-"],
+                        capture_output=True,
+                        check=False,
+                    )
+                    if probe_hw.returncode == 0:
+                        enc_args = args
+                        break
+        except Exception:
+            pass
+
+        cmd = [
+            "ffmpeg",
+            "-y",
+            "-ss",
+            f"{st:.2f}",
+            "-t",
+            f"{dur:.2f}",
+            "-i",
+            str(main_video),
+            "-filter_complex",
+            vf,
+            "-map",
+            "[vout]",
+            "-map",
+            "0:a:0",
+            *enc_args,
+            "-pix_fmt",
+            "yuv420p",
+            "-colorspace",
+            "bt709",
+            "-color_primaries",
+            "bt709",
+            "-color_trc",
+            "bt709",
+            "-c:a",
+            "aac",
+            "-b:a",
+            "192k",
+            "-movflags",
+            "+faststart",
+            str(short_video),
+        ]
+        proc = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace")
+        if proc.returncode != 0:
+            raise RuntimeError(f"FFmpeg Short render failed:\n{proc.stderr[-600:]}")
+
+    short_meta_path.write_text(json.dumps(clip_info, indent=2, ensure_ascii=False), encoding="utf-8")
+    if log:
+        log(f"[Stage 8] Promo Short ready -> {short_video.name} (1080x1920, {dur:.1f}s)")
+
+    return {
+        "short_video_path": str(short_video),
+        "short_metadata_path": str(short_meta_path),
+        **clip_info,
+    }
