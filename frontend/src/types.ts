@@ -114,9 +114,17 @@ export interface PromptProfile {
 }
 
 export interface StudioSettings {
+  ai_provider: "gemini" | "openai_compat" | "anthropic" | "cli_agent";
   gemini_api_key: string;
   text_model: string;
   fast_model: string;
+  gemini_thinking: boolean;
+  openai_base_url: string;
+  openai_api_key: string;
+  openai_model: string;
+  anthropic_api_key: string;
+  anthropic_model: string;
+  cli_agent_command: string;
   tts_engine: "gemini_tts" | "edge_tts_pro";
   gemini_tts_model: string;
   gemini_tts_voice: string;

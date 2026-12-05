@@ -100,8 +100,7 @@ def api_generate_topics(req: GenerateTopicsRequest) -> dict[str, Any]:
     try:
         ideas = generate_topic_ideas(
             req.master_prompt_text,
-            api_key=settings.get("gemini_api_key", ""),
-            model=settings.get("fast_model", "gemini-3.8-flash"),
+            settings=settings,
             niche_hint=req.niche_hint,
         )
         return {"ideas": ideas}

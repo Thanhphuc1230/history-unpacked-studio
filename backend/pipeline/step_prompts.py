@@ -6,7 +6,7 @@ import re
 from pathlib import Path
 from typing import Any, Callable
 
-from backend.providers.gemini_client import GeminiClient
+from backend.providers.ai_router import AITextClient
 from backend.providers.h2dev_bridge import export_h2dev_flow_queue
 
 STYLE_ANCHOR = (
@@ -38,8 +38,7 @@ def generate_all_image_prompts(
     out_prompts_path: Path,
     out_flow_queue_path: Path,
     *,
-    api_key: str,
-    model: str = "gemini-3.8-flash",
+    settings: dict[str, Any],
     batch_size: int = 20,
     log: Callable[[str], None] | None = None,
     on_progress: Callable[[int, str], None] | None = None,
@@ -55,7 +54,7 @@ def generate_all_image_prompts(
     if not entries:
         raise ValueError(f"No valid [MM:SS] lines found in {timestamped_script_path}")
 
-    client = GeminiClient(api_key)
+    client = AITextClient(settings)
     all_prompts: list[str] = []
     total_batches = (len(entries) + batch_size - 1) // batch_size
 
@@ -92,7 +91,7 @@ STRICT OUTPUT RULES:
 TIMESTAMPS TO ILLUSTRATE:
 {batch_input}"""
 
-        raw_out = client.generate_text(prompt, model=model, temperature=0.55)
+        raw_out = client.generate_text(prompt, temperature=0.55, high_quality=True)
         raw_out = re.sub(r"^```[a-zA-Z]*\s*", "", raw_out.strip())
         raw_out = re.sub(r"\s*```$", "", raw_out)
 

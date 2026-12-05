@@ -224,7 +224,15 @@ export default function App() {
           <NewProjectView
             lang={lang}
             profiles={profiles}
-            hasApiKey={Boolean(settings?.gemini_api_key)}
+            hasApiKey={Boolean(
+              settings?.ai_provider === "openai_compat"
+                ? settings.openai_base_url
+                : settings?.ai_provider === "anthropic"
+                ? settings.anthropic_api_key
+                : settings?.ai_provider === "cli_agent"
+                ? settings.cli_agent_command
+                : settings?.gemini_api_key
+            )}
             onOpenSettings={() => setView("settings")}
             onCreated={(slug) => {
               api.listProjects().then(setProjects);

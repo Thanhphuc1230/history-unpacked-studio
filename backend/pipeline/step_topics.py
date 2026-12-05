@@ -5,7 +5,7 @@ from __future__ import annotations
 import re
 from typing import Any
 
-from backend.providers.gemini_client import GeminiClient
+from backend.providers.ai_router import AITextClient
 
 
 def slugify_topic(title: str) -> str:
@@ -21,12 +21,11 @@ def slugify_topic(title: str) -> str:
 def generate_topic_ideas(
     master_prompt: str,
     *,
-    api_key: str,
-    model: str = "gemini-3.8-flash",
+    settings: dict[str, Any],
     niche_hint: str = "",
 ) -> list[dict[str, str]]:
     """Return 5 structured viral topic ideas with hook angle and suggested slug."""
-    client = GeminiClient(api_key)
+    client = AITextClient(settings)
     extra = f"\nAdditional focus requested by creator: {niche_hint.strip()}" if niche_hint.strip() else ""
 
     prompt = f"""You are executing STAGE 1 of the following Channel Master Prompt.
@@ -45,7 +44,7 @@ Return a JSON array of 5 objects, each with:
 
 Return ONLY valid JSON array."""
 
-    data: Any = client.generate_json(prompt, model=model, temperature=0.85)
+    data: Any = client.generate_json(prompt, temperature=0.85, high_quality=False)
     if isinstance(data, dict) and "topics" in data:
         data = data["topics"]
     if not isinstance(data, list):

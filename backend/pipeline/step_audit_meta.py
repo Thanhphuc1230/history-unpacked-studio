@@ -9,7 +9,7 @@ from typing import Any, Callable
 
 from backend.config import QA_DIR
 from backend.engine_runner import run_engine_script
-from backend.providers.gemini_client import GeminiClient
+from backend.providers.ai_router import AITextClient
 
 PACING_SCRIPT = QA_DIR / "analyze_video_pacing.py"
 
@@ -72,10 +72,16 @@ def run_youtube_auditor_and_seo(
         ),
     }
 
-    if api_key:
+    has_ai_configured = (
+        (settings.get("ai_provider", "gemini") == "gemini" and bool(settings.get("gemini_api_key")))
+        or (settings.get("ai_provider") == "openai_compat" and bool(settings.get("openai_base_url")))
+        or (settings.get("ai_provider") == "anthropic" and bool(settings.get("anthropic_api_key")))
+        or (settings.get("ai_provider") == "cli_agent" and bool(settings.get("cli_agent_command")))
+    )
+    if has_ai_configured:
         if log:
             log("[Stage 9] Running Gate 5 YouTube Upload Auditor & Stage 4 Viral SEO Metadata...")
-        client = GeminiClient(api_key)
+        client = AITextClient(settings)
         prompt = f"""You are two expert agents working together for an English educational YouTube channel:
 1. **YouTube Upload Readiness Auditor (Gate 5)**: Evaluate whether this finished video is genuinely engaging (not sleepy/boring) and ready to publish on YouTube.
 2. **Stage 4 Viral YouTube SEO Packager**: Generate ready-to-paste Title, Description (with chapters & hashtags), Comma-separated Tags, and a Google Flow Thumbnail Prompt.
@@ -113,7 +119,7 @@ Return ONLY valid JSON with two top-level keys: "audit" and "seo":
     "thumbnail_prompt": "One detailed Google Flow (Nano Banana 2.1) 16:9 hand-drawn 2D doodle thumbnail prompt with high visual contrast and 2-3 bold hand-lettered words"
   }}
 }}"""
-        res = client.generate_json(prompt, model=model, temperature=0.55)
+        res = client.generate_json(prompt, temperature=0.55, high_quality=False)
         if isinstance(res.get("audit"), dict):
             audit_result.update(res["audit"])
         if isinstance(res.get("seo"), dict):

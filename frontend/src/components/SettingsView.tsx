@@ -128,45 +128,175 @@ export const SettingsView: React.FC<Props> = ({ lang, settings, onSaved }) => {
         </div>
       </div>
 
-      {/* Google AI Studio */}
+      {/* Multi-Provider AI Brain */}
       <div className="bg-surface dark:bg-graphite-surface border border-line dark:border-graphite-line rounded-lg p-5 space-y-4">
-        <div className="text-xs font-semibold uppercase tracking-wider text-muted">
-          {t.geminiSection}
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="text-xs font-semibold uppercase tracking-wider text-muted">
+            {activeLang === "vi" ? "Bộ não AI (Viết Kịch bản, Prompt & SEO)" : "AI Brain (Script, Prompts & SEO)"}
+          </div>
+          <span className="text-[11px] font-mono text-muted">
+            %APPDATA%\HistoryUnpackedStudio
+          </span>
         </div>
+
         <div className="space-y-1">
-          <label className="text-xs font-medium text-ink dark:text-stone-200">{t.apiKeyLabel}</label>
-          <input
-            type="password"
-            value={form.gemini_api_key}
-            onChange={(e) => setForm({ ...form, gemini_api_key: e.target.value })}
-            placeholder="AIzaSy..."
-            className="w-full px-3 py-2 text-sm font-mono rounded-md border border-line dark:border-graphite-line bg-paper dark:bg-graphite"
-          />
+          <label className="text-xs font-medium text-ink dark:text-stone-200">
+            {activeLang === "vi" ? "Nhà cung cấp AI" : "AI Provider"}
+          </label>
+          <select
+            value={form.ai_provider || "gemini"}
+            onChange={(e) => setForm({ ...form, ai_provider: e.target.value as any })}
+            className="w-full px-3 py-2 text-xs rounded-md border border-line dark:border-graphite-line bg-paper dark:bg-graphite"
+          >
+            <option value="gemini">Google AI Studio (Gemini 3.8 Flash + Extended Thinking)</option>
+            <option value="openai_compat">OpenRouter / OpenAI / DeepSeek / Ollama (Claude Sonnet, GPT, Gemini Pro…)</option>
+            <option value="anthropic">Anthropic Claude Direct (Claude Sonnet / Opus)</option>
+            <option value="cli_agent">External CLI Agent (agy / claude / gemini CLI)</option>
+          </select>
         </div>
-        <div className="grid grid-cols-2 gap-3">
-          <div className="space-y-1">
-            <label className="text-xs font-medium text-ink dark:text-stone-200">
-              {t.scriptModelLabel}
+
+        {(form.ai_provider || "gemini") === "gemini" && (
+          <>
+            <div className="space-y-1">
+              <label className="text-xs font-medium text-ink dark:text-stone-200">{t.apiKeyLabel}</label>
+              <input
+                type="password"
+                value={form.gemini_api_key}
+                onChange={(e) => setForm({ ...form, gemini_api_key: e.target.value })}
+                placeholder="AIzaSy..."
+                className="w-full px-3 py-2 text-sm font-mono rounded-md border border-line dark:border-graphite-line bg-paper dark:bg-graphite"
+              />
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-1">
+                <label className="text-xs font-medium text-ink dark:text-stone-200">
+                  {t.scriptModelLabel}
+                </label>
+                <input
+                  type="text"
+                  value={form.text_model}
+                  onChange={(e) => setForm({ ...form, text_model: e.target.value })}
+                  className="w-full px-3 py-2 text-xs font-mono rounded-md border border-line dark:border-graphite-line bg-paper dark:bg-graphite"
+                />
+              </div>
+              <div className="space-y-1">
+                <label className="text-xs font-medium text-ink dark:text-stone-200">
+                  {t.fastModelLabel}
+                </label>
+                <input
+                  type="text"
+                  value={form.fast_model}
+                  onChange={(e) => setForm({ ...form, fast_model: e.target.value })}
+                  className="w-full px-3 py-2 text-xs font-mono rounded-md border border-line dark:border-graphite-line bg-paper dark:bg-graphite"
+                />
+              </div>
+            </div>
+            <label className="inline-flex items-center gap-2 text-xs text-ink dark:text-stone-200 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={form.gemini_thinking !== false}
+                onChange={(e) => setForm({ ...form, gemini_thinking: e.target.checked })}
+                className="rounded border-line accent-ink"
+              />
+              {activeLang === "vi"
+                ? "Bật chế độ Suy luận sâu (Extended Thinking) — kịch bản sắc nét & cuốn hơn rõ rệt"
+                : "Enable Extended Thinking mode — significantly deeper hooks & stronger scripts"}
+            </label>
+          </>
+        )}
+
+        {form.ai_provider === "openai_compat" && (
+          <div className="space-y-3">
+            <div className="flex flex-wrap gap-1.5">
+              {[
+                { name: "OpenRouter (Claude Sonnet 4)", url: "https://openrouter.ai/api/v1", model: "anthropic/claude-sonnet-4" },
+                { name: "OpenAI (GPT-4.1)", url: "https://api.openai.com/v1", model: "gpt-4.1" },
+                { name: "DeepSeek Reasoner", url: "https://api.deepseek.com/v1", model: "deepseek-reasoner" },
+                { name: "Ollama Local", url: "http://localhost:11434/v1", model: "qwen2.5:14b" },
+              ].map((p) => (
+                <button
+                  key={p.name}
+                  type="button"
+                  onClick={() => setForm({ ...form, openai_base_url: p.url, openai_model: p.model })}
+                  className="px-2.5 py-1 rounded text-[11px] border border-line dark:border-graphite-line hover:bg-stone-100 dark:hover:bg-stone-800"
+                >
+                  {p.name}
+                </button>
+              ))}
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-1">
+                <label className="text-xs font-medium">Base URL</label>
+                <input
+                  type="text"
+                  value={form.openai_base_url || ""}
+                  onChange={(e) => setForm({ ...form, openai_base_url: e.target.value })}
+                  className="w-full px-3 py-2 text-xs font-mono rounded-md border border-line dark:border-graphite-line bg-paper dark:bg-graphite"
+                />
+              </div>
+              <div className="space-y-1">
+                <label className="text-xs font-medium">Model ID</label>
+                <input
+                  type="text"
+                  value={form.openai_model || ""}
+                  onChange={(e) => setForm({ ...form, openai_model: e.target.value })}
+                  className="w-full px-3 py-2 text-xs font-mono rounded-md border border-line dark:border-graphite-line bg-paper dark:bg-graphite"
+                />
+              </div>
+            </div>
+            <div className="space-y-1">
+              <label className="text-xs font-medium">API Key</label>
+              <input
+                type="password"
+                value={form.openai_api_key || ""}
+                onChange={(e) => setForm({ ...form, openai_api_key: e.target.value })}
+                placeholder="sk-or-v1-... / sk-..."
+                className="w-full px-3 py-2 text-sm font-mono rounded-md border border-line dark:border-graphite-line bg-paper dark:bg-graphite"
+              />
+            </div>
+          </div>
+        )}
+
+        {form.ai_provider === "anthropic" && (
+          <div className="grid grid-cols-2 gap-3">
+            <div className="space-y-1">
+              <label className="text-xs font-medium">Anthropic API Key</label>
+              <input
+                type="password"
+                value={form.anthropic_api_key || ""}
+                onChange={(e) => setForm({ ...form, anthropic_api_key: e.target.value })}
+                placeholder="sk-ant-..."
+                className="w-full px-3 py-2 text-xs font-mono rounded-md border border-line dark:border-graphite-line bg-paper dark:bg-graphite"
+              />
+            </div>
+            <div className="space-y-1">
+              <label className="text-xs font-medium">Claude Model</label>
+              <input
+                type="text"
+                value={form.anthropic_model || ""}
+                onChange={(e) => setForm({ ...form, anthropic_model: e.target.value })}
+                className="w-full px-3 py-2 text-xs font-mono rounded-md border border-line dark:border-graphite-line bg-paper dark:bg-graphite"
+              />
+            </div>
+          </div>
+        )}
+
+        {form.ai_provider === "cli_agent" && (
+          <div className="space-y-1.5">
+            <label className="text-xs font-medium">
+              {activeLang === "vi"
+                ? "Lệnh CLI Agent (nhận prompt qua stdin, trả text qua stdout)"
+                : "CLI Agent Command (receives prompt via stdin, prints response to stdout)"}
             </label>
             <input
               type="text"
-              value={form.text_model}
-              onChange={(e) => setForm({ ...form, text_model: e.target.value })}
+              value={form.cli_agent_command || ""}
+              onChange={(e) => setForm({ ...form, cli_agent_command: e.target.value })}
+              placeholder="agy -p  (or: claude -p)"
               className="w-full px-3 py-2 text-xs font-mono rounded-md border border-line dark:border-graphite-line bg-paper dark:bg-graphite"
             />
           </div>
-          <div className="space-y-1">
-            <label className="text-xs font-medium text-ink dark:text-stone-200">
-              {t.fastModelLabel}
-            </label>
-            <input
-              type="text"
-              value={form.fast_model}
-              onChange={(e) => setForm({ ...form, fast_model: e.target.value })}
-              className="w-full px-3 py-2 text-xs font-mono rounded-md border border-line dark:border-graphite-line bg-paper dark:bg-graphite"
-            />
-          </div>
-        </div>
+        )}
       </div>
 
       {/* Expressive Narration Voice */}

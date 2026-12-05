@@ -1,16 +1,17 @@
-"""100% self-contained configuration & paths for History Unpacked Studio."""
+"""100% self-contained configuration & standard Windows AppData persistence."""
 
 from __future__ import annotations
 
 import json
 import os
+import shutil
 import sys
 from pathlib import Path
 from typing import Any
 
 
 def get_app_root() -> Path:
-    """Return studio-app root (writable location next to .exe when frozen, or studio-app/ in dev)."""
+    """Return studio-app root (next to .exe when frozen, or studio-app/ in dev)."""
     if getattr(sys, "frozen", False):
         return Path(sys.executable).resolve().parent
     return Path(__file__).resolve().parent.parent
@@ -23,6 +24,18 @@ def get_bundle_root() -> Path:
     return Path(__file__).resolve().parent.parent
 
 
+def get_user_data_dir() -> Path:
+    """Return persistent Windows AppData folder that survives .exe rebuilds and updates."""
+    env_dir = os.environ.get("HU_DATA_DIR")
+    if env_dir:
+        return Path(env_dir)
+    if sys.platform == "win32":
+        appdata = os.environ.get("APPDATA")
+        if appdata:
+            return Path(appdata) / "HistoryUnpackedStudio"
+    return Path.home() / ".history_unpacked_studio"
+
+
 APP_ROOT = get_app_root()
 BUNDLE_ROOT = get_bundle_root()
 
@@ -30,17 +43,27 @@ ENGINE_DIR = BUNDLE_ROOT / "engine"
 QA_DIR = ENGINE_DIR / "qa"
 DEFAULT_MASTER_PROMPT_PATH = BUNDLE_ROOT / "data" / "default_master_prompt.md"
 
-DATA_DIR = APP_ROOT / "data"
+DATA_DIR = get_user_data_dir()
 SETTINGS_PATH = DATA_DIR / "studio_settings.json"
 PROFILES_DIR = DATA_DIR / "prompt_profiles"
-DEFAULT_PROJECTS_DIR = APP_ROOT / "projects"
+DEFAULT_PROJECTS_DIR = Path.home() / "Documents" / "HistoryUnpackedStudio" / "projects"
 DEFAULT_DOWNLOADS_DIR = Path.home() / "Downloads"
 
 
 DEFAULT_SETTINGS: dict[str, Any] = {
+    # AI Provider Routing
+    "ai_provider": "gemini",  # "gemini" | "openai_compat" | "anthropic" | "cli_agent"
     "gemini_api_key": "",
     "text_model": "gemini-3.8-flash",
     "fast_model": "gemini-3.8-flash",
+    "gemini_thinking": True,
+    "openai_base_url": "https://openrouter.ai/api/v1",
+    "openai_api_key": "",
+    "openai_model": "anthropic/claude-sonnet-4",
+    "anthropic_api_key": "",
+    "anthropic_model": "claude-sonnet-4-5",
+    "cli_agent_command": "agy -p",
+    # Expressive Voice Studio
     "tts_engine": "gemini_tts",  # "gemini_tts" | "edge_tts_pro"
     "gemini_tts_model": "gemini-3.1-flash-tts-preview",
     "gemini_tts_voice": "Charon",
@@ -51,6 +74,7 @@ DEFAULT_SETTINGS: dict[str, Any] = {
         "and brief natural pauses between dramatic shifts."
     ),
     "edge_tts_voice": "en-US-AndrewNeural",
+    # Local Whisper & Flow Bridge
     "whisper_model": "base.en",
     "whisper_device": "auto",
     "projects_dir": str(DEFAULT_PROJECTS_DIR),
@@ -59,6 +83,7 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     "min_slide_sec": 3.5,
     "target_slide_sec": 5.5,
     "short_duration_sec": 45,
+    # UI & Language
     "theme": "light",
     "language": "vi",
     "show_guide_on_startup": True,
@@ -71,8 +96,19 @@ def ensure_data_dirs() -> None:
     DEFAULT_PROJECTS_DIR.mkdir(parents=True, exist_ok=True)
 
 
+def _migrate_legacy_settings_if_needed() -> None:
+    """One-time migration from legacy app-local data/studio_settings.json into %APPDATA%."""
+    if SETTINGS_PATH.exists():
+        return
+    legacy = APP_ROOT / "data" / "studio_settings.json"
+    if legacy.exists():
+        DATA_DIR.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(legacy, SETTINGS_PATH)
+
+
 def load_settings() -> dict[str, Any]:
     ensure_data_dirs()
+    _migrate_legacy_settings_if_needed()
     settings = dict(DEFAULT_SETTINGS)
     if SETTINGS_PATH.exists():
         try:
@@ -83,7 +119,9 @@ def load_settings() -> dict[str, Any]:
             pass
     if not settings.get("gemini_api_key"):
         settings["gemini_api_key"] = os.environ.get("GEMINI_API_KEY", "")
-    if not settings.get("projects_dir"):
+    if not settings.get("projects_dir") or "\\dist\\HistoryUnpackedStudio\\projects" in str(
+        settings.get("projects_dir", "")
+    ):
         settings["projects_dir"] = str(DEFAULT_PROJECTS_DIR)
 
     # Auto-migrate deprecated Gemini 2.5 models in existing user settings

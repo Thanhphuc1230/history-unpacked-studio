@@ -8,7 +8,7 @@ from typing import Any, Callable
 
 from backend.config import QA_DIR
 from backend.engine_runner import run_engine_script
-from backend.providers.gemini_client import GeminiClient
+from backend.providers.ai_router import AITextClient
 
 ANALYZE_SCRIPT_PATH = QA_DIR / "analyze_script.py"
 
@@ -60,18 +60,17 @@ def generate_optimized_script(
     master_prompt: str,
     project_dir: Path,
     *,
-    api_key: str,
-    text_model: str = "gemini-3.8-flash",
+    settings: dict[str, Any],
     log: Callable[[str], None] | None = None,
 ) -> tuple[Path, dict[str, Any]]:
     """Run 2-Pass Script Generation (Draft -> Retention & Dramatic Polish) + Gate 1 QA."""
-    client = GeminiClient(api_key)
+    client = AITextClient(settings)
     src_dir = project_dir / "src"
     src_dir.mkdir(parents=True, exist_ok=True)
     script_path = src_dir / f"script_{slug}.txt"
 
     if log:
-        log(f"[Stage 2] Pass 1/2: Drafting full 2nd-person script for '{title}' using {text_model}...")
+        log(f"[Stage 2] Pass 1/2: Drafting full 2nd-person script for '{title}' using {client.label}...")
 
     pass1_prompt = f"""You are executing STAGE 2 (Full Narration Script) of the Channel Master Prompt below.
 
@@ -92,7 +91,7 @@ STRICT RULES:
 7. End with a closing line that directly echoes the very first line, completely reframed."""
 
     draft = _clean_plain_narration(
-        client.generate_text(pass1_prompt, model=text_model, temperature=0.75)
+        client.generate_text(pass1_prompt, temperature=0.75, high_quality=True)
     )
     draft_wc = len(draft.split())
     if log:
@@ -114,7 +113,7 @@ PROBLEMS TO FIX:
 === END DRAFT ==="""
 
     polished = _clean_plain_narration(
-        client.generate_text(pass2_prompt, model=text_model, temperature=0.7)
+        client.generate_text(pass2_prompt, temperature=0.7, high_quality=True)
     )
     script_path.write_text(polished + "\n", encoding="utf-8")
 

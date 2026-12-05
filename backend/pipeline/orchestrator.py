@@ -329,8 +329,7 @@ class PipelineOrchestrator:
                     state.slug,
                     state.master_prompt_text,
                     pdir,
-                    api_key=settings.get("gemini_api_key", ""),
-                    text_model=settings.get("text_model", "gemini-3.8-flash"),
+                    settings=settings,
                     log=log_fn,
                 )
                 st.metrics = qa
@@ -385,8 +384,7 @@ class PipelineOrchestrator:
                     state.master_prompt_text,
                     src / f"image_prompts_{state.slug}.txt",
                     src / f"flow_queue_{state.slug}.txt",
-                    api_key=settings.get("gemini_api_key", ""),
-                    model=settings.get("text_model", "gemini-3.8-flash"),
+                    settings=settings,
                     log=log_fn,
                     on_progress=prog_fn,
                 )

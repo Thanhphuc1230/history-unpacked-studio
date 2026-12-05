@@ -9,7 +9,7 @@ import tempfile
 from pathlib import Path
 from typing import Any, Callable
 
-from backend.providers.gemini_client import GeminiClient
+from backend.providers.ai_router import AITextClient
 
 SRT_BLOCK_RE = re.compile(
     r"(\d+)\s*\n(\d{2}:\d{2}:\d{2},\d{3})\s*-->\s*(\d{2}:\d{2}:\d{2},\d{3})\s*\n(.*?)(?=\n\n|\Z)",
@@ -106,10 +106,9 @@ def _select_best_short_clip(
     video_duration: float,
     *,
     target_sec: int,
-    api_key: str,
-    model: str,
+    settings: dict[str, Any],
 ) -> dict[str, Any]:
-    """Ask Gemini to pick the highest-retention 35-55s segment + punchy Short metadata."""
+    """Ask active AI provider to pick the highest-retention 35-55s segment + punchy Short metadata."""
     default_end = min(float(target_sec), max(15.0, video_duration))
     fallback = {
         "start_sec": 0.0,
@@ -119,11 +118,11 @@ def _select_best_short_clip(
         "short_description": f"Discover the full story in our main episode: {title}\n\n#shorts #ancienthumans #history #evolution",
         "reason": "Opening hook segment selected automatically.",
     }
-    if not api_key or not srt_items:
+    if not srt_items:
         return fallback
 
     try:
-        client = GeminiClient(api_key)
+        client = AITextClient(settings)
         transcript_preview = "\n".join(
             f"[{int(st // 60):02d}:{int(st % 60):02d} - {int(en // 60):02d}:{int(en % 60):02d}] {txt}"
             for st, en, txt in srt_items[:120]
@@ -146,7 +145,7 @@ Return ONLY valid JSON with:
 - "short_description": 2-line curiosity teaser pointing viewers to the full video + 6 relevant hashtags
 - "reason": 1 sentence explaining why this clip hooks viewers"""
 
-        res = client.generate_json(prompt, model=model, temperature=0.5)
+        res = client.generate_json(prompt, temperature=0.5, high_quality=False)
         st = max(0.0, float(res.get("start_sec", 0.0)))
         en = min(video_duration, float(res.get("end_sec", st + target_sec)))
         if en - st < 20.0 or en - st > 60.0:
@@ -204,8 +203,7 @@ def generate_promo_short(
         srt_items,
         video_duration,
         target_sec=int(settings.get("short_duration_sec", 45)),
-        api_key=settings.get("gemini_api_key", ""),
-        model=settings.get("fast_model", "gemini-2.5-flash"),
+        settings=settings,
     )
 
     st = clip_info["start_sec"]
