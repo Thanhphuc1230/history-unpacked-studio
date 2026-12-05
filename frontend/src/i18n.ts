@@ -1,0 +1,228 @@
+export type Lang = "vi" | "en";
+
+export const dict = {
+  vi: {
+    appSubtitle: "Studio Pipeline",
+    newPipeline: "Tạo Video Mới",
+    projects: "Dự án",
+    settings: "Cài đặt & API Keys",
+    guideBtn: "Hướng dẫn sử dụng",
+    toggleTheme: "Đổi giao diện Sáng / Tối",
+
+    // New Project
+    newTitle: "Khởi tạo Quy trình Sản xuất Video Mới",
+    newDesc:
+      "Chọn Master Prompt và 1 chủ đề tiếng Anh. Phần mềm sẽ tự chạy xuyên suốt: Kịch bản 2-Pass → Voice biểu cảm → Whisper Local → Prompt ảnh → Đồng bộ Google Flow → Build MP4/SRT → Short 9:16 → Đánh giá YouTube & SEO.",
+    apiKeyMissing:
+      "Chưa nhập Gemini API Key (Google AI Studio). Hãy vào Cài đặt dán API Key để bật tự động tạo chủ đề, kịch bản, giọng đọc, prompt và SEO.",
+    openSettings: "Mở Cài đặt",
+    step1Prompt: "1. Master Prompt của kênh",
+    hidePrompt: "Ẩn nội dung prompt",
+    viewEditPrompt: "Xem / Dán prompt tuỳ chỉnh",
+    step2Topic: "2. Chọn Chủ đề Viral (Tiếng Anh)",
+    step2Hint: "Tạo nhanh 5 gợi ý chuẩn DNA kênh hoặc tự nhập tiêu đề của bạn.",
+    anglePlaceholder: "Gợi ý góc khai thác (vd: sleep, winter, hygiene)",
+    generate5Ideas: "Gợi ý 5 Chủ đề",
+    runFullAuto: "Chạy Tự Động",
+    customTitlePlaceholder:
+      "Hoặc nhập tiêu đề video tiếng Anh của bạn (vd: How Ancient Humans Handled Toothaches)...",
+    startPipeline: "Bắt đầu Pipeline",
+
+    // Project Workbench
+    openOut: "Mở thư mục out/",
+    stopPipeline: "Dừng Pipeline",
+    flowTitle: "Cầu nối Google Flow · Nano Banana 2.1 (h2dev_flow)",
+    imagesSynced: "ảnh đã đồng bộ",
+    flowDesc1: "Nạp file",
+    flowDesc2: "vào extension",
+    flowDesc3: "với thư mục Downloads là",
+    flowDesc4:
+      "Studio tự theo dõi và tự động chạy tiếp Build + Short 9:16 + QA ngay khi ảnh tải xong!",
+    downloadFlowQueue: "Tải file Flow Queue .txt",
+    openSrc: "Mở thư mục src/",
+    syncAndBuildNow: "Đồng bộ & Build ngay",
+    tabReview: "Thành phẩm & Đánh giá YouTube",
+    tabSeo: "SEO Metadata & Short Pack",
+    tabScript: "Kịch bản & Giọng đọc",
+    tabSrt: "Phụ đề Tiếng Anh (.srt)",
+    mainVideoTitle: "Video Chính YouTube (16:9 · 1080p)",
+    mainVideoPlaceholder: "output.mp4 sẽ hiển thị tại đây sau khi Bước 7 (Build) hoàn tất.",
+    shortTitle: "Video Short Quảng Cáo Tự Động (9:16)",
+    shortPlaceholder:
+      "Tự động cắt đoạn Hook hoặc Twist hay nhất (35–55s) kèm phụ đề tiếng Anh nổi bật và CTA cuối video.",
+    auditorTitle: "Gate 5 · Chuyên gia Đánh giá Đăng YouTube",
+    auditorSub: "Kiểm tra độ cuốn 30s đầu, phụ đề tiếng Anh & chuẩn kỹ thuật trước khi Upload",
+    hookRetention: "Độ cuốn 0–30s đầu & Giữ chân người xem",
+    enSubQuality: "Chất lượng Phụ đề Tiếng Anh (output.srt)",
+    strengths: "Điểm mạnh",
+    preUploadChecklist: "Lưu ý trước khi đăng",
+    uploadNote: "Ghi chú Upload YouTube:",
+    auditorEmpty: "Chạy Bước 9 (QA & SEO) để chấm điểm và đánh giá khả năng sẵn sàng đăng YouTube.",
+    narrationAudio: "File Giọng đọc",
+    words: "từ",
+    saveScript: "Lưu Kịch bản",
+    saving: "Đang lưu…",
+    downloadSrt: "Tải file .srt",
+    consoleTitle: "Nhật ký Pipeline",
+    lines: "dòng",
+    collapse: "Thu gọn",
+    expand: "Mở rộng",
+    copy: "Sao chép",
+    copied: "Đã chép",
+
+    // Settings
+    settingsTitle: "Cài đặt Studio",
+    settingsDesc:
+      "Cấu hình ngôn ngữ giao diện, Google AI Studio API, giọng đọc biểu cảm, Whisper local và thư mục đồng bộ Google Flow.",
+    saveSettings: "Lưu Cài đặt",
+    saved: "Đã lưu",
+    generalSection: "Giao diện & Ngôn ngữ",
+    languageLabel: "Ngôn ngữ hiển thị",
+    showGuideLabel: "Hiển thị hướng dẫn nhanh khi mở phần mềm",
+    geminiSection: "Google AI Studio (Gemini Pro / Flash)",
+    apiKeyLabel: "Gemini API Key",
+    scriptModelLabel: "Model viết Kịch bản & Prompt",
+    fastModelLabel: "Model Kiểm định QA & SEO",
+    voiceSection: "Giọng đọc Biểu cảm (Hết đều ngang / buồn ngủ)",
+    testVoiceBtn: "Nghe thử 15s Hook",
+    ttsEngineLabel: "Bộ đọc TTS",
+    voiceLabel: "Giọng đọc",
+    styleDirectionLabel: "Chỉ dẫn sắc thái kể chuyện",
+    whisperFlowSection: "Whisper Local, Thư mục Dự án & Google Flow (h2dev_flow)",
+    whisperModelLabel: "Model Whisper Local",
+    shortSecLabel: "Thời lượng Promo Short (giây)",
+    projectsDirLabel: "Thư mục lưu Dự án (mặc định độc lập trong studio-app)",
+    downloadsDirLabel: "Thư mục Downloads của Chrome (theo dõi ảnh h2dev_flow)",
+
+    // Onboarding Modal
+    guideTitle: "Chào mừng đến với History Unpacked Studio",
+    guideSubtitle: "Quy trình sản xuất video YouTube tiếng Anh tự động 9 bước — không cần thao tác tay lặp lại.",
+    guideStep1Title: "1. Dán Gemini API Key & Chọn Giọng Biểu Cảm",
+    guideStep1Body:
+      "Vào Cài đặt, dán API Key từ Google AI Studio và chọn Gemini Expressive TTS (hoặc Dynamic Edge-TTS Pro miễn phí) để giọng kể có nhấn nhá, không buồn ngủ.",
+    guideStep2Title: "2. Chọn Chủ đề & Chạy Full-Auto",
+    guideStep2Body:
+      "Chọn Master Prompt kênh, bấm Gợi ý 5 Chủ đề (hoặc tự nhập), rồi bấm Chạy Tự Động. App tự viết kịch bản 2-Pass, tạo voice, tách timestamp bằng Whisper local và sinh full prompt ảnh.",
+    guideStep3Title: "3. Đồng bộ Ảnh Nano Banana 2.1 (h2dev_flow)",
+    guideStep3Body:
+      "Tải file flow_queue_<slug>.txt nạp vào extension h2dev_flow trên Google Flow. Studio tự theo dõi thư mục Downloads/<slug> và tự động chạy tiếp ngay khi ảnh tải xong.",
+    guideStep4Title: "4. Duyệt Thành phẩm Cuối & Đăng YouTube",
+    guideStep4Body:
+      "Nhận trọn bộ: Video chính 1080p (bt709, -14 LUFS), Video Short 9:16 quảng cáo, Phụ đề tiếng Anh (.srt), Điểm đánh giá YouTube (0–100) và bộ SEO Copy 1-click.",
+    dontShowAgain: "Không tự hiện hướng dẫn này ở lần mở sau",
+    startUsing: "Bắt đầu sử dụng",
+  },
+  en: {
+    appSubtitle: "Studio Pipeline",
+    newPipeline: "New Video Pipeline",
+    projects: "Projects",
+    settings: "Settings & API Keys",
+    guideBtn: "Quick Guide",
+    toggleTheme: "Toggle Light / Dark theme",
+
+    // New Project
+    newTitle: "Start New Video Pipeline",
+    newDesc:
+      "Pick your Master Prompt and choose a topic. Studio runs end-to-end: 2-Pass Script → Expressive Voice → Local Whisper → Image Prompts → Google Flow Sync → Build MP4/SRT → 9:16 Short → YouTube Audit & SEO.",
+    apiKeyMissing:
+      "Google AI Studio API Key is not set yet. Open Settings to add your Gemini API key for automated topic, script, voice, prompt, and SEO generation.",
+    openSettings: "Open Settings",
+    step1Prompt: "1. Channel Master Prompt",
+    hidePrompt: "Hide prompt text",
+    viewEditPrompt: "View / Paste custom prompt",
+    step2Topic: "2. Pick a Viral Topic (English)",
+    step2Hint: "Generate 5 channel-matched ideas or type your own title directly.",
+    anglePlaceholder: "Optional angle (e.g., sleep, winter, hygiene)",
+    generate5Ideas: "Generate 5 Ideas",
+    runFullAuto: "Run Full Auto",
+    customTitlePlaceholder:
+      "Or type your own English video title (e.g., How Ancient Humans Handled Toothaches)...",
+    startPipeline: "Start Pipeline",
+
+    // Project Workbench
+    openOut: "Open out/",
+    stopPipeline: "Stop Pipeline",
+    flowTitle: "Google Flow · Nano Banana 2.1 Bridge (h2dev_flow)",
+    imagesSynced: "images synced",
+    flowDesc1: "Load",
+    flowDesc2: "into",
+    flowDesc3: "with Downloads folder",
+    flowDesc4:
+      "Studio automatically watches and resumes Build + 9:16 Short + QA as soon as downloads finish!",
+    downloadFlowQueue: "Download Flow Queue .txt",
+    openSrc: "Open src/",
+    syncAndBuildNow: "Sync & Build Now",
+    tabReview: "Final Deliverables & YouTube QA",
+    tabSeo: "SEO Metadata & Short Pack",
+    tabScript: "Script & Voice",
+    tabSrt: "English Subtitles (.srt)",
+    mainVideoTitle: "Main YouTube Video (16:9 · 1080p)",
+    mainVideoPlaceholder: "output.mp4 will appear here once Stage 7 (Build) finishes.",
+    shortTitle: "Auto Promo YouTube Short (9:16)",
+    shortPlaceholder:
+      "Automatically extracts the strongest 35–55s hook or twist with burned-in English captions and a channel CTA.",
+    auditorTitle: "Gate 5 · YouTube Upload Auditor",
+    auditorSub: "Evaluates 0–30s hook, pacing, EN subtitles & technical specs before upload",
+    hookRetention: "0–30s Hook & Retention",
+    enSubQuality: "English Subtitles (output.srt)",
+    strengths: "Strengths",
+    preUploadChecklist: "Pre-Upload Checklist",
+    uploadNote: "YouTube Upload Note:",
+    auditorEmpty: "Run Stage 9 (QA & SEO) to audit your finished video for YouTube upload readiness.",
+    narrationAudio: "Narration Audio",
+    words: "words",
+    saveScript: "Save Script",
+    saving: "Saving…",
+    downloadSrt: "Download .srt",
+    consoleTitle: "Pipeline Console",
+    lines: "lines",
+    collapse: "Collapse",
+    expand: "Expand",
+    copy: "Copy",
+    copied: "Copied",
+
+    // Settings
+    settingsTitle: "Studio Settings",
+    settingsDesc:
+      "Configure interface language, Google AI Studio API, expressive narration voice, local Whisper, and Google Flow sync folder.",
+    saveSettings: "Save Settings",
+    saved: "Saved",
+    generalSection: "Appearance & Language",
+    languageLabel: "Interface Language",
+    showGuideLabel: "Show Quick Guide popup on startup",
+    geminiSection: "Google AI Studio (Gemini Pro / Flash)",
+    apiKeyLabel: "Gemini API Key",
+    scriptModelLabel: "Script & Prompt Model",
+    fastModelLabel: "Fast QA Audit & SEO Model",
+    voiceSection: "Expressive Narration Engine (No More Flat/Sleepy Voice)",
+    testVoiceBtn: "Test 15s Hook Voice",
+    ttsEngineLabel: "TTS Engine",
+    voiceLabel: "Voice",
+    styleDirectionLabel: "Narrator Style Direction",
+    whisperFlowSection: "Local Whisper, Projects Folder & Google Flow (h2dev_flow)",
+    whisperModelLabel: "Local Whisper Model",
+    shortSecLabel: "Promo Short Target (sec)",
+    projectsDirLabel: "Projects Output Folder (100% self-contained inside studio-app)",
+    downloadsDirLabel: "Chrome Downloads Root (watched for h2dev_flow folders)",
+
+    // Onboarding Modal
+    guideTitle: "Welcome to History Unpacked Studio",
+    guideSubtitle: "End-to-end 9-stage English YouTube production pipeline — zero repetitive manual steps.",
+    guideStep1Title: "1. Add Gemini API Key & Pick Expressive Voice",
+    guideStep1Body:
+      "Open Settings, paste your Google AI Studio API key, and choose Gemini Expressive TTS (or free Dynamic Edge-TTS Pro) for engaging documentary pacing.",
+    guideStep2Title: "2. Pick a Topic & Run Full-Auto",
+    guideStep2Body:
+      "Choose your channel Master Prompt, click Generate 5 Ideas (or type your own), and hit Run Full Auto. Studio handles 2-Pass Script, Voice, Local Whisper alignment, and batched Image Prompts.",
+    guideStep3Title: "3. Sync Nano Banana 2.1 Images (h2dev_flow)",
+    guideStep3Body:
+      "Load flow_queue_<slug>.txt into your h2dev_flow Chrome extension on Google Flow. Studio watches Downloads/<slug> and automatically resumes rendering once complete.",
+    guideStep4Title: "4. Review Final Package & Upload to YouTube",
+    guideStep4Body:
+      "Get your 1080p MP4 (bt709, -14 LUFS), 9:16 Promo Short, synced English .srt subtitles, YouTube Upload Score (0–100), and 1-click Copy SEO pack.",
+    dontShowAgain: "Don't show this guide on startup",
+    startUsing: "Get Started",
+  },
+} as const;
+
+export type Dict = (typeof dict)["en"];

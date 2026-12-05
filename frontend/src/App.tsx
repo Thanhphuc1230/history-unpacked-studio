@@ -1,0 +1,261 @@
+import React, { useCallback, useEffect, useState } from "react";
+import { BookOpen, Film, Moon, Plus, Settings, Sun } from "lucide-react";
+import { api, connectWs } from "./api";
+import { NewProjectView } from "./components/NewProjectView";
+import { OnboardingModal } from "./components/OnboardingModal";
+import { ProjectWorkbench } from "./components/ProjectWorkbench";
+import { SettingsView } from "./components/SettingsView";
+import { dict, type Lang } from "./i18n";
+import type {
+  ProjectArtifacts,
+  ProjectState,
+  ProjectSummary,
+  PromptProfile,
+  StepDefinition,
+  StudioSettings,
+} from "./types";
+
+export default function App() {
+  const [view, setView] = useState<"new" | "project" | "settings">("new");
+  const [activeSlug, setActiveSlug] = useState<string | null>(null);
+  const [definitions, setDefinitions] = useState<StepDefinition[]>([]);
+  const [projects, setProjects] = useState<ProjectSummary[]>([]);
+  const [profiles, setProfiles] = useState<PromptProfile[]>([]);
+  const [settings, setSettings] = useState<StudioSettings | null>(null);
+  const [projectState, setProjectState] = useState<ProjectState | null>(null);
+  const [artifacts, setArtifacts] = useState<ProjectArtifacts | null>(null);
+  const [dark, setDark] = useState(false);
+  const [showGuide, setShowGuide] = useState(false);
+
+  const lang: Lang = settings?.language === "en" ? "en" : "vi";
+  const t = dict[lang];
+
+  const loadGlobal = useCallback(async () => {
+    const [h, projs, profs, setts] = await Promise.all([
+      api.health(),
+      api.listProjects(),
+      api.getProfiles(),
+      api.getSettings(),
+    ]);
+    setDefinitions(h.steps);
+    setProjects(projs);
+    setProfiles(profs);
+    setSettings(setts);
+    setDark(setts.theme === "dark");
+    if (setts.show_guide_on_startup !== false) {
+      setShowGuide(true);
+    }
+  }, []);
+
+  const loadProject = useCallback(async (slug: string) => {
+    const res = await api.getProject(slug);
+    setProjectState(res.state);
+    setArtifacts(res.artifacts);
+  }, []);
+
+  useEffect(() => {
+    loadGlobal();
+  }, [loadGlobal]);
+
+  useEffect(() => {
+    document.documentElement.classList.toggle("dark", dark);
+  }, [dark]);
+
+  useEffect(() => {
+    if (view === "project" && activeSlug) {
+      loadProject(activeSlug);
+    }
+  }, [view, activeSlug, loadProject]);
+
+  useEffect(() => {
+    return connectWs((ev) => {
+      if (ev.type === "state") {
+        api.listProjects().then(setProjects);
+        if (ev.slug === activeSlug) {
+          setProjectState(ev.state);
+          if (!ev.state.is_running || ev.state.current_step) {
+            api.getProject(ev.slug).then((r) => setArtifacts(r.artifacts));
+          }
+        }
+      } else if (ev.type === "log" && ev.slug === activeSlug) {
+        setProjectState((prev) =>
+          prev ? { ...prev, logs: [...prev.logs.slice(-399), ev.line] } : prev
+        );
+      }
+    });
+  }, [activeSlug]);
+
+  const toggleTheme = async () => {
+    const next = !dark;
+    setDark(next);
+    if (settings) {
+      const updated = await api.saveSettings({ theme: next ? "dark" : "light" });
+      setSettings(updated);
+    }
+  };
+
+  const handleChangeLang = async (nextLang: Lang) => {
+    const updated = await api.saveSettings({ language: nextLang });
+    setSettings(updated);
+  };
+
+  const handleCloseGuide = async (dontShowAgain: boolean, goToSettings = false) => {
+    setShowGuide(false);
+    if (dontShowAgain) {
+      const updated = await api.saveSettings({ show_guide_on_startup: false });
+      setSettings(updated);
+    }
+    if (goToSettings) {
+      setView("settings");
+    }
+  };
+
+  return (
+    <div className="h-screen flex bg-paper dark:bg-graphite text-ink dark:text-stone-100 overflow-hidden">
+      {showGuide && (
+        <OnboardingModal
+          lang={lang}
+          onChangeLang={handleChangeLang}
+          onClose={(dontShow) => handleCloseGuide(dontShow, false)}
+          onOpenSettings={(dontShow) => handleCloseGuide(dontShow, true)}
+        />
+      )}
+
+      {/* Sidebar */}
+      <aside className="w-64 shrink-0 border-r border-line dark:border-graphite-line bg-surface dark:bg-graphite-surface flex flex-col">
+        <div className="px-4 py-4 border-b border-line dark:border-graphite-line flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <div className="w-6 h-6 rounded bg-ink dark:bg-stone-100 text-white dark:text-ink flex items-center justify-center">
+              <Film className="w-3.5 h-3.5" />
+            </div>
+            <div>
+              <div className="text-sm font-semibold leading-none tracking-tight">
+                History Unpacked
+              </div>
+              <div className="text-[10px] font-mono uppercase tracking-widest text-muted mt-0.5">
+                {t.appSubtitle}
+              </div>
+            </div>
+          </div>
+          <button
+            onClick={toggleTheme}
+            title={t.toggleTheme}
+            className="p-1.5 rounded-md text-muted hover:text-ink dark:hover:text-white hover:bg-stone-100 dark:hover:bg-stone-800"
+          >
+            {dark ? <Sun className="w-3.5 h-3.5" /> : <Moon className="w-3.5 h-3.5" />}
+          </button>
+        </div>
+
+        <div className="p-3">
+          <button
+            onClick={() => setView("new")}
+            className={`w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-md text-xs font-medium transition-colors ${
+              view === "new"
+                ? "bg-ink dark:bg-stone-100 text-white dark:text-ink"
+                : "border border-line dark:border-graphite-line hover:bg-stone-50 dark:hover:bg-stone-800"
+            }`}
+          >
+            <Plus className="w-3.5 h-3.5" />
+            {t.newPipeline}
+          </button>
+        </div>
+
+        <div className="px-3 pb-1 text-[10px] font-semibold uppercase tracking-wider text-muted">
+          {t.projects} ({projects.length})
+        </div>
+
+        <div className="flex-1 overflow-y-auto px-2 space-y-0.5">
+          {projects.map((p) => {
+            const active = view === "project" && activeSlug === p.slug;
+            return (
+              <button
+                key={p.slug}
+                onClick={() => {
+                  setActiveSlug(p.slug);
+                  setView("project");
+                }}
+                className={`w-full text-left px-2.5 py-2 rounded-md transition-colors ${
+                  active
+                    ? "bg-stone-100 dark:bg-stone-800 text-ink dark:text-white"
+                    : "hover:bg-stone-50 dark:hover:bg-stone-800/50 text-stone-700 dark:text-stone-300"
+                }`}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-medium truncate">{p.title}</span>
+                  <span
+                    className={`shrink-0 font-mono text-[10px] ${
+                      p.is_running ? "text-amber-600 font-semibold" : "text-muted"
+                    }`}
+                  >
+                    {p.is_running ? "RUN" : `${p.passed_steps}/${p.total_steps}`}
+                  </span>
+                </div>
+                <div className="text-[10px] font-mono text-muted truncate mt-0.5">{p.slug}</div>
+              </button>
+            );
+          })}
+        </div>
+
+        <div className="p-2 border-t border-line dark:border-graphite-line space-y-0.5">
+          <button
+            onClick={() => setShowGuide(true)}
+            className="w-full flex items-center gap-2 px-3 py-1.5 rounded-md text-xs font-medium text-muted hover:text-ink dark:hover:text-white hover:bg-stone-50 dark:hover:bg-stone-800/50"
+          >
+            <BookOpen className="w-3.5 h-3.5" />
+            {t.guideBtn}
+          </button>
+          <button
+            onClick={() => setView("settings")}
+            className={`w-full flex items-center gap-2 px-3 py-1.5 rounded-md text-xs font-medium ${
+              view === "settings"
+                ? "bg-stone-100 dark:bg-stone-800 text-ink dark:text-white"
+                : "text-muted hover:text-ink dark:hover:text-white hover:bg-stone-50 dark:hover:bg-stone-800/50"
+            }`}
+          >
+            <Settings className="w-3.5 h-3.5" />
+            {t.settings}
+          </button>
+        </div>
+      </aside>
+
+      {/* Main Content */}
+      <main className="flex-1 overflow-y-auto">
+        {view === "new" && (
+          <NewProjectView
+            lang={lang}
+            profiles={profiles}
+            hasApiKey={Boolean(settings?.gemini_api_key)}
+            onOpenSettings={() => setView("settings")}
+            onCreated={(slug) => {
+              api.listProjects().then(setProjects);
+              setActiveSlug(slug);
+              setView("project");
+            }}
+          />
+        )}
+
+        {view === "project" && activeSlug && (
+          <ProjectWorkbench
+            lang={lang}
+            slug={activeSlug}
+            definitions={definitions}
+            liveState={projectState}
+            artifacts={artifacts}
+            onRefresh={() => loadProject(activeSlug)}
+          />
+        )}
+
+        {view === "settings" && settings && (
+          <SettingsView
+            lang={lang}
+            settings={settings}
+            onSaved={(next) => {
+              setSettings(next);
+              api.listProjects().then(setProjects);
+            }}
+          />
+        )}
+      </main>
+    </div>
+  );
+}

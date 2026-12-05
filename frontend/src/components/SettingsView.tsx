@@ -1,0 +1,301 @@
+import React, { useState } from "react";
+import { Check, Loader2, Save, Volume2 } from "lucide-react";
+import { api } from "../api";
+import { dict, type Lang } from "../i18n";
+import type { StudioSettings } from "../types";
+
+interface Props {
+  lang: Lang;
+  settings: StudioSettings;
+  onSaved: (next: StudioSettings) => void;
+}
+
+const GEMINI_VOICES = ["Charon", "Fenrir", "Orus", "Puck", "Kore", "Zephyr"];
+const EDGE_VOICES = [
+  "en-US-AndrewNeural",
+  "en-US-BrianNeural",
+  "en-US-ChristopherNeural",
+  "en-GB-RyanNeural",
+  "en-US-EricNeural",
+  "en-US-GuyNeural",
+  "en-US-SteffanNeural",
+];
+
+export const SettingsView: React.FC<Props> = ({ lang, settings, onSaved }) => {
+  const [form, setForm] = useState<StudioSettings>(settings);
+  const [saving, setSaving] = useState(false);
+  const [savedOk, setSavedOk] = useState(false);
+  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+  const [previewing, setPreviewing] = useState(false);
+  const [previewErr, setPreviewErr] = useState("");
+
+  const activeLang: Lang = form.language === "en" ? "en" : "vi";
+  const t = dict[activeLang];
+
+  const handleSave = async () => {
+    setSaving(true);
+    try {
+      const updated = await api.saveSettings(form);
+      onSaved(updated);
+      setSavedOk(true);
+      setTimeout(() => setSavedOk(false), 1800);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handlePreviewVoice = async () => {
+    setPreviewErr("");
+    setPreviewing(true);
+    try {
+      await api.saveSettings(form);
+      const url = await api.previewVoice({
+        text: "You wake up when your body is ready. No alarm, no schedule. For 99% of human history, this wasn't a hypothetical. Sounds peaceful, right? Here's the catch.",
+        tts_engine: form.tts_engine,
+        voice: form.tts_engine === "gemini_tts" ? form.gemini_tts_voice : form.edge_tts_voice,
+        style: form.gemini_tts_style,
+      });
+      setPreviewUrl(url);
+    } catch (e: any) {
+      setPreviewErr(e.message || "Preview failed");
+    } finally {
+      setPreviewing(false);
+    }
+  };
+
+  return (
+    <div className="max-w-3xl mx-auto py-8 px-6 space-y-6">
+      <div className="flex items-center justify-between">
+        <div>
+          <h1 className="text-xl font-semibold text-ink dark:text-stone-100">{t.settingsTitle}</h1>
+          <p className="text-xs text-muted mt-1">{t.settingsDesc}</p>
+        </div>
+        <button
+          onClick={handleSave}
+          disabled={saving}
+          className="inline-flex items-center gap-1.5 px-4 py-2 rounded-md bg-ink dark:bg-stone-100 text-white dark:text-ink text-xs font-medium hover:opacity-90"
+        >
+          {savedOk ? <Check className="w-3.5 h-3.5" /> : <Save className="w-3.5 h-3.5" />}
+          {savedOk ? t.saved : t.saveSettings}
+        </button>
+      </div>
+
+      {/* Appearance & Language */}
+      <div className="bg-surface dark:bg-graphite-surface border border-line dark:border-graphite-line rounded-lg p-5 space-y-4">
+        <div className="text-xs font-semibold uppercase tracking-wider text-muted">
+          {t.generalSection}
+        </div>
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div className="space-y-1">
+            <label className="text-xs font-medium text-ink dark:text-stone-200">
+              {t.languageLabel}
+            </label>
+            <div className="inline-flex rounded-md border border-line dark:border-graphite-line overflow-hidden">
+              <button
+                type="button"
+                onClick={() => setForm({ ...form, language: "vi" })}
+                className={`px-3.5 py-1.5 text-xs font-medium ${
+                  activeLang === "vi"
+                    ? "bg-ink text-white dark:bg-stone-100 dark:text-ink"
+                    : "bg-paper dark:bg-graphite text-muted hover:text-ink dark:hover:text-white"
+                }`}
+              >
+                Tiếng Việt
+              </button>
+              <button
+                type="button"
+                onClick={() => setForm({ ...form, language: "en" })}
+                className={`px-3.5 py-1.5 text-xs font-medium ${
+                  activeLang === "en"
+                    ? "bg-ink text-white dark:bg-stone-100 dark:text-ink"
+                    : "bg-paper dark:bg-graphite text-muted hover:text-ink dark:hover:text-white"
+                }`}
+              >
+                English
+              </button>
+            </div>
+          </div>
+
+          <label className="inline-flex items-center gap-2 text-xs text-ink dark:text-stone-200 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={form.show_guide_on_startup !== false}
+              onChange={(e) => setForm({ ...form, show_guide_on_startup: e.target.checked })}
+              className="rounded border-line accent-ink"
+            />
+            {t.showGuideLabel}
+          </label>
+        </div>
+      </div>
+
+      {/* Google AI Studio */}
+      <div className="bg-surface dark:bg-graphite-surface border border-line dark:border-graphite-line rounded-lg p-5 space-y-4">
+        <div className="text-xs font-semibold uppercase tracking-wider text-muted">
+          {t.geminiSection}
+        </div>
+        <div className="space-y-1">
+          <label className="text-xs font-medium text-ink dark:text-stone-200">{t.apiKeyLabel}</label>
+          <input
+            type="password"
+            value={form.gemini_api_key}
+            onChange={(e) => setForm({ ...form, gemini_api_key: e.target.value })}
+            placeholder="AIzaSy..."
+            className="w-full px-3 py-2 text-sm font-mono rounded-md border border-line dark:border-graphite-line bg-paper dark:bg-graphite"
+          />
+        </div>
+        <div className="grid grid-cols-2 gap-3">
+          <div className="space-y-1">
+            <label className="text-xs font-medium text-ink dark:text-stone-200">
+              {t.scriptModelLabel}
+            </label>
+            <input
+              type="text"
+              value={form.text_model}
+              onChange={(e) => setForm({ ...form, text_model: e.target.value })}
+              className="w-full px-3 py-2 text-xs font-mono rounded-md border border-line dark:border-graphite-line bg-paper dark:bg-graphite"
+            />
+          </div>
+          <div className="space-y-1">
+            <label className="text-xs font-medium text-ink dark:text-stone-200">
+              {t.fastModelLabel}
+            </label>
+            <input
+              type="text"
+              value={form.fast_model}
+              onChange={(e) => setForm({ ...form, fast_model: e.target.value })}
+              className="w-full px-3 py-2 text-xs font-mono rounded-md border border-line dark:border-graphite-line bg-paper dark:bg-graphite"
+            />
+          </div>
+        </div>
+      </div>
+
+      {/* Expressive Narration Voice */}
+      <div className="bg-surface dark:bg-graphite-surface border border-line dark:border-graphite-line rounded-lg p-5 space-y-4">
+        <div className="flex items-center justify-between">
+          <div className="text-xs font-semibold uppercase tracking-wider text-muted">
+            {t.voiceSection}
+          </div>
+          <button
+            onClick={handlePreviewVoice}
+            disabled={previewing}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border border-line dark:border-graphite-line text-xs font-medium hover:bg-stone-50 dark:hover:bg-stone-800"
+          >
+            {previewing ? (
+              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+            ) : (
+              <Volume2 className="w-3.5 h-3.5" />
+            )}
+            {t.testVoiceBtn}
+          </button>
+        </div>
+
+        <div className="grid grid-cols-2 gap-3">
+          <div className="space-y-1">
+            <label className="text-xs font-medium">{t.ttsEngineLabel}</label>
+            <select
+              value={form.tts_engine}
+              onChange={(e) => setForm({ ...form, tts_engine: e.target.value as any })}
+              className="w-full px-3 py-2 text-xs rounded-md border border-line dark:border-graphite-line bg-paper dark:bg-graphite"
+            >
+              <option value="gemini_tts">Gemini Expressive TTS (AI Studio)</option>
+              <option value="edge_tts_pro">Dynamic Edge-TTS Pro (Free)</option>
+            </select>
+          </div>
+          <div className="space-y-1">
+            <label className="text-xs font-medium">{t.voiceLabel}</label>
+            {form.tts_engine === "gemini_tts" ? (
+              <select
+                value={form.gemini_tts_voice}
+                onChange={(e) => setForm({ ...form, gemini_tts_voice: e.target.value })}
+                className="w-full px-3 py-2 text-xs rounded-md border border-line dark:border-graphite-line bg-paper dark:bg-graphite"
+              >
+                {GEMINI_VOICES.map((v) => (
+                  <option key={v} value={v}>
+                    {v}
+                  </option>
+                ))}
+              </select>
+            ) : (
+              <select
+                value={form.edge_tts_voice}
+                onChange={(e) => setForm({ ...form, edge_tts_voice: e.target.value })}
+                className="w-full px-3 py-2 text-xs rounded-md border border-line dark:border-graphite-line bg-paper dark:bg-graphite"
+              >
+                {EDGE_VOICES.map((v) => (
+                  <option key={v} value={v}>
+                    {v}
+                  </option>
+                ))}
+              </select>
+            )}
+          </div>
+        </div>
+
+        {form.tts_engine === "gemini_tts" && (
+          <div className="space-y-1">
+            <label className="text-xs font-medium">{t.styleDirectionLabel}</label>
+            <textarea
+              rows={3}
+              value={form.gemini_tts_style}
+              onChange={(e) => setForm({ ...form, gemini_tts_style: e.target.value })}
+              className="w-full p-2.5 text-xs rounded-md border border-line dark:border-graphite-line bg-paper dark:bg-graphite"
+            />
+          </div>
+        )}
+
+        {previewErr && <div className="text-xs text-red-600">{previewErr}</div>}
+        {previewUrl && <audio controls autoPlay src={previewUrl} className="w-full h-9" />}
+      </div>
+
+      {/* Whisper & Flow Downloads */}
+      <div className="bg-surface dark:bg-graphite-surface border border-line dark:border-graphite-line rounded-lg p-5 space-y-4">
+        <div className="text-xs font-semibold uppercase tracking-wider text-muted">
+          {t.whisperFlowSection}
+        </div>
+        <div className="grid grid-cols-2 gap-3">
+          <div className="space-y-1">
+            <label className="text-xs font-medium">{t.whisperModelLabel}</label>
+            <select
+              value={form.whisper_model}
+              onChange={(e) => setForm({ ...form, whisper_model: e.target.value })}
+              className="w-full px-3 py-2 text-xs rounded-md border border-line dark:border-graphite-line bg-paper dark:bg-graphite"
+            >
+              <option value="tiny.en">tiny.en (Fastest)</option>
+              <option value="base.en">base.en (Recommended)</option>
+              <option value="small.en">small.en (Higher accuracy)</option>
+            </select>
+          </div>
+          <div className="space-y-1">
+            <label className="text-xs font-medium">{t.shortSecLabel}</label>
+            <input
+              type="number"
+              min={25}
+              max={58}
+              value={form.short_duration_sec}
+              onChange={(e) => setForm({ ...form, short_duration_sec: Number(e.target.value) })}
+              className="w-full px-3 py-2 text-xs font-mono rounded-md border border-line dark:border-graphite-line bg-paper dark:bg-graphite"
+            />
+          </div>
+        </div>
+        <div className="space-y-1">
+          <label className="text-xs font-medium">{t.projectsDirLabel}</label>
+          <input
+            type="text"
+            value={form.projects_dir || ""}
+            onChange={(e) => setForm({ ...form, projects_dir: e.target.value })}
+            className="w-full px-3 py-2 text-xs font-mono rounded-md border border-line dark:border-graphite-line bg-paper dark:bg-graphite"
+          />
+        </div>
+        <div className="space-y-1">
+          <label className="text-xs font-medium">{t.downloadsDirLabel}</label>
+          <input
+            type="text"
+            value={form.flow_downloads_dir}
+            onChange={(e) => setForm({ ...form, flow_downloads_dir: e.target.value })}
+            className="w-full px-3 py-2 text-xs font-mono rounded-md border border-line dark:border-graphite-line bg-paper dark:bg-graphite"
+          />
+        </div>
+      </div>
+    </div>
+  );
+};

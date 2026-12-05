@@ -1,0 +1,134 @@
+export type StepStatus =
+  | "idle"
+  | "running"
+  | "waiting_flow"
+  | "passed"
+  | "failed"
+  | "skipped";
+
+export interface StepDefinition {
+  id: string;
+  name: string;
+  short: string;
+  description: string;
+}
+
+export interface StepState {
+  id: string;
+  name: string;
+  status: StepStatus;
+  started_at?: string | null;
+  finished_at?: string | null;
+  duration_sec?: number | null;
+  message: string;
+  progress: number;
+  metrics: Record<string, any>;
+}
+
+export interface ProjectState {
+  slug: string;
+  title: string;
+  master_prompt_id: string;
+  master_prompt_text: string;
+  flow_folder_name: string;
+  created_at: string;
+  updated_at: string;
+  is_running: boolean;
+  current_step?: string | null;
+  steps: Record<string, StepState>;
+  logs: string[];
+}
+
+export interface ProjectSummary {
+  slug: string;
+  title: string;
+  updated_at: string;
+  is_running: boolean;
+  current_step?: string | null;
+  passed_steps: number;
+  total_steps: number;
+}
+
+export interface ProjectArtifacts {
+  script_text: string;
+  prompts_count: number;
+  flow_queue_path: string;
+  image_count: number;
+  has_voice: boolean;
+  has_video: boolean;
+  has_srt: boolean;
+  has_short: boolean;
+  srt_preview: string;
+  youtube_metadata: {
+    viral_titles?: string[];
+    recommended_title?: string;
+    description?: string;
+    tags?: string;
+    thumbnail_prompt?: string;
+  } | null;
+  youtube_audit: {
+    pacing?: { passed: boolean; raw_output: string };
+    ffprobe?: {
+      resolution: string;
+      color_space: string;
+      integrated_lufs: number | null;
+      size_mb: number;
+      duration_sec: number;
+      is_1080p: boolean;
+      is_bt709: boolean;
+      is_lufs_ok: boolean;
+      all_checks_passed: boolean;
+    };
+    audit?: {
+      upload_readiness_score: number;
+      verdict: string;
+      hook_assessment: string;
+      subtitle_quality: string;
+      strengths: string[];
+      action_items: string[];
+      ai_disclosure_note: string;
+    };
+  } | null;
+  short_metadata: {
+    start_sec: number;
+    end_sec: number;
+    headline: string;
+    short_title: string;
+    short_description: string;
+    reason: string;
+  } | null;
+  qa_report_md: string;
+}
+
+export interface TopicIdea {
+  title: string;
+  angle: string;
+  hook_preview: string;
+  slug: string;
+}
+
+export interface PromptProfile {
+  id: string;
+  name: string;
+  content: string;
+}
+
+export interface StudioSettings {
+  gemini_api_key: string;
+  text_model: string;
+  fast_model: string;
+  tts_engine: "gemini_tts" | "edge_tts_pro";
+  gemini_tts_model: string;
+  gemini_tts_voice: string;
+  gemini_tts_style: string;
+  edge_tts_voice: string;
+  whisper_model: string;
+  whisper_device: string;
+  projects_dir: string;
+  flow_downloads_dir: string;
+  auto_watch_flow: boolean;
+  short_duration_sec: number;
+  theme: "light" | "dark";
+  language: "vi" | "en";
+  show_guide_on_startup: boolean;
+}
