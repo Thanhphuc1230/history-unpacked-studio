@@ -146,3 +146,33 @@ def test_completed_topics_registry():
     assert "ice_age_24_hours" in slugs
 
 
+def test_token_optimizer_cache_and_memory(tmp_path: Path):
+    from backend.config import DEFAULT_MASTER_PROMPT_PATH
+    from backend.providers.ai_cache import AICacheManager
+    from backend.providers.channel_memory import build_compact_memory_context
+    from backend.providers.token_optimizer import distill_master_prompt, estimate_tokens
+
+    mp = DEFAULT_MASTER_PROMPT_PATH.read_text(encoding="utf-8")
+    orig_tok = estimate_tokens(mp)
+    for stage in ("topics", "script", "prompts", "metadata"):
+        distilled, saved = distill_master_prompt(mp, stage)
+        assert saved > orig_tok * 0.45, f"Expected >45% savings for {stage}, got {saved}/{orig_tok}"
+        assert len(distilled) > 150
+
+    cache = AICacheManager(cache_dir=tmp_path / "cache")
+    key = cache.make_key("gemini", "gemini-3.8-flash", "sys", "hello", False)
+    assert cache.get(key, est_tokens=500) is None
+    cache.set(key, "cached-response")
+    assert cache.get(key, est_tokens=500) == "cached-response"
+    st = cache.stats()
+    assert st["cache_hits"] == 1
+    assert st["tokens_saved_cache"] == 500
+
+    assert "spiky bright RED hair" in build_compact_memory_context("prompts")
+
+    r = client.get("/api/ai/stats")
+    assert r.status_code == 200
+    assert "cache" in r.json() and "memory" in r.json()
+
+
+

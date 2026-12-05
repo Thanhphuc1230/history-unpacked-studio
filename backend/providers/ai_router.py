@@ -1,4 +1,4 @@
-"""Multi-Provider AI Router: Gemini (with Thinking), OpenRouter/OpenAI-Compatible, Anthropic Claude, and CLI Agent."""
+"""Multi-Provider AI Router with diskcache, Provider Prefix Caching, and 503/429 fallback."""
 
 from __future__ import annotations
 
@@ -11,7 +11,9 @@ from typing import Any
 
 import httpx
 
+from backend.providers.ai_cache import ai_cache
 from backend.providers.gemini_client import GeminiClient, GeminiClientError
+from backend.providers.token_optimizer import estimate_tokens
 
 GEMINI_FALLBACK_MODELS = ("gemini-3.8-flash", "gemini-2.5-flash", "gemini-3-flash-preview")
 
@@ -24,7 +26,6 @@ def _parse_json_relaxed(raw: str) -> Any:
     try:
         return json.loads(cleaned)
     except json.JSONDecodeError:
-        # Fallback: locate first [...] or {...} block
         for pat in (r"(\[[\s\S]*\])", r"(\{[\s\S]*\})"):
             m = re.search(pat, cleaned)
             if m:
@@ -36,7 +37,7 @@ def _parse_json_relaxed(raw: str) -> Any:
 
 
 class AITextClient:
-    """Unified high-quality text & JSON client across 4 pluggable AI providers."""
+    """Unified high-speed text & JSON client with diskcache + Static-First Prefix Caching."""
 
     def __init__(self, settings: dict[str, Any]) -> None:
         self.settings = settings
@@ -54,44 +55,105 @@ class AITextClient:
         think = " + Thinking" if self.settings.get("gemini_thinking", True) else ""
         return f"Gemini ({model}{think})"
 
+    def _active_model_name(self, high_quality: bool) -> str:
+        if self.provider == "openai_compat":
+            return str(self.settings.get("openai_model") or "anthropic/claude-sonnet-4")
+        if self.provider == "anthropic":
+            return str(self.settings.get("anthropic_model") or "claude-sonnet-4-5")
+        if self.provider == "cli_agent":
+            return str(self.settings.get("cli_agent_command") or "cli")
+        return str(
+            self.settings.get("text_model", "gemini-3.8-flash")
+            if high_quality
+            else self.settings.get("fast_model", "gemini-3.8-flash")
+        )
+
     def generate_text(
         self,
         prompt: str,
         *,
+        system_instruction: str = "",
         temperature: float = 0.7,
         high_quality: bool = True,
+        use_cache: bool = True,
     ) -> str:
+        model_id = self._active_model_name(high_quality)
+        est_in = estimate_tokens(system_instruction) + estimate_tokens(prompt)
+        cache_key = ai_cache.make_key(self.provider, model_id, system_instruction, prompt, False)
+
+        if use_cache:
+            cached = ai_cache.get(cache_key, est_tokens=est_in)
+            if cached is not None:
+                return cached
+
         if self.provider == "openai_compat":
-            return self._call_openai_compat(prompt, temperature=temperature, json_mode=False)
-        if self.provider == "anthropic":
-            return self._call_anthropic(prompt, temperature=temperature)
-        if self.provider == "cli_agent":
-            return self._call_cli_agent(prompt)
-        return self._call_gemini(prompt, temperature=temperature, high_quality=high_quality, json_mode=False)
+            result = self._call_openai_compat(prompt, system_instruction=system_instruction, temperature=temperature, json_mode=False)
+        elif self.provider == "anthropic":
+            result = self._call_anthropic(prompt, system_instruction=system_instruction, temperature=temperature)
+        elif self.provider == "cli_agent":
+            combined = f"{system_instruction}\n\n{prompt}" if system_instruction else prompt
+            result = self._call_cli_agent(combined)
+        else:
+            result = self._call_gemini(
+                prompt,
+                system_instruction=system_instruction,
+                temperature=temperature,
+                high_quality=high_quality,
+                json_mode=False,
+            )
+
+        if use_cache and result:
+            ai_cache.set(cache_key, result)
+        return result
 
     def generate_json(
         self,
         prompt: str,
         *,
+        system_instruction: str = "",
         temperature: float = 0.45,
         high_quality: bool = False,
+        use_cache: bool = True,
     ) -> Any:
+        model_id = self._active_model_name(high_quality)
+        est_in = estimate_tokens(system_instruction) + estimate_tokens(prompt)
+        cache_key = ai_cache.make_key(self.provider, model_id, system_instruction, prompt, True)
+
+        if use_cache:
+            cached = ai_cache.get(cache_key, est_tokens=est_in)
+            if cached is not None:
+                return _parse_json_relaxed(cached)
+
         if self.provider == "openai_compat":
-            raw = self._call_openai_compat(prompt, temperature=temperature, json_mode=True)
-            return _parse_json_relaxed(raw)
-        if self.provider == "anthropic":
-            raw = self._call_anthropic(prompt + "\n\nRespond with ONLY valid JSON.", temperature=temperature)
-            return _parse_json_relaxed(raw)
-        if self.provider == "cli_agent":
-            raw = self._call_cli_agent(prompt + "\n\nRespond with ONLY valid JSON.")
-            return _parse_json_relaxed(raw)
-        raw = self._call_gemini(prompt, temperature=temperature, high_quality=high_quality, json_mode=True)
-        return _parse_json_relaxed(raw)
+            raw = self._call_openai_compat(prompt, system_instruction=system_instruction, temperature=temperature, json_mode=True)
+        elif self.provider == "anthropic":
+            raw = self._call_anthropic(
+                prompt + "\n\nRespond with ONLY valid JSON.",
+                system_instruction=system_instruction,
+                temperature=temperature,
+            )
+        elif self.provider == "cli_agent":
+            combined = f"{system_instruction}\n\n{prompt}" if system_instruction else prompt
+            raw = self._call_cli_agent(combined + "\n\nRespond with ONLY valid JSON.")
+        else:
+            raw = self._call_gemini(
+                prompt,
+                system_instruction=system_instruction,
+                temperature=temperature,
+                high_quality=high_quality,
+                json_mode=True,
+            )
+
+        parsed = _parse_json_relaxed(raw)
+        if use_cache and raw:
+            ai_cache.set(cache_key, raw)
+        return parsed
 
     def _call_gemini(
         self,
         prompt: str,
         *,
+        system_instruction: str,
         temperature: float,
         high_quality: bool,
         json_mode: bool,
@@ -99,35 +161,28 @@ class AITextClient:
         from google.genai import types
 
         client = GeminiClient(self.settings.get("gemini_api_key", ""))
-        model = (
-            self.settings.get("text_model", "gemini-3.8-flash")
-            if high_quality
-            else self.settings.get("fast_model", "gemini-3.8-flash")
-        )
+        model = self._active_model_name(high_quality)
         cfg_kwargs: dict[str, Any] = {"temperature": temperature}
+        if system_instruction:
+            # Static-first system_instruction unlocks Gemini Implicit Prefix Caching!
+            cfg_kwargs["system_instruction"] = system_instruction
         if json_mode:
             cfg_kwargs["response_mime_type"] = "application/json"
-        try:
-            if high_quality and self.settings.get("gemini_thinking", True):
-                cfg_kwargs["thinking_config"] = types.ThinkingConfig(thinking_budget=2048)
-            else:
-                # Explicitly disable thinking for fast tasks (Topics, Image Prompts, Short, SEO) -> 10x faster!
-                cfg_kwargs["thinking_config"] = types.ThinkingConfig(thinking_budget=0)
-        except Exception:
-            pass
+        if high_quality and self.settings.get("gemini_thinking", True):
+            try:
+                cfg_kwargs["thinking_config"] = types.ThinkingConfig(thinking_budget=3072)
+            except Exception:
+                pass
 
         models_to_try = [model] + [m for m in GEMINI_FALLBACK_MODELS if m != model]
         last_err: Exception | None = None
         res = None
 
         for m in models_to_try:
-            for attempt in range(2):
+            for attempt in range(3):
                 cfg_try = dict(cfg_kwargs)
-                if m == "gemini-2.5-flash" and not high_quality:
-                    try:
-                        cfg_try["thinking_config"] = types.ThinkingConfig(thinking_budget=0)
-                    except Exception:
-                        cfg_try.pop("thinking_config", None)
+                if m == "gemini-2.5-flash":
+                    cfg_try.pop("thinking_config", None)
                 try:
                     res = client.client.models.generate_content(
                         model=m,
@@ -137,16 +192,15 @@ class AITextClient:
                     break
                 except Exception as exc:
                     last_err = exc
-                    err_s = str(exc).lower()
-                    if "thinking" in err_s and "thinking_config" in cfg_try:
+                    err_s = str(exc)
+                    if "thinking" in err_s.lower() and "thinking_config" in cfg_try:
                         cfg_kwargs.pop("thinking_config", None)
                         continue
-                    if "429" in err_s or "resource_exhausted" in err_s or "404" in err_s or "not_found" in err_s:
-                        # Fail over immediately to next healthy model instead of burning time
-                        break
-                    if any(k in err_s for k in ("503", "504", "500", "unavailable", "deadline_exceeded", "internal", "timeout", "timed out")):
-                        time.sleep(1.5 * (attempt + 1))
+                    if "503" in err_s or "429" in err_s or "UNAVAILABLE" in err_s or "RESOURCE_EXHAUSTED" in err_s:
+                        time.sleep(2.5 * (attempt + 1))
                         continue
+                    if "404" in err_s or "NOT_FOUND" in err_s:
+                        break
                     raise
             if res is not None:
                 break
@@ -159,7 +213,14 @@ class AITextClient:
             raise GeminiClientError(f"Gemini ({model}) returned an empty response.")
         return text
 
-    def _call_openai_compat(self, prompt: str, *, temperature: float, json_mode: bool) -> str:
+    def _call_openai_compat(
+        self,
+        prompt: str,
+        *,
+        system_instruction: str,
+        temperature: float,
+        json_mode: bool,
+    ) -> str:
         base_url = str(self.settings.get("openai_base_url") or "https://openrouter.ai/api/v1").rstrip("/")
         api_key = str(self.settings.get("openai_api_key") or "").strip()
         model = str(self.settings.get("openai_model") or "anthropic/claude-sonnet-4").strip()
@@ -173,10 +234,15 @@ class AITextClient:
             headers["HTTP-Referer"] = "https://github.com/Thanhphuc1230/history-unpacked-studio"
             headers["X-Title"] = "History Unpacked Studio"
 
+        messages: list[dict[str, Any]] = []
+        if system_instruction:
+            messages.append({"role": "system", "content": system_instruction})
+        messages.append({"role": "user", "content": prompt})
+
         payload: dict[str, Any] = {
             "model": model,
             "temperature": temperature,
-            "messages": [{"role": "user", "content": prompt}],
+            "messages": messages,
         }
         if json_mode and "claude" not in model.lower():
             payload["response_format"] = {"type": "json_object"}
@@ -186,10 +252,9 @@ class AITextClient:
             if r.status_code >= 400:
                 raise GeminiClientError(f"OpenAI-Compat API error ({r.status_code}): {r.text[:400]}")
             data = r.json()
-            text = data["choices"][0]["message"]["content"]
-            return str(text).strip()
+            return str(data["choices"][0]["message"]["content"]).strip()
 
-    def _call_anthropic(self, prompt: str, *, temperature: float) -> str:
+    def _call_anthropic(self, prompt: str, *, system_instruction: str, temperature: float) -> str:
         api_key = str(self.settings.get("anthropic_api_key") or "").strip()
         model = str(self.settings.get("anthropic_model") or "claude-sonnet-4-5").strip()
         if not api_key:
@@ -200,12 +265,21 @@ class AITextClient:
             "anthropic-version": "2023-06-01",
             "content-type": "application/json",
         }
-        payload = {
+        payload: dict[str, Any] = {
             "model": model,
             "max_tokens": 8192,
             "temperature": temperature,
             "messages": [{"role": "user", "content": prompt}],
         }
+        if system_instruction:
+            # Ephemeral prompt caching on Anthropic cuts repeated system prompt cost by 90%
+            payload["system"] = [
+                {
+                    "type": "text",
+                    "text": system_instruction,
+                    "cache_control": {"type": "ephemeral"},
+                }
+            ]
         with httpx.Client(timeout=180.0) as http:
             r = http.post("https://api.anthropic.com/v1/messages", headers=headers, json=payload)
             if r.status_code >= 400:

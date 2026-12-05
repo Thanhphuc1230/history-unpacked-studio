@@ -9,7 +9,10 @@ from typing import Any, Callable
 
 from backend.config import QA_DIR
 from backend.engine_runner import run_engine_script
+from backend.providers.ai_cache import ai_cache
 from backend.providers.ai_router import AITextClient
+from backend.providers.channel_memory import record_video_memory
+from backend.providers.token_optimizer import distill_master_prompt
 
 PACING_SCRIPT = QA_DIR / "analyze_video_pacing.py"
 
@@ -119,11 +122,21 @@ Return ONLY valid JSON with two top-level keys: "audit" and "seo":
     "thumbnail_prompt": "One detailed Google Flow (Nano Banana 2.1) 16:9 hand-drawn 2D doodle thumbnail prompt with high visual contrast and 2-3 bold hand-lettered words"
   }}
 }}"""
-        res = client.generate_json(prompt, temperature=0.55, high_quality=False)
+        meta_dna, saved_tok = distill_master_prompt(master_prompt, "metadata")
+        ai_cache.record_compression_savings(saved_tok)
+        res = client.generate_json(prompt, system_instruction=meta_dna, temperature=0.55, high_quality=False)
         if isinstance(res.get("audit"), dict):
             audit_result.update(res["audit"])
         if isinstance(res.get("seo"), dict):
             seo_meta.update(res["seo"])
+        # Persist winning hook & QA lessons into Channel Memory so future videos improve automatically
+        hook_opening = " ".join(script_text.splitlines()[:2])[:180]
+        record_video_memory(
+            title=title,
+            hook_opening=hook_opening,
+            audit_score=audit_result.get("upload_readiness_score"),
+            lessons=audit_result.get("action_items") or [],
+        )
 
     # Save structured outputs
     (out_dir / "youtube_audit.json").write_text(

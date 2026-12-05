@@ -44,6 +44,8 @@ from backend.models import (
 )
 from backend.pipeline.orchestrator import orchestrator
 from backend.pipeline.step_topics import generate_topic_ideas
+from backend.providers.ai_cache import ai_cache
+from backend.providers.channel_memory import load_channel_memory
 from backend.providers.edge_tts_pro import synthesize_dynamic_edge_tts
 from backend.providers.gemini_client import GeminiClient
 from backend.providers.h2dev_bridge import import_flow_images, scan_flow_folder
@@ -74,6 +76,20 @@ def api_health() -> dict[str, Any]:
         "standalone": True,
         "steps": PIPELINE_STEPS,
     }
+
+
+@app.get("/api/ai/stats")
+def api_ai_stats() -> dict[str, Any]:
+    return {
+        "cache": ai_cache.stats(),
+        "memory": load_channel_memory(),
+    }
+
+
+@app.post("/api/ai/cache/clear")
+def api_clear_ai_cache() -> dict[str, Any]:
+    cleared = ai_cache.clear()
+    return {"cleared_entries": cleared}
 
 
 @app.get("/api/settings")

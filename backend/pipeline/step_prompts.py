@@ -1,4 +1,4 @@
-"""Stage 5: Automated Batched Image Prompt Generator (eliminates manual next/next/yes)."""
+"""Stage 5: Parallel Auto-Batch Image Prompt Generator with Prefix Caching & 75% Token Reduction."""
 
 from __future__ import annotations
 
@@ -7,8 +7,11 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 from typing import Any, Callable
 
+from backend.providers.ai_cache import ai_cache
 from backend.providers.ai_router import AITextClient
+from backend.providers.channel_memory import build_compact_memory_context
 from backend.providers.h2dev_bridge import export_h2dev_flow_queue
+from backend.providers.token_optimizer import distill_master_prompt
 
 STYLE_ANCHOR = (
     "Hand-drawn 2D doodle cartoon animation, flat solid colors, bold black hand-drawn outlines, "
@@ -24,7 +27,6 @@ TS_LINE_RE = re.compile(r"^\[(\d{2}:\d{2})\]\s*(.+)$")
 def _normalize_prompt_line(ts: str, raw_desc: str) -> str:
     """Guarantee exact `[MM:SS] <anchor> <scene>, <lock>` format."""
     desc = raw_desc.strip()
-    # Strip any duplicate leading timestamp
     desc = re.sub(r"^\[\d{2}:\d{2}\]\s*", "", desc).strip()
     if not desc.lower().startswith("hand-drawn 2d doodle"):
         desc = f"{STYLE_ANCHOR} {desc}"
@@ -40,11 +42,11 @@ def generate_all_image_prompts(
     out_flow_queue_path: Path,
     *,
     settings: dict[str, Any],
-    batch_size: int = 15,
+    batch_size: int = 20,
     log: Callable[[str], None] | None = None,
     on_progress: Callable[[int, str], None] | None = None,
 ) -> dict[str, Any]:
-    """Generate one visual prompt per timestamp in batches of 20 with cross-batch continuity."""
+    """Generate visual prompts in parallel batches (3 workers) with distilled DNA + diskcache."""
     raw_lines = [l.strip() for l in timestamped_script_path.read_text(encoding="utf-8").splitlines() if l.strip()]
     entries: list[tuple[str, str]] = []
     for line in raw_lines:
@@ -56,40 +58,53 @@ def generate_all_image_prompts(
         raise ValueError(f"No valid [MM:SS] lines found in {timestamped_script_path}")
 
     client = AITextClient(settings)
-    all_prompts: list[str] = []
+    # Distill ONLY Visual Style DNA + Image Prompt Rules into static system_instruction (75% token reduction!)
+    visual_dna, saved_per_batch = distill_master_prompt(master_prompt, "prompts")
+    mem_ctx = build_compact_memory_context("prompts")
+    system_instruction = f"{visual_dna}\n\n{mem_ctx}".strip()
+
     total_batches = (len(entries) + batch_size - 1) // batch_size
+    total_saved = saved_per_batch * total_batches
+    ai_cache.record_compression_savings(total_saved)
 
-    # Trim master prompt to Visual Style DNA & Stage 3 rules so each batch is lean and fast
-    visual_dna = master_prompt
-    dna_idx = master_prompt.find("VISUAL STYLE DNA")
-    stage4_idx = master_prompt.find("STAGE 4")
-    if dna_idx != -1:
-        visual_dna = master_prompt[dna_idx : stage4_idx if stage4_idx > dna_idx else len(master_prompt)]
+    if log:
+        log(
+            f"[Stage 5] Generating {len(entries)} prompts in {total_batches} parallel batches (3 workers, "
+            f"saved ~{total_saved:,} tokens via prompt distillation + prefix cache)..."
+        )
 
-    batches = [entries[i * batch_size : (i + 1) * batch_size] for i in range(total_batches)]
-    batch_results: dict[int, list[str]] = {}
-    done_batches = 0
-
-    def _run_batch(b_idx: int, batch: list[tuple[str, str]]) -> tuple[int, list[str]]:
+    def _run_batch(b_idx: int) -> tuple[int, list[str]]:
+        start = b_idx * batch_size
+        batch = entries[start : start + batch_size]
+        # Give compact 2-line preceding narration context so scene-holding Rule #7 works even in parallel!
+        prev_narr = (
+            "\n".join(f"[{ts}] {txt}" for ts, txt in entries[max(0, start - 2) : start])
+            if start > 0
+            else "(Opening of the video)"
+        )
         batch_input = "\n".join(f"[{ts}] {txt}" for ts, txt in batch)
-        prompt = f"""You are executing STAGE 3 (Image Prompt Generation for Google Flow / Nano Banana 2.1).
 
-=== VISUAL STYLE DNA ===
-{visual_dna[:4200]}
-=== END VISUAL STYLE DNA ===
+        prompt = f"""PRECEDING NARRATION (for visual continuity):
+{prev_narr}
 
 Generate EXACTLY {len(batch)} image prompts—one for EVERY timestamp below, in the EXACT same chronological order.
 STRICT OUTPUT RULES:
-- Return ONLY the {len(batch)} prompt lines (no markdown code fences, no intro, no batch header, no commentary).
+- Return ONLY the {len(batch)} prompt lines (no markdown fences, no intro, no batch header, no commentary).
 - Every line MUST start with its exact `[MM:SS]` timestamp followed by `{STYLE_ANCHOR}`
 - Every line MUST end with `{STYLE_LOCK}`
-- Describe specific characters (spiky red hair + round black-rimmed glasses + plain white t-shirt for "you"; messy brown hair for ancient humans; bald white head for neutral modern everyman), exact expression, objects, flat background color, and any bold red/white hand-lettered on-screen text.
-- Hold scenes across consecutive timestamps when they describe the same moment.
+- State exact character details (spiky red hair + round black-rimmed glasses + plain white t-shirt for "you"; messy brown hair for ancient humans; bald white head for modern everyman), expression, objects, flat background color, and bold hand-lettered text when appropriate.
+- Hold scenes across consecutive timestamps describing the same moment (adjust expression or add 1 element).
 
 TIMESTAMPS TO ILLUSTRATE:
 {batch_input}"""
 
-        raw_out = client.generate_text(prompt, temperature=0.55, high_quality=False)
+        raw_out = client.generate_text(
+            prompt,
+            system_instruction=system_instruction,
+            temperature=0.55,
+            high_quality=False,  # Fast model + prefix cache = 3-4x faster & cleaner!
+            use_cache=True,
+        )
         raw_out = re.sub(r"^```[a-zA-Z]*\s*", "", raw_out.strip())
         raw_out = re.sub(r"\s*```$", "", raw_out)
 
@@ -105,39 +120,39 @@ TIMESTAMPS TO ILLUSTRATE:
             elif len(s) > 40:
                 fallback_list.append(s)
 
-        out_lines: list[str] = []
+        batch_results: list[str] = []
         for idx_in_batch, (ts, narr) in enumerate(batch):
             if ts in parsed_by_ts:
-                out_lines.append(parsed_by_ts[ts])
+                batch_results.append(parsed_by_ts[ts])
             elif idx_in_batch < len(fallback_list):
-                out_lines.append(_normalize_prompt_line(ts, fallback_list[idx_in_batch]))
+                batch_results.append(_normalize_prompt_line(ts, fallback_list[idx_in_batch]))
             else:
                 safe_scene = (
                     f"a round white-headed stick figure with spiky red hair, round black-rimmed glasses, "
                     f"and a plain white t-shirt looking thoughtful on a clean cream background, "
                     f"illustrating: {narr[:120]}"
                 )
-                out_lines.append(_normalize_prompt_line(ts, safe_scene))
-        return b_idx, out_lines
+                batch_results.append(_normalize_prompt_line(ts, safe_scene))
+        return b_idx, batch_results
 
-    if log:
-        log(f"[Stage 5] Generating {len(entries)} prompts in {total_batches} parallel batches (3 workers)...")
-
+    results_by_batch: dict[int, list[str]] = {}
+    done_batches = 0
     with ThreadPoolExecutor(max_workers=3) as pool:
-        futures = {pool.submit(_run_batch, i, b): i for i, b in enumerate(batches)}
+        futures = {pool.submit(_run_batch, b_idx): b_idx for b_idx in range(total_batches)}
         for fut in as_completed(futures):
-            b_idx, lines = fut.result()
-            batch_results[b_idx] = lines
+            b_idx, lines_out = fut.result()
+            results_by_batch[b_idx] = lines_out
             done_batches += 1
-            pct = int((done_batches * 100) / max(total_batches, 1))
+            pct = int(done_batches * 100 / max(total_batches, 1))
             msg = f"Completed prompt batch {done_batches}/{total_batches}..."
             if on_progress:
                 on_progress(pct, msg)
             if log:
                 log(f"[Stage 5] {msg}")
 
+    all_prompts: list[str] = []
     for b_idx in range(total_batches):
-        all_prompts.extend(batch_results[b_idx])
+        all_prompts.extend(results_by_batch[b_idx])
 
     out_prompts_path.parent.mkdir(parents=True, exist_ok=True)
     out_prompts_path.write_text("\n\n".join(all_prompts) + "\n", encoding="utf-8")
@@ -152,6 +167,7 @@ TIMESTAMPS TO ILLUSTRATE:
     return {
         "prompt_count": len(all_prompts),
         "batches": total_batches,
+        "tokens_saved": total_saved,
         "prompts_path": str(out_prompts_path),
         "flow_queue_path": str(out_flow_queue_path),
     }

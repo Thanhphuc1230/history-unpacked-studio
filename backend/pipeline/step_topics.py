@@ -5,7 +5,9 @@ from __future__ import annotations
 import re
 from typing import Any
 
+from backend.providers.ai_cache import ai_cache
 from backend.providers.ai_router import AITextClient
+from backend.providers.token_optimizer import distill_master_prompt
 
 
 def slugify_topic(title: str) -> str:
@@ -41,15 +43,14 @@ ALREADY PRODUCED VIDEOS — STRICTLY DO NOT DUPLICATE OR OVERLAP THESE TOPICS/AN
 All 5 new ideas MUST explore completely fresh, distinct topics and angles (do NOT repeat the Ice Age survival / 24-hour Ice Age or any topic listed above).
 """
 
-    prompt = f"""You are executing STAGE 1 of the following Channel Master Prompt.
+    system_dna, saved_tok = distill_master_prompt(master_prompt, "topics")
+    ai_cache.record_compression_savings(saved_tok)
 
-=== MASTER PROMPT ===
-{master_prompt}
-=== END MASTER PROMPT ===
+    prompt = f"""Execute STAGE 1 (Topic Ideation) for this YouTube channel.
 {extra}
 {avoid_block}
 
-Generate exactly 5 high-CTR, viral English YouTube video topic ideas that strictly match the Channel DNA and Proven Viral Topic Angles above.
+Generate exactly 5 high-CTR, viral English YouTube video topic ideas matching the Channel DNA and Proven Viral Topic Angles in your system instructions.
 Return a JSON array of 5 objects, each with:
 - "title": Curiosity-driven English title (< 70 chars)
 - "angle": Short label of the viral angle (e.g., "Survival Hook", "Everyday Taboo", "Counterintuitive Twist", "POV Scenario", "What If")
@@ -58,7 +59,13 @@ Return a JSON array of 5 objects, each with:
 
 Return ONLY valid JSON array."""
 
-    data: Any = client.generate_json(prompt, temperature=0.85, high_quality=False)
+    data: Any = client.generate_json(
+        prompt,
+        system_instruction=system_dna,
+        temperature=0.85,
+        high_quality=False,
+        use_cache=False,
+    )
     if isinstance(data, dict) and "topics" in data:
         data = data["topics"]
     if not isinstance(data, list):

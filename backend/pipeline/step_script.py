@@ -8,7 +8,10 @@ from typing import Any, Callable
 
 from backend.config import QA_DIR
 from backend.engine_runner import run_engine_script
+from backend.providers.ai_cache import ai_cache
 from backend.providers.ai_router import AITextClient
+from backend.providers.channel_memory import build_compact_memory_context
+from backend.providers.token_optimizer import distill_master_prompt
 
 ANALYZE_SCRIPT_PATH = QA_DIR / "analyze_script.py"
 
@@ -69,14 +72,19 @@ def generate_optimized_script(
     src_dir.mkdir(parents=True, exist_ok=True)
     script_path = src_dir / f"script_{slug}.txt"
 
+    system_dna, saved_tok = distill_master_prompt(master_prompt, "script")
+    mem_ctx = build_compact_memory_context("script")
+    if mem_ctx:
+        system_dna = f"{system_dna}\n\n{mem_ctx}"
+    ai_cache.record_compression_savings(saved_tok * 2)
+
     if log:
-        log(f"[Stage 2] Pass 1/2: Drafting full 2nd-person script for '{title}' using {client.label}...")
+        log(
+            f"[Stage 2] Pass 1/2: Drafting full 2nd-person script for '{title}' "
+            f"using {client.label} (saved ~{saved_tok} prompt tokens via distillation)..."
+        )
 
-    pass1_prompt = f"""You are executing STAGE 2 (Full Narration Script) of the Channel Master Prompt below.
-
-=== MASTER PROMPT ===
-{master_prompt}
-=== END MASTER PROMPT ===
+    pass1_prompt = f"""Execute STAGE 2 (Full Narration Script) for the selected title below.
 
 SELECTED VIDEO TITLE: {title}
 
@@ -91,7 +99,7 @@ STRICT RULES:
 7. End with a closing line that directly echoes the very first line, completely reframed."""
 
     draft = _clean_plain_narration(
-        client.generate_text(pass1_prompt, temperature=0.75, high_quality=True)
+        client.generate_text(pass1_prompt, system_instruction=system_dna, temperature=0.75, high_quality=True)
     )
     draft_wc = len(draft.split())
     if log:
@@ -113,7 +121,7 @@ PROBLEMS TO FIX:
 === END DRAFT ==="""
 
     polished = _clean_plain_narration(
-        client.generate_text(pass2_prompt, temperature=0.7, high_quality=True)
+        client.generate_text(pass2_prompt, system_instruction=system_dna, temperature=0.7, high_quality=True)
     )
     script_path.write_text(polished + "\n", encoding="utf-8")
 
