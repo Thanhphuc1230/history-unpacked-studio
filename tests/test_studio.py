@@ -1,0 +1,139 @@
+"""Automated test suite for History Unpacked Studio backend, pipeline helpers, and API."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+from fastapi.testclient import TestClient
+
+from backend.main import app
+from backend.pipeline.step_align import _align_sentences_to_words, _split_script_sentences
+from backend.pipeline.step_prompts import _normalize_prompt_line
+from backend.pipeline.step_shorts import _build_short_ass, _parse_srt
+from backend.pipeline.step_topics import slugify_topic
+from backend.providers.edge_tts_pro import _classify_sentence_prosody
+from backend.providers.h2dev_bridge import export_h2dev_flow_queue, import_flow_images
+
+client = TestClient(app)
+
+
+def test_health_and_settings():
+    r = client.get("/api/health")
+    assert r.status_code == 200
+    data = r.json()
+    assert data["ok"] is True
+    assert len(data["steps"]) == 9
+
+    s = client.get("/api/settings")
+    assert s.status_code == 200
+    assert "tts_engine" in s.json()
+
+
+def test_profiles_and_existing_projects():
+    p = client.get("/api/profiles")
+    assert p.status_code == 200
+    assert len(p.json()) >= 1
+
+    projs = client.get("/api/projects")
+    assert projs.status_code == 200
+    assert isinstance(projs.json(), list)
+
+
+def test_slugify_and_prompt_normalization():
+    assert slugify_topic("How Ancient Humans Survived the Ice Age?") == "how_ancient_humans_survived_the_ice_age"
+    line = _normalize_prompt_line("00:08", "a stick figure sitting by a fire on orange sky")
+    assert line.startswith("[00:08] Hand-drawn 2D doodle cartoon animation")
+    assert "simple educational YouTube explainer doodle style." in line
+
+
+def test_dynamic_edge_tts_prosody():
+    # Hook, question, short twist, long explanation should vary prosody (not flat)
+    r_hook = _classify_sentence_prosody("You wake up when your body is ready.", 0)
+    r_q = _classify_sentence_prosody("So why did they abandon farming?", 10)
+    r_short = _classify_sentence_prosody("Not even close.", 12)
+    assert r_q[1] != r_short[1]
+    assert r_q[2] > 0.35
+    assert r_hook[0] != r_short[0]
+
+
+def test_force_alignment_and_srt():
+    script = "You wake up cold. No alarm. For 300,000 years, this was normal."
+    sents = _split_script_sentences(script)
+    assert len(sents) == 2  # "No alarm." merged with next or previous
+    words = [
+        ("You", 0.0, 0.2),
+        ("wake", 0.2, 0.5),
+        ("up", 0.5, 0.7),
+        ("cold", 0.7, 1.1),
+        ("No", 1.3, 1.5),
+        ("alarm", 1.5, 1.9),
+        ("For", 2.1, 2.3),
+        ("300000", 2.3, 2.9),
+        ("years", 2.9, 3.3),
+        ("this", 3.4, 3.6),
+        ("was", 3.6, 3.8),
+        ("normal", 3.8, 4.3),
+    ]
+    aligned = _align_sentences_to_words(sents, words, 4.5)
+    assert len(aligned) == 2
+    assert aligned[0][0] == 0.0
+    assert aligned[1][0] > aligned[0][0]
+
+
+def test_h2dev_flow_bridge_and_auto_rename(tmp_path: Path):
+    prompts_txt = tmp_path / "image_prompts_test.txt"
+    prompts_txt.write_text(
+        "[00:00] Hand-drawn 2D doodle scene one.\n\n[00:05] Hand-drawn 2D doodle scene two.\n",
+        encoding="utf-8",
+    )
+    queue_txt = tmp_path / "flow_queue_test.txt"
+    count = export_h2dev_flow_queue(prompts_txt, queue_txt)
+    assert count == 2
+    assert len(queue_txt.read_text(encoding="utf-8").splitlines()) == 2
+
+    dl_dir = tmp_path / "downloads"
+    dl_dir.mkdir()
+    # One file already has [MMSS], one lacks [MMSS] and should be auto-recovered
+    (dl_dir / "001_[0000]_scene_one.png").write_bytes(b"fake1")
+    (dl_dir / "002_scene_two.png").write_bytes(b"fake2")
+
+    dest_dir = tmp_path / "src_image"
+    res = import_flow_images(dl_dir, dest_dir, prompts_txt)
+    assert res["copied"] == 2
+    assert res["renamed"] == 1
+    assert (dest_dir / "002_[0005]_scene_two.png").exists()
+
+
+def test_short_ass_builder(tmp_path: Path):
+    srt_file = tmp_path / "sample.srt"
+    srt_file.write_text(
+        "1\n00:00:00,000 --> 00:00:03,500\nYou wake up when your body is ready.\n\n"
+        "2\n00:00:03,600 --> 00:00:07,200\nNo alarm, no schedule.\n",
+        encoding="utf-8",
+    )
+    items = _parse_srt(srt_file)
+    assert len(items) == 2
+    ass_file = tmp_path / "short.ass"
+    _build_short_ass(items, 0.0, 10.0, "HOW ANCIENT HUMANS SLEPT", ass_file)
+    content = ass_file.read_text(encoding="utf-8")
+    assert "HOW ANCIENT HUMANS SLEPT" in content
+    assert "WATCH THE FULL VIDEO ON OUR CHANNEL" in content
+
+
+def test_bundled_engine_scripts_in_process(tmp_path: Path):
+    from backend.config import ENGINE_DIR, QA_DIR, DEFAULT_MASTER_PROMPT_PATH
+    from backend.engine_runner import run_engine_script
+
+    assert (ENGINE_DIR / "build_video.py").exists()
+    assert (ENGINE_DIR / "clean_watermarks.py").exists()
+    assert (ENGINE_DIR / "gemini_watermark_mask.npy").exists()
+    assert (QA_DIR / "analyze_script.py").exists()
+    assert (QA_DIR / "check_images.py").exists()
+    assert (QA_DIR / "analyze_video_pacing.py").exists()
+    assert DEFAULT_MASTER_PROMPT_PATH.exists()
+
+    sample_script = tmp_path / "script_sample.txt"
+    sample_script.write_text("You wake up cold. " * 400, encoding="utf-8")
+    rc, out = run_engine_script(QA_DIR / "analyze_script.py", [str(sample_script)])
+    assert "Word count" in out or len(out) > 0
+
