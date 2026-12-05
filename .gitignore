@@ -18,6 +18,8 @@ frontend/dist/
 data/studio_settings.json
 data/prompt_profiles/
 projects/
+project/
+character_main/
 
 # OS & Editor
 .DS_Store

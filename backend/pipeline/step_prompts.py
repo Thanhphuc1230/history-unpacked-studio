@@ -92,7 +92,11 @@ STRICT OUTPUT RULES:
 - Return ONLY the {len(batch)} prompt lines (no markdown fences, no intro, no batch header, no commentary).
 - Every line MUST start with its exact `[MM:SS]` timestamp followed by `{STYLE_ANCHOR}`
 - Every line MUST end with `{STYLE_LOCK}`
-- State exact character details (spiky red hair + round black-rimmed glasses + plain white t-shirt for "you"; messy brown hair for ancient humans; bald white head for modern everyman), expression, objects, flat background color, and bold hand-lettered text when appropriate.
+- STRICT CHARACTER LOCK (COPY VERBATIM whenever a character appears — NEVER shorten to "a stick figure"):
+  * Main character ("you" / narrator — matches channel avatar): "a minimalist white-headed stick figure with a large circular pure-white (#FFFFFF) head, small white C-shaped ears, no skin tone, no nose, chunky spiky bright red hair swept upward, oversized round black-rimmed glasses with small vertical black oval pupils inside the lenses, thin expressive black eyebrows above the glasses, a simple single-line mouth, a plain flat white boxy short-sleeve t-shirt, thin black single-line stick arms ending in simple white cartoon hands, and thin black single-line stick legs (no pants, no jeans, no colored shirt)"
+  * Ancient / prehistoric human: "a minimalist white-headed stick figure with a large circular pure-white head, no skin tone, no nose, shaggy messy brown hair, simple oval white eyes with black dot pupils, a simple flat brown tunic, and thin black single-line stick arms and stick legs"
+  * Secondary neutral figure: "a minimalist bald white-headed stick figure with a large circular pure-white head, no skin tone, no nose, simple oval eyes, and thin black single-line stick body and limbs"
+- Describe exact expression, objects, flat background color, and bold hand-lettered text when appropriate.
 - Hold scenes across consecutive timestamps describing the same moment (adjust expression or add 1 element).
 
 TIMESTAMPS TO ILLUSTRATE:
