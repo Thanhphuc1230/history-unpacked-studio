@@ -1,0 +1,25 @@
+# Python & Virtualenv
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+
+# PyInstaller build artifacts
+build/
+dist/
+*.spec
+
+# Node / Frontend build
+frontend/node_modules/
+frontend/dist/
+
+# Local runtime secrets, settings & generated video projects
+data/studio_settings.json
+data/prompt_profiles/
+projects/
+
+# OS & Editor
+.DS_Store
+Thumbs.db
+.vscode/
