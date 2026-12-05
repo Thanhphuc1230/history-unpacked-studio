@@ -36,6 +36,15 @@ def get_user_data_dir() -> Path:
     return Path.home() / ".history_unpacked_studio"
 
 
+def get_default_projects_dir() -> Path:
+    """Keep all video projects on the same drive as studio-app (outside dist/ so rebuilds never wipe them)."""
+    app_root = get_app_root()
+    # If running from studio-app/dist/HistoryUnpackedStudio/HistoryUnpackedStudio.exe -> studio-app/projects
+    if app_root.parent.name.lower() == "dist" and app_root.parent.parent.exists():
+        return app_root.parent.parent / "projects"
+    return app_root / "projects"
+
+
 APP_ROOT = get_app_root()
 BUNDLE_ROOT = get_bundle_root()
 
@@ -48,7 +57,7 @@ DATA_DIR = get_user_data_dir()
 SETTINGS_PATH = DATA_DIR / "studio_settings.json"
 PROFILES_DIR = DATA_DIR / "prompt_profiles"
 COMPLETED_TOPICS_PATH = DATA_DIR / "completed_topics.json"
-DEFAULT_PROJECTS_DIR = Path.home() / "Documents" / "HistoryUnpackedStudio" / "projects"
+DEFAULT_PROJECTS_DIR = get_default_projects_dir()
 DEFAULT_DOWNLOADS_DIR = Path.home() / "Downloads"
 
 
@@ -121,13 +130,17 @@ def load_settings() -> dict[str, Any]:
             pass
     if not settings.get("gemini_api_key"):
         settings["gemini_api_key"] = os.environ.get("GEMINI_API_KEY", "")
-    if not settings.get("projects_dir") or "\\dist\\HistoryUnpackedStudio\\projects" in str(
-        settings.get("projects_dir", "")
+    pdir_str = str(settings.get("projects_dir", ""))
+    migrated = False
+    if (
+        not pdir_str
+        or "\\dist\\HistoryUnpackedStudio\\projects" in pdir_str
+        or "\\Documents\\HistoryUnpackedStudio\\projects" in pdir_str
     ):
         settings["projects_dir"] = str(DEFAULT_PROJECTS_DIR)
+        migrated = True
 
     # Auto-migrate deprecated Gemini 2.5 models in existing user settings
-    migrated = False
     if settings.get("text_model") in ("gemini-2.5-pro", "gemini-2.5-pro-preview"):
         settings["text_model"] = "gemini-3.8-flash"
         migrated = True
