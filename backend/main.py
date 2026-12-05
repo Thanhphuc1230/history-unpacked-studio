@@ -169,7 +169,6 @@ def api_get_project(slug: str) -> dict[str, Any]:
 
         script_files = list(src.glob("script*.txt"))
         prompt_files = list(src.glob("image_prompts*.txt"))
-        queue_files = list(src.glob("flow_queue*.txt"))
 
         extras: dict[str, Any] = {
             "script_text": script_files[0].read_text(encoding="utf-8") if script_files else "",
@@ -178,7 +177,7 @@ def api_get_project(slug: str) -> dict[str, Any]:
             )
             if prompt_files
             else 0,
-            "flow_queue_path": str(queue_files[0]) if queue_files else "",
+            "flow_queue_path": str(prompt_files[0]) if prompt_files else "",
             "image_count": len(scan_flow_folder(src / "image")),
             "has_voice": (src / "voice.mp3").exists() or bool(list(src.glob("*.mp3"))),
             "has_video": (out / "output.mp4").exists(),
@@ -270,7 +269,7 @@ def api_serve_media(slug: str, kind: str) -> FileResponse:
         "short": pdir / "out" / "short_promo.mp4",
         "srt": pdir / "out" / "output.srt",
         "voice": pdir / "src" / "voice.mp3",
-        "flow_queue": pdir / "src" / f"flow_queue_{slug}.txt",
+        "flow_queue": pdir / "src" / f"image_prompts_{slug}.txt",
     }
     path = mapping.get(kind)
     if not path or not path.exists():

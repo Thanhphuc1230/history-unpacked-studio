@@ -202,7 +202,7 @@ export const ProjectWorkbench: React.FC<Props> = ({
               </div>
               <p className="text-xs text-muted">
                 {t.flowDesc1}{" "}
-                <span className="font-mono text-ink dark:text-stone-200">flow_queue_{slug}.txt</span>{" "}
+                <span className="font-mono text-ink dark:text-stone-200">image_prompts_{slug}.txt</span>{" "}
                 {t.flowDesc2} <span className="font-semibold">h2dev_flow</span> {t.flowDesc3}{" "}
                 <span className="font-mono text-ink dark:text-stone-200">
                   {liveState.flow_folder_name || slug}
@@ -214,7 +214,7 @@ export const ProjectWorkbench: React.FC<Props> = ({
               {artifacts.flow_queue_path && (
                 <a
                   href={`/api/projects/${slug}/media/flow_queue`}
-                  download={`flow_queue_${slug}.txt`}
+                  download={`image_prompts_${slug}.txt`}
                   className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border border-line dark:border-graphite-line text-xs font-medium text-ink dark:text-stone-200 hover:bg-stone-50 dark:hover:bg-stone-800"
                 >
                   <Download className="w-3.5 h-3.5" />

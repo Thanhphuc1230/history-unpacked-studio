@@ -387,7 +387,6 @@ class PipelineOrchestrator:
                     ts_path,
                     state.master_prompt_text,
                     src / f"image_prompts_{state.slug}.txt",
-                    src / f"flow_queue_{state.slug}.txt",
                     settings=settings,
                     log=log_fn,
                     on_progress=prog_fn,
@@ -402,10 +401,6 @@ class PipelineOrchestrator:
                 expected = len(parse_prompt_file(prompts_path)) if prompts_path else 0
                 img_dir = src / "image"
                 img_dir.mkdir(parents=True, exist_ok=True)
-
-                # Ensure h2dev_flow queue file exists
-                if prompts_path and not (src / f"flow_queue_{state.slug}.txt").exists():
-                    export_h2dev_flow_queue(prompts_path, src / f"flow_queue_{state.slug}.txt")
 
                 existing_imgs = scan_flow_folder(img_dir)
                 if len(existing_imgs) > 0 and (expected == 0 or len(existing_imgs) >= expected):
@@ -428,7 +423,7 @@ class PipelineOrchestrator:
                         "expected": expected,
                     }
                     log_fn(
-                        f"[Stage 6] Ready for Google Flow! Load src/flow_queue_{state.slug}.txt into h2dev_flow "
+                        f"[Stage 6] Ready for Google Flow! Drag & drop src/image_prompts_{state.slug}.txt into h2dev_flow "
                         f"with folder '{watch_dir.name}'. Auto-watching {watch_dir}..."
                     )
                     self.save_state(state)

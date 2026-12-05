@@ -64,7 +64,7 @@ def generate_all_image_prompts(
     timestamped_script_path: Path,
     master_prompt: str,
     out_prompts_path: Path,
-    out_flow_queue_path: Path,
+    out_flow_queue_path: Path | None = None,
     *,
     settings: dict[str, Any],
     batch_size: int = 20,
@@ -184,19 +184,17 @@ TIMESTAMPS TO ILLUSTRATE:
         all_prompts.extend(results_by_batch[b_idx])
 
     out_prompts_path.parent.mkdir(parents=True, exist_ok=True)
-    out_prompts_path.write_text("\n\n".join(all_prompts) + "\n", encoding="utf-8")
+    # Single unified file: 1 prompt per line (works directly in both h2dev_flow and build_video.py)
+    out_prompts_path.write_text("\n".join(all_prompts) + "\n", encoding="utf-8")
 
-    queued_count = export_h2dev_flow_queue(out_prompts_path, out_flow_queue_path)
     if on_progress:
         on_progress(100, f"Generated {len(all_prompts)} prompts ready for Google Flow.")
     if log:
-        log(f"[Stage 5] Saved {len(all_prompts)} prompts -> {out_prompts_path.name}")
-        log(f"[Stage 5] Exported h2dev_flow queue ({queued_count} lines) -> {out_flow_queue_path.name}")
+        log(f"[Stage 5] Saved {len(all_prompts)} prompts (for h2dev_flow & build_video) -> {out_prompts_path.name}")
 
     return {
         "prompt_count": len(all_prompts),
         "batches": total_batches,
         "tokens_saved": total_saved,
         "prompts_path": str(out_prompts_path),
-        "flow_queue_path": str(out_flow_queue_path),
     }
