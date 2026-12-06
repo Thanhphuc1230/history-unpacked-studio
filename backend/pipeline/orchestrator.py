@@ -132,21 +132,28 @@ class PipelineOrchestrator:
         with self._lock:
             sp = self.state_path(slug)
             if sp.exists():
-                data = json.loads(sp.read_text(encoding="utf-8"))
-                state = ProjectState.model_validate(data)
-                # Ensure all step keys exist
-                for s in PIPELINE_STEPS:
-                    if s["id"] not in state.steps:
-                        state.steps[s["id"]] = StepState(id=s["id"], name=s["name"])
-                # Clear stale running flag if no thread is active
-                t = self._active_threads.get(slug)
-                if state.is_running and (t is None or not t.is_alive()):
-                    state.is_running = False
-                    state.current_step = None
-                # Always keep default master prompt synced with latest bundled version
-                if state.master_prompt_id == "ancient_humans_default" and DEFAULT_MASTER_PROMPT_PATH.exists():
-                    state.master_prompt_text = DEFAULT_MASTER_PROMPT_PATH.read_text(encoding="utf-8")
-                return state
+                try:
+                    raw = sp.read_text(encoding="utf-8").strip()
+                    if not raw:
+                        raise ValueError("Empty pipeline_state.json")
+                    data = json.loads(raw)
+                    state = ProjectState.model_validate(data)
+                    # Ensure all step keys exist
+                    for s in PIPELINE_STEPS:
+                        if s["id"] not in state.steps:
+                            state.steps[s["id"]] = StepState(id=s["id"], name=s["name"])
+                    # Clear stale running flag if no thread is active
+                    t = self._active_threads.get(slug)
+                    if state.is_running and (t is None or not t.is_alive()):
+                        state.is_running = False
+                        state.current_step = None
+                    # Always keep default master prompt synced with latest bundled version
+                    if state.master_prompt_id == "ancient_humans_default" and DEFAULT_MASTER_PROMPT_PATH.exists():
+                        state.master_prompt_text = DEFAULT_MASTER_PROMPT_PATH.read_text(encoding="utf-8")
+                    return state
+                except Exception:
+                    # Auto-recover from truncated/corrupt pipeline_state.json instead of hiding project
+                    return self._infer_existing_project(slug)
             if self.project_dir(slug).is_dir():
                 return self._infer_existing_project(slug)
             raise FileNotFoundError(f"Project '{slug}' not found.")
@@ -156,7 +163,9 @@ class PipelineOrchestrator:
             state.updated_at = _now_iso()
             sp = self.state_path(state.slug)
             sp.parent.mkdir(parents=True, exist_ok=True)
-            sp.write_text(state.model_dump_json(indent=2), encoding="utf-8")
+            tmp = sp.with_suffix(".json.tmp")
+            tmp.write_text(state.model_dump_json(indent=2), encoding="utf-8")
+            tmp.replace(sp)
         self._broadcast({"type": "state", "slug": state.slug, "state": state.model_dump()})
 
     def list_projects(self) -> list[dict[str, Any]]:
