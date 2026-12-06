@@ -5,39 +5,48 @@ import { dict, type Lang } from "../i18n";
 import type { PromptProfile, TopicIdea } from "../types";
 
 const GEMINI_VOICES = [
-  { id: "Charon", label: "Charon (Warm Documentary · EN/VI)" },
-  { id: "Fenrir", label: "Fenrir (Deep Storytelling · EN/VI)" },
-  { id: "Orus", label: "Orus (Calm Authority · EN/VI)" },
-  { id: "Puck", label: "Puck (Upbeat Engaging · EN/VI)" },
-  { id: "Kore", label: "Kore (Clear Natural · EN/VI)" },
-  { id: "Aoede", label: "Aoede (Warm Expressive · EN/VI)" },
-  { id: "Leda", label: "Leda (Soft Narrative · EN/VI)" },
-  { id: "Zephyr", label: "Zephyr (Bright Friendly · EN/VI)" },
+  { id: "Charon", label: "⭐ Charon (Nam · Tài liệu trầm ấm · Mất phí API)" },
+  { id: "Fenrir", label: "👨 Fenrir (Nam · Kể chuyện sâu · Mất phí API)" },
+  { id: "Orus", label: "👨 Orus (Nam · Điềm tĩnh · Mất phí API)" },
+  { id: "Puck", label: "👨 Puck (Nam · Năng động · Mất phí API)" },
+  { id: "Kore", label: "👩 Kore (Nữ · Tự nhiên rõ ràng · Mất phí API)" },
+  { id: "Aoede", label: "👩 Aoede (Nữ · Ấm áp truyền cảm · Mất phí API)" },
+  { id: "Leda", label: "👩 Leda (Nữ · Kể chuyện nhẹ nhàng · Mất phí API)" },
+  { id: "Zephyr", label: "👩 Zephyr (Nữ · Tươi sáng thân thiện · Mất phí API)" },
 ];
 
 const EDGE_VOICES_EN = [
-  { id: "en-US-AndrewMultilingualNeural", label: "Andrew Multilingual (US Male · Recommended)" },
-  { id: "en-US-BrianMultilingualNeural", label: "Brian Multilingual (US Male · Documentary)" },
-  { id: "en-US-EmmaMultilingualNeural", label: "Emma Multilingual (US Female · Clear)" },
-  { id: "en-GB-RyanNeural", label: "Ryan (UK Male · Classic)" },
+  { id: "en-US-AndrewMultilingualNeural", label: "⭐ Andrew Multilingual (US Male · Đề xuất · Miễn phí)" },
+  { id: "en-US-BrianMultilingualNeural", label: "👨 Brian Multilingual (US Male · Documentary · Miễn phí)" },
+  { id: "en-GB-RyanNeural", label: "👨 Ryan (UK Male · Classic · Miễn phí)" },
+  { id: "en-US-AvaMultilingualNeural", label: "👩 Ava Multilingual (US Female · Warm · Miễn phí)" },
+  { id: "en-US-EmmaMultilingualNeural", label: "👩 Emma Multilingual (US Female · Clear · Miễn phí)" },
 ];
 
 const EDGE_VOICES_VI = [
-  { id: "vi-VN-NamMinhNeural", label: "Nam Minh (Nam Tiếng Việt · Trầm ấm)" },
-  { id: "vi-VN-HoaiMyNeural", label: "Hoài My (Nữ Tiếng Việt · Truyền cảm)" },
+  { id: "vi-VN-NamMinhNeural", label: "⭐ Nam Minh (Nam · Chuẩn Việt · Trầm ấm · Miễn phí)" },
+  { id: "vi-VN-NamMinhNeural@deep", label: "👨 Nam Minh Trầm (Nam · Tài liệu sâu, chậm rãi · Miễn phí)" },
+  { id: "vi-VN-NamMinhNeural@brisk", label: "👨 Nam Minh Nhanh (Nam · Giải thích năng động · Miễn phí)" },
+  { id: "en-US-AndrewMultilingualNeural", label: "👨 Andrew Đa Ngôn Ngữ (Nam · Đọc Việt tự nhiên · Miễn phí)" },
+  { id: "en-US-BrianMultilingualNeural", label: "👨 Brian Đa Ngôn Ngữ (Nam · Đọc tài liệu · Miễn phí)" },
+  { id: "vi-VN-HoaiMyNeural", label: "⭐ Hoài My (Nữ · Chuẩn Việt · Truyền cảm · Miễn phí)" },
+  { id: "vi-VN-HoaiMyNeural@warm", label: "👩 Hoài My Ấm (Nữ · Tâm sự, podcast nhẹ · Miễn phí)" },
+  { id: "vi-VN-HoaiMyNeural@bright", label: "👩 Hoài My Năng Động (Nữ · Giáo dục tươi sáng · Miễn phí)" },
+  { id: "en-US-AvaMultilingualNeural", label: "👩 Ava Đa Ngôn Ngữ (Nữ · Mượt mà · Miễn phí)" },
+  { id: "en-US-EmmaMultilingualNeural", label: "👩 Emma Đa Ngôn Ngữ (Nữ · Rõ ràng · Miễn phí)" },
 ];
 
 const VIENEU_VOICES_VI = [
-  { id: "son-ky", label: "👨 Sơn Kỳ (Nam · Bắc · Trầm ấm, kể chuyện tự nhiên)" },
-  { id: "thien-minh", label: "👨 Thiện Minh (Nam · Bắc · Kể chuyện, truyền cảm)" },
-  { id: "ta-nien", label: "👨 Tạ Niên (Nam · Bắc · Trầm ấm, dẫn dắt tài liệu)" },
-  { id: "dang-quan", label: "👨 Đăng Quân (Nam · Nam · Truyền cảm, review & giải thích)" },
-  { id: "son-tuong", label: "👨 Sơn Tường (Nam · Nam · Trầm ấm, kể chuyện dễ nghe)" },
-  { id: "bich-ngoc", label: "👩 Bích Ngọc (Nữ · Bắc · Kể chuyện hay, truyền cảm)" },
-  { id: "ta-thanh-an", label: "👩 Tạ Thanh An (Nữ · Bắc · Kể chuyện tự nhiên, dễ nghe)" },
-  { id: "ai-cuc", label: "👩 Ái Cúc (Nữ · Bắc · Kể chuyện, tâm sự, podcast)" },
-  { id: "tuong-vy", label: "👩 Tưởng Vy (Nữ · Nam · Ngọt ngào, truyền cảm, gần gũi)" },
-  { id: "yen-nhi-hue", label: "👩 Yến Nhi (Nữ · Miền Trung · Ấm áp, tự nhiên, dễ nghe)" },
+  { id: "son-ky", label: "⭐ Sơn Kỳ (Nam · Bắc · Trầm ấm, kể chuyện · Mất phí API)" },
+  { id: "thien-minh", label: "👨 Thiện Minh (Nam · Bắc · Cảm xúc, truyền cảm · Mất phí API)" },
+  { id: "ta-nien", label: "👨 Tạ Niên (Nam · Bắc · Dẫn dắt tài liệu · Mất phí API)" },
+  { id: "dang-quan", label: "👨 Đăng Quân (Nam · Nam · Review & giải thích · Mất phí API)" },
+  { id: "son-tuong", label: "👨 Sơn Tường (Nam · Nam · Trầm ấm, dễ nghe · Mất phí API)" },
+  { id: "bich-ngoc", label: "⭐ Bích Ngọc (Nữ · Bắc · Kể chuyện truyền cảm · Mất phí API)" },
+  { id: "ta-thanh-an", label: "👩 Tạ Thanh An (Nữ · Bắc · Kể chuyện tự nhiên · Mất phí API)" },
+  { id: "ai-cuc", label: "👩 Ái Cúc (Nữ · Bắc · Tâm sự, podcast · Mất phí API)" },
+  { id: "tuong-vy", label: "👩 Tưởng Vy (Nữ · Nam · Ngọt ngào, gần gũi · Mất phí API)" },
+  { id: "yen-nhi-hue", label: "👩 Yến Nhi (Nữ · Miền Trung · Ấm áp, dễ nghe · Mất phí API)" },
 ];
 
 function detectPromptLanguage(text: string): "en" | "vi" {
@@ -305,9 +314,9 @@ export const NewProjectView: React.FC<Props> = ({
               onChange={(e) => handleEngineSwitch(e.target.value)}
               className="w-full px-2.5 py-2 text-xs rounded-md border border-line dark:border-graphite-line bg-paper dark:bg-graphite text-ink dark:text-stone-100"
             >
-              <option value="vieneu_tts">VieNeu v4 TTS (Giọng Việt · 5 Nam 5 Nữ)</option>
-              <option value="gemini_tts">Gemini 3.8 Flash TTS</option>
-              <option value="edge_tts_pro">Dynamic Edge-TTS Pro</option>
+              <option value="vieneu_tts">VieNeu v4 TTS · 5 Nam 5 Nữ Việt (Mất phí API)</option>
+              <option value="edge_tts_pro">Dynamic Edge-TTS Pro · 5 Nam 5 Nữ (Miễn phí)</option>
+              <option value="gemini_tts">Gemini 3.8 Flash TTS (Mất phí API)</option>
             </select>
           </div>
 

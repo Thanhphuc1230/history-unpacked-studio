@@ -315,6 +315,15 @@ def test_vieneu_curated_voices_and_chunking():
     assert all(len(c) <= 900 for c in chunks)
 
 
+def test_edge_voice_preset_resolution():
+    from backend.providers.edge_tts_pro import resolve_edge_voice_preset
+
+    assert resolve_edge_voice_preset("vi-VN-NamMinhNeural") == ("vi-VN-NamMinhNeural", 0, 0)
+    assert resolve_edge_voice_preset("vi-VN-NamMinhNeural@deep") == ("vi-VN-NamMinhNeural", -4, -4)
+    assert resolve_edge_voice_preset("vi-VN-HoaiMyNeural@bright") == ("vi-VN-HoaiMyNeural", 6, 3)
+
+
+
 
 
 

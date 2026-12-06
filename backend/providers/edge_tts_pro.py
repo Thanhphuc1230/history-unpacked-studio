@@ -13,6 +13,32 @@ from typing import Callable
 import edge_tts
 
 
+VOICE_STYLE_PRESETS: dict[str, tuple[int, int]] = {
+    # preset_name -> (rate_delta_pct, pitch_delta_hz)
+    "deep": (-4, -4),
+    "brisk": (7, 2),
+    "warm": (-3, -3),
+    "bright": (6, 3),
+}
+
+
+def resolve_edge_voice_preset(voice: str) -> tuple[str, int, int]:
+    """Split optional '@preset' suffix (e.g. 'vi-VN-NamMinhNeural@deep') into (real_voice, rate_delta, pitch_delta)."""
+    if "@" in voice:
+        base, preset = voice.split("@", 1)
+        rate_d, pitch_d = VOICE_STYLE_PRESETS.get(preset.strip().lower(), (0, 0))
+        return base.strip(), rate_d, pitch_d
+    return voice.strip(), 0, 0
+
+
+def _apply_prosody_offset(rate: str, pitch: str, rate_delta: int, pitch_delta: int) -> tuple[str, str]:
+    r_val = int(rate.replace("%", "").strip()) + rate_delta
+    p_val = int(pitch.replace("Hz", "").strip()) + pitch_delta
+    r_val = max(-35, min(35, r_val))
+    p_val = max(-15, min(15, p_val))
+    return (f"{r_val:+d}%", f"{p_val:+d}Hz")
+
+
 def _classify_sentence_prosody(sentence: str, idx: int) -> tuple[str, str, float]:
     """Return (rate, pitch, pause_after_sec) tuned for engaging documentary pacing."""
     s = sentence.strip()
@@ -51,6 +77,7 @@ def synthesize_dynamic_edge_tts(
     on_progress: Callable[[int, int, str], None] | None = None,
 ) -> Path:
     """Synthesize script sentence-by-sentence with dynamic rate/pitch/pauses + broadcast EQ."""
+    real_voice, rate_delta, pitch_delta = resolve_edge_voice_preset(voice)
     paragraphs = [p.strip() for p in re.split(r"\n\s*\n+", script_text.strip()) if p.strip()]
     items: list[tuple[str, str, str, float]] = []
 
@@ -59,6 +86,8 @@ def synthesize_dynamic_edge_tts(
         sentences = [s.strip() for s in re.split(r"(?<=[.!?])\s+", para) if s.strip()]
         for s_i, sent in enumerate(sentences):
             rate, pitch, pause = _classify_sentence_prosody(sent, sent_idx)
+            if rate_delta or pitch_delta:
+                rate, pitch = _apply_prosody_offset(rate, pitch, rate_delta, pitch_delta)
             # Extra breath between paragraphs
             if s_i == len(sentences) - 1 and p_i < len(paragraphs) - 1:
                 pause = max(pause, 0.55)
@@ -82,7 +111,7 @@ def synthesize_dynamic_edge_tts(
                 last_err: Exception | None = None
                 for _ in range(3):
                     try:
-                        await _render_sentence(text, voice, rate, pitch, out_file)
+                        await _render_sentence(text, real_voice, rate, pitch, out_file)
                         last_err = None
                         break
                     except Exception as exc:

@@ -24,13 +24,17 @@ const VIENEU_VOICES = [
   { id: "yen-nhi-hue", label: "Yến Nhi (Nữ · Miền Trung · Ấm áp)" },
 ];
 const EDGE_VOICES = [
-  "en-US-AndrewNeural",
-  "en-US-BrianNeural",
-  "en-US-ChristopherNeural",
+  "vi-VN-NamMinhNeural",
+  "vi-VN-NamMinhNeural@deep",
+  "vi-VN-NamMinhNeural@brisk",
+  "vi-VN-HoaiMyNeural",
+  "vi-VN-HoaiMyNeural@warm",
+  "vi-VN-HoaiMyNeural@bright",
+  "en-US-AndrewMultilingualNeural",
+  "en-US-BrianMultilingualNeural",
+  "en-US-AvaMultilingualNeural",
+  "en-US-EmmaMultilingualNeural",
   "en-GB-RyanNeural",
-  "en-US-EricNeural",
-  "en-US-GuyNeural",
-  "en-US-SteffanNeural",
 ];
 
 export const SettingsView: React.FC<Props> = ({ lang, settings, onSaved }) => {
@@ -375,9 +379,9 @@ export const SettingsView: React.FC<Props> = ({ lang, settings, onSaved }) => {
               onChange={(e) => setForm({ ...form, tts_engine: e.target.value as any })}
               className="w-full px-3 py-2 text-xs rounded-md border border-line dark:border-graphite-line bg-paper dark:bg-graphite"
             >
-              <option value="vieneu_tts">VieNeu v4 TTS (Giọng Việt Pro · 5 Nam 5 Nữ)</option>
-              <option value="gemini_tts">Gemini Expressive TTS (AI Studio)</option>
-              <option value="edge_tts_pro">Dynamic Edge-TTS Pro (Free)</option>
+              <option value="vieneu_tts">VieNeu v4 TTS · Giọng Việt Pro (Mất phí API)</option>
+              <option value="edge_tts_pro">Dynamic Edge-TTS Pro · 5 Nam 5 Nữ (Miễn phí)</option>
+              <option value="gemini_tts">Gemini Expressive TTS (Mất phí API)</option>
             </select>
           </div>
           <div className="space-y-1">
