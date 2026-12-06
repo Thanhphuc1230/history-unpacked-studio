@@ -115,7 +115,7 @@ def process_thumbnails(
     thumb_clean = src_dir / "thumbnails_clean"
     run_engine_script(
         CLEAN_WATERMARKS_SCRIPT,
-        ["--input", str(thumb_src), "--output", str(thumb_clean), "--overwrite"],
+        ["--images", str(thumb_src), "--out", str(thumb_clean)],
         log=log,
     )
 
