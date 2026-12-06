@@ -10,6 +10,7 @@ import {
   Save,
   Square,
   Terminal,
+  Upload,
 } from "lucide-react";
 import { api } from "../api";
 import { dict, type Lang } from "../i18n";
@@ -546,18 +547,45 @@ export const ProjectWorkbench: React.FC<Props> = ({
                 />
               </div>
             )}
-            <div className="flex items-center justify-between">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="text-xs font-mono text-muted">
                 {scriptDraft.trim() ? scriptDraft.trim().split(/\s+/).length : 0} words
               </span>
-              <button
-                onClick={handleSaveScript}
-                disabled={savingScript}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-ink dark:bg-stone-100 text-white dark:text-ink text-xs font-medium"
-              >
-                <Save className="w-3.5 h-3.5" />
-                {savingScript ? "Saving…" : "Save Script"}
-              </button>
+              <div className="flex items-center gap-2">
+                <label className="cursor-pointer inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border border-line dark:border-graphite-line text-xs font-medium text-ink dark:text-stone-200 hover:bg-stone-50 dark:hover:bg-stone-800">
+                  <Upload className="w-3.5 h-3.5" />
+                  {lang === "vi" ? "Import .txt" : "Import .txt"}
+                  <input
+                    type="file"
+                    accept=".txt,.md,text/plain"
+                    className="hidden"
+                    onChange={(e) => {
+                      const f = e.target.files?.[0];
+                      if (!f) return;
+                      const reader = new FileReader();
+                      reader.onload = () => setScriptDraft(String(reader.result || ""));
+                      reader.readAsText(f, "utf-8");
+                      e.target.value = "";
+                    }}
+                  />
+                </label>
+                <button
+                  type="button"
+                  onClick={() => navigator.clipboard.writeText(scriptDraft)}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border border-line dark:border-graphite-line text-xs font-medium text-ink dark:text-stone-200 hover:bg-stone-50 dark:hover:bg-stone-800"
+                >
+                  <Copy className="w-3.5 h-3.5" />
+                  Copy
+                </button>
+                <button
+                  onClick={handleSaveScript}
+                  disabled={savingScript}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-ink dark:bg-stone-100 text-white dark:text-ink text-xs font-medium"
+                >
+                  <Save className="w-3.5 h-3.5" />
+                  {savingScript ? "Saving…" : "Save Script"}
+                </button>
+              </div>
             </div>
             <textarea
               value={scriptDraft}
@@ -595,20 +623,36 @@ export const ProjectWorkbench: React.FC<Props> = ({
 
       {/* Collapsible Live Pipeline Console */}
       <div className="border-t border-line dark:border-graphite-line bg-surface dark:bg-graphite-surface">
-        <button
-          onClick={() => setShowLogs((v) => !v)}
-          className="w-full px-6 py-2 flex items-center justify-between text-xs font-mono text-muted hover:text-ink dark:hover:text-stone-200"
-        >
-          <span className="inline-flex items-center gap-2">
+        <div className="w-full px-6 py-2 flex items-center justify-between text-xs font-mono text-muted">
+          <button
+            onClick={() => setShowLogs((v) => !v)}
+            className="inline-flex items-center gap-2 hover:text-ink dark:hover:text-stone-200"
+          >
             <Terminal className="w-3.5 h-3.5" />
             {t.consoleTitle} ({liveState.logs.length} {t.lines})
-          </span>
-          <span>{showLogs ? t.collapse : t.expand}</span>
-        </button>
+          </button>
+          <div className="flex items-center gap-3">
+            <button
+              type="button"
+              onClick={() => navigator.clipboard.writeText(liveState.logs.join("\n"))}
+              className="inline-flex items-center gap-1 px-2 py-0.5 rounded border border-line dark:border-graphite-line hover:text-ink dark:hover:text-stone-100 hover:bg-stone-100 dark:hover:bg-stone-800"
+              title="Copy all logs"
+            >
+              <Copy className="w-3 h-3" />
+              Copy logs
+            </button>
+            <button
+              onClick={() => setShowLogs((v) => !v)}
+              className="hover:text-ink dark:hover:text-stone-200"
+            >
+              {showLogs ? t.collapse : t.expand}
+            </button>
+          </div>
+        </div>
         {showLogs && (
-          <div className="h-36 overflow-y-auto px-6 pb-3 font-mono text-[11px] leading-relaxed text-stone-700 dark:text-stone-300 bg-paper/60 dark:bg-graphite/60">
+          <div className="h-40 overflow-y-auto px-6 pb-3 font-mono text-[11px] leading-relaxed text-stone-700 dark:text-stone-300 bg-paper/60 dark:bg-graphite/60 select-text cursor-text">
             {liveState.logs.map((line, i) => (
-              <div key={i} className="whitespace-pre-wrap">
+              <div key={i} className="whitespace-pre-wrap select-text">
                 {line}
               </div>
             ))}

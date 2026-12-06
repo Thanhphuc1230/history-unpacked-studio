@@ -40,12 +40,17 @@ def run_youtube_auditor_and_seo(
     settings: dict[str, Any],
     *,
     log: Callable[[str], None] | None = None,
+    on_progress: Callable[[int, str], None] | None = None,
 ) -> dict[str, Any]:
     """Run Gate 4 Pacing, Gate 5 YouTube Upload Readiness Auditor, SEO Metadata & update qa_report.md."""
     out_dir = project_dir / "out"
     src_dir = project_dir / "src"
 
+    if on_progress:
+        on_progress(15, "Running Gate 4 video pacing analyzer...")
     pacing = run_gate4_video_pacing(project_dir, log=log)
+    if on_progress:
+        on_progress(45, "Running Gate 5 YouTube Auditor & Viral SEO...")
 
     script_files = list(src_dir.glob("script*.txt"))
     script_text = script_files[0].read_text(encoding="utf-8") if script_files else ""

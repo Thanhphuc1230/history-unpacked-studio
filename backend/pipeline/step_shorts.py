@@ -168,6 +168,7 @@ def generate_promo_short(
     settings: dict[str, Any],
     *,
     log: Callable[[str], None] | None = None,
+    on_progress: Callable[[int, str], None] | None = None,
 ) -> dict[str, Any]:
     """Render a 1080x1920 vertical promo YouTube Short from out/output.mp4 + out/output.srt."""
     out_dir = project_dir / "out"
@@ -175,6 +176,9 @@ def generate_promo_short(
     srt_path = out_dir / "output.srt"
     if not main_video.exists():
         raise FileNotFoundError(f"Main video not found: {main_video}")
+
+    if on_progress:
+        on_progress(12, "Analyzing video & selecting best hook clip...")
 
     # Probe duration
     dur_res = subprocess.run(
@@ -212,6 +216,8 @@ def generate_promo_short(
     short_video = out_dir / "short_promo.mp4"
     short_meta_path = out_dir / "short_metadata.json"
 
+    if on_progress:
+        on_progress(35, f"Rendering 9:16 Short ({st:.0f}s–{en:.0f}s)...")
     if log:
         log(f"[Stage 8] Rendering 9:16 Promo Short ({st:.1f}s -> {en:.1f}s, {dur:.1f}s): '{clip_info['headline']}'")
 

@@ -323,6 +323,65 @@ def test_edge_voice_preset_resolution():
     assert resolve_edge_voice_preset("vi-VN-HoaiMyNeural@bright") == ("vi-VN-HoaiMyNeural", 6, 3)
 
 
+def test_custom_script_import_and_atomic_recovery(tmp_path: Path, monkeypatch):
+    from backend.models import StepStatus
+    from backend.pipeline.orchestrator import PipelineOrchestrator
+
+    monkeypatch.setattr("backend.pipeline.orchestrator.get_projects_dir", lambda: tmp_path)
+    orch = PipelineOrchestrator()
+    sample_script = "You wake up before dawn. The fire is warm. Why does your brain remember this moment so vividly?"
+    state = orch.create_project(
+        "Custom Script Test Video",
+        slug="customscripttest",
+        language="en",
+        custom_script=sample_script,
+    )
+    assert state.steps["script"].status == StepStatus.PASSED
+    assert state.steps["script"].progress == 100
+    assert "Imported by user" in state.steps["script"].message
+    script_file = tmp_path / "customscripttest" / "src" / "script_customscripttest.txt"
+    assert script_file.exists()
+    assert "You wake up before dawn." in script_file.read_text(encoding="utf-8")
+
+    # Simulate truncated 0-byte pipeline_state.json -> must auto-recover instead of crashing
+    (tmp_path / "customscripttest" / "pipeline_state.json").write_text("", encoding="utf-8")
+    recovered = orch.load_state("customscripttest")
+    assert recovered.slug == "customscripttest"
+    assert recovered.steps["script"].status == StepStatus.PASSED
+
+
+def test_parallel_stage8_and_stage9_execution(tmp_path: Path, monkeypatch):
+    import threading
+    import time
+    from backend.models import StepStatus
+    from backend.pipeline.orchestrator import PipelineOrchestrator
+
+    monkeypatch.setattr("backend.pipeline.orchestrator.get_projects_dir", lambda: tmp_path)
+    orch = PipelineOrchestrator()
+    orch.create_project("Parallel Test", slug="paralleltest", language="en")
+
+    started: dict[str, float] = {}
+    finished: dict[str, float] = {}
+
+    def fake_execute(self, state, step_id, pdir, settings, stop_ev, set_current_step=True):
+        started[step_id] = time.monotonic()
+        time.sleep(0.25)
+        finished[step_id] = time.monotonic()
+        with self._lock:
+            state.steps[step_id].status = StepStatus.PASSED
+            state.steps[step_id].progress = 100
+
+    monkeypatch.setattr(PipelineOrchestrator, "_execute_step", fake_execute)
+    t0 = time.monotonic()
+    orch._run_worker("paralleltest", from_step="shorts", only_step=None, stop_ev=threading.Event())
+    elapsed = time.monotonic() - t0
+
+    assert "shorts" in started and "audit_meta" in started
+    # Both sleep 0.25s; sequential would be >= 0.50s, parallel should be < 0.45s
+    assert elapsed < 0.45
+
+
+
 
 
 

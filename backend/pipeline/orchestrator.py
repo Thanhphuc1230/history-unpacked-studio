@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+from concurrent.futures import ThreadPoolExecutor
 import json
 import threading
 import time
@@ -22,7 +23,7 @@ from backend.pipeline.step_align import run_local_whisper_alignment
 from backend.pipeline.step_audit_meta import run_youtube_auditor_and_seo
 from backend.pipeline.step_build import run_build_pipeline, verify_ffprobe_metadata
 from backend.pipeline.step_prompts import generate_all_image_prompts
-from backend.pipeline.step_script import generate_optimized_script
+from backend.pipeline.step_script import generate_optimized_script, run_gate1_script_critic
 from backend.pipeline.step_shorts import generate_promo_short
 from backend.pipeline.step_topics import slugify_topic
 from backend.pipeline.step_voice import generate_voiceover
@@ -203,6 +204,7 @@ class PipelineOrchestrator:
         language: str = "en",
         tts_engine: str | None = None,
         voice_name: str | None = None,
+        custom_script: str | None = None,
     ) -> ProjectState:
         final_slug = slugify_topic(slug or title)
         pdir = self.project_dir(final_slug)
@@ -222,8 +224,32 @@ class PipelineOrchestrator:
         now = _now_iso()
         steps = _default_steps()
         steps["topics"].status = StepStatus.PASSED
+        steps["topics"].progress = 100
         steps["topics"].finished_at = now
         steps["topics"].message = f"Selected topic: {title}"
+
+        init_logs = [
+            f"[{now}] Created project '{final_slug}' ({(language or 'en').upper()}"
+            + (f", voice={voice_name}" if voice_name else "")
+            + f") — {title.strip()}"
+        ]
+
+        cleaned_custom = (custom_script or "").strip()
+        if cleaned_custom:
+            script_path = pdir / "src" / f"script_{final_slug}.txt"
+            script_path.write_text(cleaned_custom + "\n", encoding="utf-8")
+            qa = run_gate1_script_critic(script_path)
+            qa["imported_by_user"] = True
+            steps["script"].status = StepStatus.PASSED
+            steps["script"].progress = 100
+            steps["script"].started_at = now
+            steps["script"].finished_at = now
+            steps["script"].duration_sec = 0.0
+            steps["script"].metrics = qa
+            steps["script"].message = f"{qa.get('word_count', len(cleaned_custom.split()))} words — Imported by user"
+            init_logs.append(
+                f"[{now}] [Stage 2] Imported custom user script ({qa.get('word_count', 0)} words) -> {script_path.name}"
+            )
 
         state = ProjectState(
             slug=final_slug,
@@ -237,11 +263,7 @@ class PipelineOrchestrator:
             created_at=now,
             updated_at=now,
             steps=steps,
-            logs=[
-                f"[{now}] Created project '{final_slug}' ({(language or 'en').upper()}"
-                + (f", voice={voice_name}" if voice_name else "")
-                + f") — {title.strip()}"
-            ],
+            logs=init_logs,
         )
         self.save_state(state)
         record_completed_topic(final_slug, title.strip(), status="in_progress")
@@ -249,9 +271,10 @@ class PipelineOrchestrator:
 
     def _append_log(self, state: ProjectState, msg: str) -> None:
         line = f"[{datetime.now().strftime('%H:%M:%S')}] {msg}"
-        state.logs.append(line)
-        if len(state.logs) > 400:
-            state.logs = state.logs[-400:]
+        with self._lock:
+            state.logs.append(line)
+            if len(state.logs) > 400:
+                state.logs = state.logs[-400:]
         self._broadcast({"type": "log", "slug": state.slug, "line": line})
 
     def stop_pipeline(self, slug: str) -> ProjectState:
@@ -310,14 +333,36 @@ class PipelineOrchestrator:
             queue = STEP_ORDER[start_idx:]
 
         try:
-            for step_id in queue:
+            idx = 0
+            while idx < len(queue):
                 if stop_ev.is_set():
                     break
+                step_id = queue[idx]
+                # Run Stage 8 (shorts) and Stage 9 (audit_meta) IN PARALLEL right after Stage 7!
+                if (
+                    step_id == "shorts"
+                    and idx + 1 < len(queue)
+                    and queue[idx + 1] == "audit_meta"
+                    and not only_step
+                ):
+                    self._append_log(state, "Running Stage 8 (Short 9:16) & Stage 9 (QA & SEO) in parallel...")
+                    with self._lock:
+                        state.current_step = "shorts+audit_meta"
+                    self.save_state(state)
+                    with ThreadPoolExecutor(max_workers=2) as pool:
+                        f_short = pool.submit(self._execute_step, state, "shorts", pdir, settings, stop_ev, False)
+                        f_audit = pool.submit(self._execute_step, state, "audit_meta", pdir, settings, stop_ev, False)
+                        f_short.result()
+                        f_audit.result()
+                    idx += 2
+                    continue
+
                 self._execute_step(state, step_id, pdir, settings, stop_ev)
                 if state.steps[step_id].status == StepStatus.FAILED:
                     break
                 if state.steps[step_id].status == StepStatus.WAITING_FLOW and stop_ev.is_set():
                     break
+                idx += 1
         finally:
             state.is_running = False
             state.current_step = None
@@ -330,14 +375,17 @@ class PipelineOrchestrator:
         pdir: Path,
         settings: dict[str, Any],
         stop_ev: threading.Event,
+        set_current_step: bool = True,
     ) -> None:
-        st = state.steps[step_id]
-        st.status = StepStatus.RUNNING
-        st.started_at = _now_iso()
-        st.finished_at = None
-        st.progress = 5
-        st.message = "Running..."
-        state.current_step = step_id
+        with self._lock:
+            st = state.steps[step_id]
+            st.status = StepStatus.RUNNING
+            st.started_at = _now_iso()
+            st.finished_at = None
+            st.progress = 5
+            st.message = "Running..."
+            if set_current_step:
+                state.current_step = step_id
         self.save_state(state)
 
         t0 = time.monotonic()
@@ -350,8 +398,9 @@ class PipelineOrchestrator:
             self._append_log(state, msg)
 
         def prog_fn(pct: int, msg: str) -> None:
-            st.progress = pct
-            st.message = msg
+            with self._lock:
+                st.progress = max(0, min(100, int(pct)))
+                st.message = msg
             self.save_state(state)
 
         try:
@@ -367,6 +416,7 @@ class PipelineOrchestrator:
                     pdir,
                     settings=settings,
                     log=log_fn,
+                    on_progress=prog_fn,
                 )
                 st.metrics = qa
                 st.message = f"{qa.get('word_count', 0)} words — Gate 1 {'PASS' if qa.get('passed') else 'WARN'}"
@@ -410,6 +460,7 @@ class PipelineOrchestrator:
                     language=state.language,
                     device=settings.get("whisper_device", "auto"),
                     log=log_fn,
+                    on_progress=prog_fn,
                 )
                 st.metrics = res
                 st.message = f"{res['line_count']} synced beats + {state.language.upper()} SRT"
@@ -497,7 +548,7 @@ class PipelineOrchestrator:
                 st.status = StepStatus.PASSED
 
             elif step_id == "shorts":
-                res = generate_promo_short(pdir, state.title, settings, log=log_fn)
+                res = generate_promo_short(pdir, state.title, settings, log=log_fn, on_progress=prog_fn)
                 st.metrics = res
                 st.message = f"9:16 Promo Short ({res['start_sec']}s–{res['end_sec']}s)"
                 st.status = StepStatus.PASSED
@@ -513,6 +564,7 @@ class PipelineOrchestrator:
                     ff_meta or {},
                     settings,
                     log=log_fn,
+                    on_progress=prog_fn,
                 )
                 st.metrics = res
                 score = res["audit"].get("upload_readiness_score", 0)

@@ -1,5 +1,5 @@
-import React, { useState } from "react";
-import { ArrowRight, Loader2, Play, RefreshCw, Volume2 } from "lucide-react";
+import React, { useRef, useState } from "react";
+import { ArrowRight, FileText, Loader2, Play, RefreshCw, Sparkles, Upload, Volume2 } from "lucide-react";
 import { api } from "../api";
 import { dict, type Lang } from "../i18n";
 import type { PromptProfile, TopicIdea } from "../types";
@@ -107,6 +107,10 @@ export const NewProjectView: React.FC<Props> = ({
   const [ideas, setIdeas] = useState<TopicIdea[]>([]);
   const [loadingIdeas, setLoadingIdeas] = useState(false);
   const [customTitle, setCustomTitle] = useState("");
+  const [scriptMode, setScriptMode] = useState<"ai" | "import">("ai");
+  const [customScript, setCustomScript] = useState("");
+  const [importedFileName, setImportedFileName] = useState("");
+  const scriptFileInputRef = useRef<HTMLInputElement | null>(null);
   const [launching, setLaunching] = useState(false);
   const [error, setError] = useState("");
 
@@ -197,8 +201,30 @@ export const NewProjectView: React.FC<Props> = ({
     }
   };
 
+  const handleScriptFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      const content = String(reader.result || "");
+      setCustomScript(content);
+      setImportedFileName(file.name);
+      setScriptMode("import");
+    };
+    reader.readAsText(file, "utf-8");
+    e.target.value = "";
+  };
+
   const handleLaunch = async (title: string, slug?: string) => {
     if (!title.trim()) return;
+    if (scriptMode === "import" && !customScript.trim()) {
+      setError(
+        lang === "vi"
+          ? "Vui lòng dán nội dung kịch bản hoặc chọn file .txt trước khi chạy!"
+          : "Please paste your script or upload a .txt file before launching!"
+      );
+      return;
+    }
     setError("");
     setLaunching(true);
     try {
@@ -210,6 +236,7 @@ export const NewProjectView: React.FC<Props> = ({
         language: videoLang,
         tts_engine: ttsEngine,
         voice_name: voiceName,
+        custom_script: scriptMode === "import" ? customScript.trim() : undefined,
         auto_run: true,
       });
       onCreated(state.slug);
@@ -428,7 +455,109 @@ export const NewProjectView: React.FC<Props> = ({
         )}
 
         {/* Direct Custom Topic Input */}
-        <div className="pt-2 border-t border-line dark:border-graphite-line">
+        <div className="pt-3 border-t border-line dark:border-graphite-line space-y-3">
+          {/* Option 1 (AI Auto) vs Option 2 (Import Script) */}
+          <div className="space-y-2.5">
+            <div className="text-xs font-semibold uppercase tracking-wider text-muted">
+              {lang === "vi" ? "3. Nguồn Kịch bản (Stage 2)" : "3. Script Source (Stage 2)"}
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              <button
+                type="button"
+                onClick={() => setScriptMode("ai")}
+                className={`flex items-start gap-2.5 p-3 rounded-lg border text-left transition-colors ${
+                  scriptMode === "ai"
+                    ? "border-accent bg-accent/5 dark:bg-accent/15 ring-1 ring-accent"
+                    : "border-line dark:border-graphite-line hover:bg-stone-50 dark:hover:bg-stone-800/40"
+                }`}
+              >
+                <Sparkles className="w-4 h-4 text-accent shrink-0 mt-0.5" />
+                <div>
+                  <div className="text-xs font-semibold text-ink dark:text-stone-100">
+                    {lang === "vi" ? "Option 1: AI tự tạo kịch bản" : "Option 1: AI Auto-Generate Script"}
+                  </div>
+                  <p className="text-[11px] text-muted mt-0.5">
+                    {lang === "vi"
+                      ? "Tự động viết 2-Pass + chấm điểm Gate 1 theo Master Prompt"
+                      : "2-Pass AI writing + Gate 1 QA from your Master Prompt"}
+                  </p>
+                </div>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setScriptMode("import")}
+                className={`flex items-start gap-2.5 p-3 rounded-lg border text-left transition-colors ${
+                  scriptMode === "import"
+                    ? "border-accent bg-accent/5 dark:bg-accent/15 ring-1 ring-accent"
+                    : "border-line dark:border-graphite-line hover:bg-stone-50 dark:hover:bg-stone-800/40"
+                }`}
+              >
+                <FileText className="w-4 h-4 text-accent shrink-0 mt-0.5" />
+                <div>
+                  <div className="text-xs font-semibold text-ink dark:text-stone-100">
+                    {lang === "vi" ? "Option 2: Tự Import kịch bản" : "Option 2: Import Your Own Script"}
+                  </div>
+                  <p className="text-[11px] text-muted mt-0.5">
+                    {lang === "vi"
+                      ? "Dán trực tiếp hoặc tải file .txt — bỏ qua AI viết, chạy thẳng Stage 3 Voice"
+                      : "Paste text or upload .txt — skips AI script, jumps straight to Stage 3 Voice"}
+                  </p>
+                </div>
+              </button>
+            </div>
+
+            {scriptMode === "import" && (
+              <div className="p-3 rounded-lg border border-line dark:border-graphite-line bg-paper dark:bg-graphite space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="text-xs text-muted font-mono">
+                    {customScript.trim()
+                      ? `${customScript.trim().split(/\s+/).length} ${lang === "vi" ? "từ" : "words"} (~${Math.max(
+                          1,
+                          Math.round(customScript.trim().split(/\s+/).length / 160)
+                        )} min)`
+                      : lang === "vi"
+                      ? "Chưa có nội dung kịch bản"
+                      : "No script content yet"}
+                    {importedFileName && (
+                      <span className="ml-2 text-emerald-600 dark:text-emerald-400">
+                        · {importedFileName}
+                      </span>
+                    )}
+                  </div>
+                  <div>
+                    <input
+                      ref={scriptFileInputRef}
+                      type="file"
+                      accept=".txt,.md,text/plain"
+                      onChange={handleScriptFileUpload}
+                      className="hidden"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => scriptFileInputRef.current?.click()}
+                      className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded border border-line dark:border-graphite-line text-xs font-medium text-ink dark:text-stone-200 hover:bg-stone-100 dark:hover:bg-stone-800"
+                    >
+                      <Upload className="w-3.5 h-3.5" />
+                      {lang === "vi" ? "Tải file .txt" : "Upload .txt"}
+                    </button>
+                  </div>
+                </div>
+                <textarea
+                  value={customScript}
+                  onChange={(e) => setCustomScript(e.target.value)}
+                  rows={7}
+                  placeholder={
+                    lang === "vi"
+                      ? "Dán toàn bộ kịch bản đọc (plain text) của bạn vào đây, hoặc bấm 'Tải file .txt' ở góc phải..."
+                      : "Paste your full narration script (plain text) here, or click 'Upload .txt'..."
+                  }
+                  className="w-full p-2.5 text-xs leading-relaxed rounded-md border border-line dark:border-graphite-line bg-surface dark:bg-graphite-surface text-ink dark:text-stone-100 focus:outline-none focus:ring-2 focus:ring-ink/20"
+                />
+              </div>
+            )}
+          </div>
+
           <div className="flex items-center gap-2">
             <input
               type="text"
@@ -443,7 +572,7 @@ export const NewProjectView: React.FC<Props> = ({
               className="flex-1 px-3 py-2 text-sm rounded-md border border-line dark:border-graphite-line bg-paper dark:bg-graphite text-ink dark:text-stone-100 focus:outline-none focus:ring-2 focus:ring-ink/20"
             />
             <button
-              disabled={!customTitle.trim() || launching}
+              disabled={!customTitle.trim() || launching || (scriptMode === "import" && !customScript.trim())}
               onClick={() => handleLaunch(customTitle)}
               className="shrink-0 whitespace-nowrap inline-flex items-center gap-1.5 px-4 py-2 rounded-md bg-ink dark:bg-stone-100 text-white dark:text-ink text-sm font-medium hover:opacity-90 disabled:opacity-40"
             >
@@ -451,7 +580,11 @@ export const NewProjectView: React.FC<Props> = ({
                 <Loader2 className="w-4 h-4 animate-spin" />
               ) : (
                 <>
-                  {t.startPipeline}
+                  {scriptMode === "import"
+                    ? lang === "vi"
+                      ? "Chạy từ Stage 3 (Voice)"
+                      : "Start from Stage 3 (Voice)"
+                    : t.startPipeline}
                   <ArrowRight className="w-4 h-4" />
                 </>
               )}

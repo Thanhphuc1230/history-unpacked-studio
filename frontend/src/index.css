@@ -5,6 +5,19 @@
 @layer base {
   body {
     font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+    user-select: text;
+    -webkit-user-select: text;
+  }
+
+  pre,
+  code,
+  textarea,
+  input,
+  p,
+  li,
+  span {
+    user-select: text;
+    -webkit-user-select: text;
   }
 }
 

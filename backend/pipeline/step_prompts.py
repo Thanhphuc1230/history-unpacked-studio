@@ -165,15 +165,39 @@ TIMESTAMPS TO ILLUSTRATE:
         return b_idx, batch_results
 
     results_by_batch: dict[int, list[str]] = {}
-    done_batches = 0
-    with ThreadPoolExecutor(max_workers=3) as pool:
-        futures = {pool.submit(_run_batch, b_idx): b_idx for b_idx in range(total_batches)}
-        for fut in as_completed(futures):
-            b_idx, lines_out = fut.result()
-            results_by_batch[b_idx] = lines_out
-            done_batches += 1
-            pct = int(done_batches * 100 / max(total_batches, 1))
-            msg = f"Completed prompt batch {done_batches}/{total_batches}..."
+    thumb_prompts: list[str] = []
+    done_units = 0
+    total_units = total_batches + 1  # all scene batches + 1 thumbnail job in parallel!
+    max_workers = min(6, max(2, total_units))
+    opening_context = "\n".join(f"[{ts}] {txt}" for ts, txt in entries[:6])
+
+    if log:
+        log(f"[Stage 5] Running {total_batches} prompt batches + 2 thumbnails concurrently ({max_workers} workers)...")
+
+    with ThreadPoolExecutor(max_workers=max_workers) as pool:
+        batch_futures = {pool.submit(_run_batch, b_idx): ("batch", b_idx) for b_idx in range(total_batches)}
+        thumb_future = pool.submit(
+            _generate_thumbnail_prompts,
+            client=client,
+            system_instruction=system_instruction,
+            opening_context=opening_context,
+            log=log,
+        )
+        all_futures = dict(batch_futures)
+        all_futures[thumb_future] = ("thumb", -1)
+
+        for fut in as_completed(all_futures):
+            kind, b_idx = all_futures[fut]
+            if kind == "thumb":
+                thumb_prompts = fut.result()
+                label = "Thumbnail prompts ready"
+            else:
+                _, lines_out = fut.result()
+                results_by_batch[b_idx] = lines_out
+                label = f"Completed prompt batch {b_idx + 1}/{total_batches}"
+            done_units += 1
+            pct = min(98, int(done_units * 100 / max(total_units, 1)))
+            msg = f"{label} ({done_units}/{total_units})"
             if on_progress:
                 on_progress(pct, msg)
             if log:
@@ -183,13 +207,6 @@ TIMESTAMPS TO ILLUSTRATE:
     for b_idx in range(total_batches):
         all_prompts.extend(results_by_batch[b_idx])
 
-    # Generate 2 dedicated high-CTR YouTube Thumbnail prompts ([THUMB01], [THUMB02])
-    thumb_prompts = _generate_thumbnail_prompts(
-        client=client,
-        system_instruction=system_instruction,
-        opening_context="\n".join(f"[{ts}] {txt}" for ts, txt in entries[:6]),
-        log=log,
-    )
     all_lines = all_prompts + thumb_prompts
 
     out_prompts_path.parent.mkdir(parents=True, exist_ok=True)

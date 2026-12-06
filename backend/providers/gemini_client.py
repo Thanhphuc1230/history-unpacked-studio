@@ -223,7 +223,7 @@ class GeminiClient:
                 )
                 return idx, norm_wav
 
-            with ThreadPoolExecutor(max_workers=2) as pool:
+            with ThreadPoolExecutor(max_workers=4) as pool:
                 futures = {
                     pool.submit(_render_one, idx, chunk): idx
                     for idx, chunk in enumerate(chunks, start=1)

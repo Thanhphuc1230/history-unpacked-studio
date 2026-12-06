@@ -67,12 +67,16 @@ def generate_optimized_script(
     *,
     settings: dict[str, Any],
     log: Callable[[str], None] | None = None,
+    on_progress: Callable[[int, str], None] | None = None,
 ) -> tuple[Path, dict[str, Any]]:
     """Run 2-Pass Script Generation (Draft -> Retention & Dramatic Polish) + Gate 1 QA."""
     client = AITextClient(settings)
     src_dir = project_dir / "src"
     src_dir.mkdir(parents=True, exist_ok=True)
     script_path = src_dir / f"script_{slug}.txt"
+
+    if on_progress:
+        on_progress(10, "Pass 1/2: Drafting full script...")
 
     system_dna, saved_tok = distill_master_prompt(master_prompt, "script")
     mem_ctx = build_compact_memory_context("script")
@@ -105,6 +109,8 @@ STRICT RULES:
         client.generate_text(pass1_prompt, system_instruction=system_dna, temperature=0.78, high_quality=True)
     )
     draft_wc = len(draft.split())
+    if on_progress:
+        on_progress(52, f"Pass 2/2: Polishing script ({draft_wc} words)...")
     if log:
         log(f"[Stage 2] Pass 1 complete ({draft_wc} words). Starting Pass 2/2: Anti-Cliché & Retention Polish...")
 
@@ -129,11 +135,15 @@ PROBLEMS TO FIX STRICTLY:
     )
     script_path.write_text(polished + "\n", encoding="utf-8")
 
+    if on_progress:
+        on_progress(85, "Running Gate 1 Script Critic QA...")
     if log:
         log(f"[Stage 2] Saved polished script ({len(polished.split())} words) -> {script_path.name}")
         log("[Stage 2] Running Gate 1 QA (script-critic / analyze_script.py)...")
 
     qa = run_gate1_script_critic(script_path)
+    if on_progress:
+        on_progress(100, f"Script ready ({qa['word_count']} words)")
     if log:
         status_str = "PASS" if qa["passed"] else "WARN"
         log(f"[Stage 2] Gate 1 Result: {status_str} ({qa['word_count']} words)")

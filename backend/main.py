@@ -151,6 +151,7 @@ def api_list_projects() -> list[dict[str, Any]]:
 
 @app.post("/api/projects")
 def api_create_project(req: CreateProjectRequest) -> dict[str, Any]:
+    has_custom_script = bool((req.custom_script or "").strip())
     state = orchestrator.create_project(
         req.title,
         slug=req.slug,
@@ -159,9 +160,11 @@ def api_create_project(req: CreateProjectRequest) -> dict[str, Any]:
         language=req.language,
         tts_engine=req.tts_engine,
         voice_name=req.voice_name,
+        custom_script=req.custom_script,
     )
     if req.auto_run:
-        state = orchestrator.start_pipeline(state.slug, from_step="script")
+        start_stage = "voice" if has_custom_script else "script"
+        state = orchestrator.start_pipeline(state.slug, from_step=start_stage)
     return state.model_dump()
 
 
@@ -425,6 +428,7 @@ def launch_desktop() -> None:
         width=1360,
         height=880,
         min_size=(1060, 700),
+        text_select=True,
     )
     webview.start()
 

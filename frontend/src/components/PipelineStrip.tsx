@@ -26,12 +26,17 @@ export const PipelineStrip: React.FC<Props> = ({
   onRerunFrom,
   isRunning,
 }) => {
+  const runningSteps = definitions
+    .map((d) => ({ def: d, st: steps[d.id] }))
+    .filter((x) => x.st?.status === "running" || x.st?.status === "waiting_flow");
+
   return (
-    <div className="bg-surface dark:bg-graphite-surface border border-line dark:border-graphite-line rounded-lg p-3 overflow-x-auto">
+    <div className="bg-surface dark:bg-graphite-surface border border-line dark:border-graphite-line rounded-lg p-3 space-y-2.5 overflow-x-auto">
       <div className="flex items-center gap-1.5 min-w-max">
         {definitions.map((def, idx) => {
           const st = steps[def.id];
           const status = st?.status || "idle";
+          const pct = Math.max(0, Math.min(100, st?.progress ?? 0));
           const isSelected = selectedStep === def.id;
 
           let icon = <Circle className="w-4 h-4 text-muted" />;
@@ -41,7 +46,7 @@ export const PipelineStrip: React.FC<Props> = ({
             ring = "border-emerald-200 dark:border-emerald-900/60";
           } else if (status === "running") {
             icon = <Loader2 className="w-4 h-4 text-amber-600 animate-spin" />;
-            ring = "border-amber-400 dark:border-amber-600 bg-amber-50/50 dark:bg-amber-950/20";
+            ring = "border-amber-400 dark:border-amber-500 bg-amber-50/70 dark:bg-amber-950/30 shadow-sm";
           } else if (status === "waiting_flow") {
             icon = <Clock className="w-4 h-4 text-orange-600 animate-pulse" />;
             ring = "border-orange-300 dark:border-orange-700 bg-orange-50/50 dark:bg-orange-950/20";
@@ -54,7 +59,8 @@ export const PipelineStrip: React.FC<Props> = ({
             <React.Fragment key={def.id}>
               <div
                 onClick={() => onSelectStep(def.id)}
-                className={`group relative flex items-center gap-2 px-3 py-2 rounded-md border cursor-pointer transition-colors ${ring} ${
+                title={st?.message || def.description}
+                className={`group relative overflow-hidden flex items-center gap-2 px-3 py-2 rounded-md border cursor-pointer transition-colors ${ring} ${
                   isSelected
                     ? "ring-2 ring-ink/80 dark:ring-stone-200/80"
                     : "hover:bg-stone-50 dark:hover:bg-stone-800/40"
@@ -62,16 +68,22 @@ export const PipelineStrip: React.FC<Props> = ({
               >
                 {icon}
                 <div className="leading-tight">
-                  <div className="text-xs font-semibold text-ink dark:text-stone-100 whitespace-nowrap">
-                    {def.short}
+                  <div className="flex items-center gap-1.5 text-xs font-semibold text-ink dark:text-stone-100 whitespace-nowrap">
+                    <span>{def.short}</span>
+                    {status === "running" && (
+                      <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[9px] font-mono font-bold bg-amber-500/20 text-amber-700 dark:text-amber-300">
+                        <span className="w-1.5 h-1.5 rounded-full bg-amber-500 animate-ping" />
+                        RUN
+                      </span>
+                    )}
                   </div>
                   <div className="text-[11px] font-mono text-muted whitespace-nowrap">
                     {status === "running"
-                      ? `${st?.progress ?? 0}%`
+                      ? `${pct}%`
+                      : status === "waiting_flow"
+                      ? `flow ${pct}%`
                       : st?.duration_sec != null
                       ? `${st.duration_sec}s`
-                      : status === "waiting_flow"
-                      ? "waiting flow"
                       : status}
                   </div>
                 </div>
@@ -87,6 +99,16 @@ export const PipelineStrip: React.FC<Props> = ({
                     <RotateCcw className="w-3 h-3" />
                   </button>
                 )}
+                {(status === "running" || status === "waiting_flow") && (
+                  <div className="absolute bottom-0 left-0 right-0 h-1 bg-stone-200/70 dark:bg-stone-800">
+                    <div
+                      className={`h-full transition-all duration-300 ${
+                        status === "running" ? "bg-amber-500" : "bg-orange-500"
+                      }`}
+                      style={{ width: `${Math.max(4, pct)}%` }}
+                    />
+                  </div>
+                )}
               </div>
               {idx < definitions.length - 1 && (
                 <div
@@ -101,6 +123,38 @@ export const PipelineStrip: React.FC<Props> = ({
           );
         })}
       </div>
+
+      {runningSteps.length > 0 && (
+        <div className="flex flex-wrap items-center gap-3 pt-1.5 border-t border-line/60 dark:border-graphite-line/60 text-xs">
+          {runningSteps.map(({ def, st }) => {
+            const pct = Math.max(0, Math.min(100, st?.progress ?? 0));
+            return (
+              <div
+                key={def.id}
+                className="flex items-center gap-2.5 flex-1 min-w-[260px] bg-paper dark:bg-graphite px-3 py-1.5 rounded border border-amber-300/60 dark:border-amber-800/60"
+              >
+                <Loader2 className="w-3.5 h-3.5 text-amber-500 animate-spin shrink-0" />
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-semibold text-ink dark:text-stone-100 truncate">
+                      {def.short} — {st?.message || "Running..."}
+                    </span>
+                    <span className="font-mono font-bold text-amber-600 dark:text-amber-400 shrink-0">
+                      {pct}%
+                    </span>
+                  </div>
+                  <div className="w-full h-1.5 mt-1 rounded-full bg-stone-200 dark:bg-stone-800 overflow-hidden">
+                    <div
+                      className="h-full bg-amber-500 rounded-full transition-all duration-300"
+                      style={{ width: `${Math.max(4, pct)}%` }}
+                    />
+                  </div>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
     </div>
   );
 };

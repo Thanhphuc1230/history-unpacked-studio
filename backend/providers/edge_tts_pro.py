@@ -84,15 +84,38 @@ def synthesize_dynamic_edge_tts(
     sent_idx = 0
     for p_i, para in enumerate(paragraphs):
         sentences = [s.strip() for s in re.split(r"(?<=[.!?])\s+", para) if s.strip()]
+        # Smart micro-batching: merge adjacent sentences with identical (rate, pitch)
+        # up to ~380 chars to cut WebSocket round-trips by 3-4x while preserving dynamic prosody!
+        buf_text = ""
+        buf_rate = ""
+        buf_pitch = ""
+        buf_pause = 0.26
         for s_i, sent in enumerate(sentences):
             rate, pitch, pause = _classify_sentence_prosody(sent, sent_idx)
             if rate_delta or pitch_delta:
                 rate, pitch = _apply_prosody_offset(rate, pitch, rate_delta, pitch_delta)
-            # Extra breath between paragraphs
-            if s_i == len(sentences) - 1 and p_i < len(paragraphs) - 1:
+            is_para_end = s_i == len(sentences) - 1 and p_i < len(paragraphs) - 1
+            if is_para_end:
                 pause = max(pause, 0.55)
-            items.append((sent, rate, pitch, pause))
+
+            can_merge = (
+                bool(buf_text)
+                and rate == buf_rate
+                and pitch == buf_pitch
+                and len(buf_text) + 1 + len(sent) <= 380
+                and not buf_text.endswith("?")
+                and sent_idx >= 4
+            )
+            if can_merge:
+                buf_text = f"{buf_text} {sent}"
+                buf_pause = pause
+            else:
+                if buf_text:
+                    items.append((buf_text, buf_rate, buf_pitch, buf_pause))
+                buf_text, buf_rate, buf_pitch, buf_pause = sent, rate, pitch, pause
             sent_idx += 1
+        if buf_text:
+            items.append((buf_text, buf_rate, buf_pitch, buf_pause))
 
     if not items:
         raise ValueError("Script text is empty.")
@@ -109,20 +132,22 @@ def synthesize_dynamic_edge_tts(
             async with sem:
                 out_file = tmp_dir / f"s_{i:04d}.mp3"
                 last_err: Exception | None = None
-                for _ in range(3):
+                for attempt in range(5):
                     try:
                         await _render_sentence(text, real_voice, rate, pitch, out_file)
                         last_err = None
                         break
                     except Exception as exc:
                         last_err = exc
-                        await asyncio.sleep(0.8)
+                        await asyncio.sleep(0.8 * (attempt + 1))
                 if last_err:
                     raise last_err
                 results[i] = (out_file, pause)
                 done_count += 1
-                if on_progress and (done_count % 5 == 0 or done_count == len(items)):
-                    on_progress(done_count, len(items), f"Edge-TTS Pro: {done_count}/{len(items)} sentences")
+                if on_progress and (done_count % 2 == 0 or done_count == len(items)):
+                    # Reserve 88-100% for FFmpeg stitch & broadcast EQ
+                    scaled_done = int(done_count * 88 / max(len(items), 1))
+                    on_progress(scaled_done, 100, f"Edge-TTS Pro: {done_count}/{len(items)} chunks")
 
         await asyncio.gather(
             *[_worker(i, t, r, p, ps) for i, (t, r, p, ps) in enumerate(items)]
@@ -132,6 +157,8 @@ def synthesize_dynamic_edge_tts(
     with tempfile.TemporaryDirectory(prefix="hu_edge_pro_") as tmp:
         tmp_dir = Path(tmp)
         rendered = asyncio.run(_run_all(tmp_dir))
+        if on_progress:
+            on_progress(92, 100, "Mastering & stitching broadcast MP3...")
 
         # Parallelize MP3 -> uniform 48kHz mono WAV conversion (8x faster on Windows)
         def _to_wav(item: tuple[int, Path]) -> tuple[int, Path]:

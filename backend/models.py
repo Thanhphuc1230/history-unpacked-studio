@@ -73,6 +73,7 @@ class CreateProjectRequest(BaseModel):
     language: str = "en"
     tts_engine: str | None = None
     voice_name: str | None = None
+    custom_script: str | None = None
     auto_run: bool = True
 
 

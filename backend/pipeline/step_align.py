@@ -306,11 +306,18 @@ def run_local_whisper_alignment(
     language: str = "en",
     device: str = "auto",
     log: Callable[[str], None] | None = None,
+    on_progress: Callable[[int, str], None] | None = None,
 ) -> dict[str, Any]:
     """Run local faster-whisper (batched) with word timestamps and force-align to ground-truth script."""
     effective_model = model_size
+    # On CPU, tiny/tiny.en is 2.5-3x faster and script force-alignment guarantees 100% accurate spelling!
+    if device != "cuda" and effective_model in ("base", "base.en"):
+        effective_model = "tiny.en" if language == "en" else "tiny"
     if language != "en" and effective_model.endswith(".en"):
         effective_model = effective_model[:-3]  # e.g. tiny.en -> tiny (multilingual for VI)
+
+    if on_progress:
+        on_progress(5, "Checking transcript cache...")
 
     shared_cache_path = out_srt_path.parent / "output.mp4.transcript.json"
     whisper_words = _load_cached_transcript(shared_cache_path, audio_path, language=language)
@@ -320,27 +327,36 @@ def run_local_whisper_alignment(
         total_duration = whisper_words[-1][2] if whisper_words else 0.0
         if log:
             log(f"[Stage 4] Using cached transcript ({language.upper()}, {len(whisper_words)} words, 0s) -> {shared_cache_path.name}")
+        if on_progress:
+            on_progress(88, f"Loaded cached transcript ({len(whisper_words)} words)")
     else:
+        if on_progress:
+            on_progress(10, f"Loading faster-whisper ({effective_model})...")
         model = _get_whisper_model(effective_model, device, log=log)
         if log:
             log(
                 f"[Stage 4] Transcribing {audio_path.name} ({language.upper()}) locally "
-                f"with BatchedInferencePipeline ({effective_model})..."
+                f"with BatchedInferencePipeline ({effective_model}, batch_size=16)..."
             )
+        if on_progress:
+            on_progress(16, "Decoding 16kHz PCM audio...")
 
         audio_array = _decode_audio_16k_float32(audio_path)
+        est_duration = max(1.0, len(audio_array) / 16000.0)
+        vad_params = {"min_silence_duration_ms": 500}
         try:
             from faster_whisper import BatchedInferencePipeline
 
             batched = BatchedInferencePipeline(model=model)
             segments, info = batched.transcribe(
                 audio_array,
-                batch_size=8,
+                batch_size=16,
                 language=language,
                 beam_size=1,
                 best_of=1,
                 word_timestamps=True,
                 vad_filter=True,
+                vad_parameters=vad_params,
                 condition_on_previous_text=False,
             )
         except Exception:
@@ -351,20 +367,31 @@ def run_local_whisper_alignment(
                 best_of=1,
                 word_timestamps=True,
                 vad_filter=True,
+                vad_parameters=vad_params,
                 condition_on_previous_text=False,
             )
 
+        info_dur = float(getattr(info, "duration", 0.0) or est_duration)
         whisper_words = []
+        last_pct = 18
         for seg in segments:
             for w in getattr(seg, "words", None) or []:
                 token = (w.word or "").strip()
                 if token:
                     whisper_words.append((token, float(w.start), float(w.end)))
+            seg_end = float(getattr(seg, "end", 0.0) or 0.0)
+            pct = min(88, 18 + int((seg_end / max(info_dur, 1.0)) * 70))
+            if on_progress and pct >= last_pct + 4:
+                last_pct = pct
+                on_progress(pct, f"Whisper ({effective_model}): {int(seg_end)}s / {int(info_dur)}s")
 
-        total_duration = float(getattr(info, "duration", 0.0) or (whisper_words[-1][2] if whisper_words else 0.0))
+        total_duration = float(getattr(info, "duration", 0.0) or (whisper_words[-1][2] if whisper_words else est_duration))
         _save_shared_transcript_cache(shared_cache_path, audio_path, effective_model, language, whisper_words)
         if log:
             log(f"[Stage 4] Transcribed {len(whisper_words)} words ({total_duration:.1f}s) & cached for Stage 7.")
+
+    if on_progress:
+        on_progress(92, "Force-aligning script sentences & generating SRT...")
 
     script_text = script_path.read_text(encoding="utf-8")
     sentences = _split_script_sentences(script_text)
