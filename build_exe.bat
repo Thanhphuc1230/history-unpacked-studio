@@ -6,6 +6,7 @@ taskkill /F /IM HistoryUnpackedStudio.exe >nul 2>&1
 
 echo [1/3] Building Studio Frontend (React + Vite)...
 pushd frontend
+if not exist "node_modules" call npm install
 call npm run build
 if errorlevel 1 (
   echo Frontend build failed!
@@ -14,31 +15,8 @@ if errorlevel 1 (
 )
 popd
 
-echo [2/3] Packaging 100%% standalone StudioRenderVideoAI.exe (WebView2 native)...
-.venv\Scripts\pyinstaller.exe ^
-  --noconfirm ^
-  --clean ^
-  --windowed ^
-  --onedir ^
-  --name StudioRenderVideoAI ^
-  --add-data "frontend\dist;frontend_dist" ^
-  --add-data "engine;engine" ^
-  --add-data "data\default_master_prompt.md;data" ^
-  --add-data "data\completed_topics.json;data" ^
-  --exclude-module pytest ^
-  --exclude-module _pytest ^
-  --exclude-module tkinter ^
-  --exclude-module matplotlib ^
-  --exclude-module scipy ^
-  --exclude-module IPython ^
-  --exclude-module notebook ^
-  --hidden-import uvicorn.logging ^
-  --hidden-import uvicorn.loops.auto ^
-  --hidden-import uvicorn.protocols.http.auto ^
-  --hidden-import uvicorn.protocols.websockets.auto ^
-  --hidden-import uvicorn.lifespan.on ^
-  launcher.py
-
+echo [2/3] Packaging 100%% standalone StudioRenderVideoAI.exe via StudioRenderVideoAI.spec...
+.venv\Scripts\pyinstaller.exe --noconfirm --clean StudioRenderVideoAI.spec
 if errorlevel 1 (
   echo PyInstaller build failed!
   exit /b 1

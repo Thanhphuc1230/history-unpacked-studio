@@ -21,6 +21,7 @@ data/prompt_profiles/
 projects/
 project/
 character_main/
+extension/
 
 # OS & Editor
 .DS_Store

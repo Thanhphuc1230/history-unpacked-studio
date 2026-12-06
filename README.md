@@ -1,138 +1,129 @@
-# History Unpacked Studio
+# Studio Render Video AI
 
 [![Python](https://img.shields.io/badge/Python-3.11%2B-3776AB?logo=python&logoColor=white)](https://www.python.org/)
+[![Node.js](https://img.shields.io/badge/Node.js-20%2B-339933?logo=node.js&logoColor=white)](https://nodejs.org/)
 [![React](https://img.shields.io/badge/React-18%20%2B%20TypeScript-61DAFB?logo=react&logoColor=black)](https://react.dev/)
 [![FastAPI](https://img.shields.io/badge/FastAPI-Backend-009688?logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com/)
 [![Windows](https://img.shields.io/badge/Desktop-Windows%20.exe%20(WebView2)-0078D6?logo=windows&logoColor=white)](https://developer.microsoft.com/en-us/microsoft-edge/webview2/)
 
-**History Unpacked Studio** is a 100% self-contained Windows desktop application that automates end-to-end English educational YouTube video production using a **GitHub Actions–style 9-stage pipeline**.
+**Studio Render Video AI** là phần mềm desktop Windows độc lập (All-in-One) giúp tự động hóa trọn bộ quy trình sản xuất video YouTube giáo dục hoạt hình doodle 2D theo **9 giai đoạn kiểu GitHub Actions** — hỗ trợ cả **Tiếng Anh (EN)** và **Tiếng Việt (VI)** riêng cho từng dự án.
 
-Pick a channel Master Prompt and a topic → click **Run Full Auto** → get a finished **1080p YouTube MP4** (`bt709`, `-14 LUFS`), synced **English `.srt` subtitles**, a **9:16 Promo YouTube Short**, a **0–100 YouTube Upload Readiness Audit**, and a **1-click Copy SEO pack**.
-
----
-
-## Key Features
-
-- **GitHub Actions–Style Pipeline Workbench**: 9 connected stages with live status, elapsed time, collapsible WebSocket log console, pause/stop, and **Re-run from any step** (`pipeline_state.json`).
-- **2-Pass Retention Script Engine + Gate 1 QA**: Drafts 1,700–2,200 word 2nd-person English narration with real studies/archaeological sites, then runs a Retention Doctor rewrite (open loops every 45–60s, sensory immersion, contrast twists) and audits via bundled `analyze_script.py`.
-- **Expressive Narration Voice Studio** *(fixes flat/monotone TTS)*:
-  - **Gemini Expressive TTS** (`gemini-2.5-flash-preview-tts`) with custom documentary style direction via Google AI Studio.
-  - **Dynamic Edge-TTS Pro** (free fallback) with sentence-level rate/pitch/pause prosody and FFmpeg broadcast EQ/compression.
-  - Built-in **15-second Hook Voice Preview** right inside Settings.
-- **Local `faster-whisper` Force-Alignment**: Runs 100% locally (no Whisper Web upload), caches the model in memory, and force-aligns timestamps to the exact ground-truth English script for zero spelling hallucinations.
-- **Auto-Batch Image Prompts & `h2dev_flow` Bridge**: Automatically generates 16:9 hand-drawn doodle prompts in batches of 20 (eliminating manual `"next / yes"` loops), exports `flow_queue_<slug>.txt` for **Google Flow (Nano Banana 2.1)** via `h2dev_flow`, watches `Downloads/<slug>/`, auto-imports & fixes filenames, and resumes building automatically.
-- **In-Process Clean, Lint & 1080p YouTube Render**: Removes Gemini/AI watermarks (`clean_watermarks.py`), runs Gate 2 QA (`check_images.py` + `build_video.py --lint`), renders `output.mp4` + `output.srt`, and verifies `ffprobe` (`1920x1080`, `bt709`, `-14 LUFS`).
-- **Auto 9:16 Promo YouTube Short (`short_promo.mp4`)**: Selects the highest-retention 35–55s hook/twist, renders a vertical 1080×1920 Short (auto GPU encoder: NVENC/QSV/AMF fallback to `libx264`) with burned-in English captions, curiosity headline banner, and channel CTA.
-- **Gate 4–5 YouTube Upload Auditor & SEO Pack**: Scores upload readiness (`0–100`), checks 0–30s hook & English subtitles, writes `qa_report.md`, and generates 3 viral title options, description with chapters & hashtags, comma-separated SEO tags, and a Google Flow thumbnail prompt.
-- **Bilingual UI (Tiếng Việt / English) + Onboarding Guide**: Clean Editorial Studio Workbench UI (Light & Dark themes) with startup walkthrough modal and 1-click language switching in Settings.
+> **Extension đồng hành bắt buộc cho Giai đoạn 6 (Tạo & tải ảnh hàng loạt trên Google Flow):**  
+> 👉 **[Bulk Image for Google Flow (h2dev_flow)](https://github.com/Thanhphuc1230/Bulk-image-for-google-flow)** *(tự động tải sẵn vào thư mục `extension\` khi chạy `setup_and_run.bat`)*
 
 ---
 
-## Pipeline Architecture
+## Chạy nhanh trên máy mới / Quán Net (All-in-One)
 
-```mermaid
-flowchart LR
-    S1["1. Topic"] --> S2["2. 2-Pass Script<br/>+ Gate 1 QA"]
-    S2 --> S3["3. Expressive<br/>Voice Studio"]
-    S3 --> S4["4. Local Whisper<br/>+ EN SRT"]
-    S4 --> S5["5. Auto-Batch<br/>Prompts (x20)"]
-    S5 --> S6["6. Google Flow<br/>Auto-Watcher"]
-    S6 --> S7["7. Clean + Lint<br/>+ Build 1080p"]
-    S7 --> S8["8. Auto Promo<br/>Short (9:16)"]
-    S8 --> S9["9. YT Auditor<br/>+ SEO Pack"]
-```
+### Cách 1: Clone repo & chạy 1-Click All-in-One (Khuyên dùng)
 
----
-
-## Project Structure
-
-```text
-studio-app/
-├── backend/                  # FastAPI + WebSocket server, orchestrator & providers
-│   ├── main.py               # API server & pywebview WebView2 desktop launcher
-│   ├── config.py             # Self-contained settings & prompt profile manager
-│   ├── engine_runner.py      # In-process runner for bundled engine/QA scripts
-│   ├── pipeline/             # Stages 1–9 (topics, script, voice, align, prompts, build, shorts, audit_meta)
-│   └── providers/            # Gemini AI Studio client, Dynamic Edge-TTS Pro, h2dev_flow bridge
-├── engine/                   # Bundled video & QA engine (100% self-contained)
-│   ├── build_video.py
-│   ├── clean_watermarks.py
-│   ├── gemini_watermark_mask.npy
-│   └── qa/                   # analyze_script.py, check_images.py, analyze_video_pacing.py
-├── frontend/                 # React 18 + TypeScript + Vite + Tailwind CSS Workbench UI
-├── data/                     # Default Master Prompt (settings & profiles stored locally, gitignored)
-├── tests/                    # Automated pytest suite
-├── launcher.py               # PyInstaller entry point
-├── build_exe.bat             # Build React UI + standalone Windows .exe
-└── run_studio.bat            # Launch desktop app
-```
-
----
-
-## Requirements
-
-- **Windows 10 / 11** (Edge WebView2 runtime built-in)
-- **FFmpeg & FFprobe** available on `PATH`
-- **Python 3.11+** & **Node.js 20+** *(only needed for development or building `.exe` from source)*
-- **Google AI Studio API Key** (Gemini Pro / Flash)
-
----
-
-## Quick Start (Development)
+Mở **PowerShell** hoặc **CMD** tại ổ đĩa muốn lưu (ví dụ ổ `D:\`), gõ:
 
 ```powershell
-# 1. Create virtualenv & install Python dependencies
-python -m venv .venv
-.\.venv\Scripts\python.exe -m pip install -r requirements.txt
-
-# 2. Build Frontend UI
-cd frontend
-npm install
-npm run build
-cd ..
-
-# 3. Launch Desktop App
-.\run_studio.bat
+git clone https://github.com/Thanhphuc1230/history-unpacked-studio.git
+cd history-unpacked-studio
+.\setup_and_run.bat
 ```
 
-## Build Standalone Windows `.exe`
+File `setup_and_run.bat` sẽ **tự động làm hết mọi thứ từ A–Z**:
+1. Kiểm tra & tự cài **Python 3.12**, **Node.js LTS**, **FFmpeg** qua `winget` (nếu máy chưa có).
+2. Tự tạo môi trường ảo `.venv` và cài toàn bộ thư viện trong `requirements.txt`.
+3. Tự build giao diện Web (`frontend/dist`).
+4. Tự tải sẵn Extension **[Bulk-image-for-google-flow](https://github.com/Thanhphuc1230/Bulk-image-for-google-flow)** vào thư mục `extension\`.
+5. Tự động mở ngay **Studio Render Video AI**.
 
-```bat
-build_exe.bat
-```
+### Cách 2: Mang USB ra Quán Net (Mở chạy trong 3 giây, không cần cài Python/Node)
 
-Output executable: `dist\HistoryUnpackedStudio\HistoryUnpackedStudio.exe`  
-You can copy the entire `dist\HistoryUnpackedStudio\` folder to any Windows PC with FFmpeg — no Python installation required.
+Nếu bạn đã build sẵn bản đóng gói tại máy nhà bằng `build_exe.bat`:
+1. Copy thư mục `dist\StudioRenderVideoAI\` và thư mục Extension `Bulk-image-for-google-flow` vào USB.
+2. Ra quán net, nếu máy chưa có FFmpeg thì mở PowerShell chạy đúng 1 lệnh:
+   ```powershell
+   winget install -e --id Gyan.FFmpeg
+   ```
+3. Mở thẳng **`StudioRenderVideoAI.exe`** là chạy được ngay (nhớ nhập Gemini API Key trong tab **Cài đặt**).
 
 ---
 
-## Running Tests
+## Cài đặt thủ công các công cụ (Nếu máy Net tắt `winget`)
+
+Nếu máy bạn không có `winget`, chỉ cần tải & cài 4 phần mềm miễn phí sau (nhớ tích **Add to PATH** khi cài Python):
+
+| Công cụ | Yêu cầu | Link tải chính thức |
+|---|---|---|
+| **Python** | 3.11 – 3.14 *(tích "Add python.exe to PATH")* | https://www.python.org/downloads/ |
+| **Node.js** | v20 LTS trở lên | https://nodejs.org/ |
+| **FFmpeg** | Bản `full_build` (thêm thư mục `bin\` vào PATH) | https://www.gyan.dev/ffmpeg/builds/ |
+| **Git** | Bản Windows 64-bit | https://git-scm.com/downloads/win |
+
+Sau khi cài xong, chạy lại `.\setup_and_run.bat` là hoàn tất.
+
+---
+
+## Cài & Dùng Extension Google Flow (Chạy song song nhiều dự án)
+
+1. Link kho mã nguồn Extension: **[https://github.com/Thanhphuc1230/Bulk-image-for-google-flow](https://github.com/Thanhphuc1230/Bulk-image-for-google-flow)**  
+   *(Nếu bạn đã chạy `setup_and_run.bat`, extension đã nằm sẵn trong thư mục `extension\` ngay trong repo này.)*
+2. Mở **Chrome** hoặc **Microsoft Edge** → vào `chrome://extensions` (hoặc `edge://extensions`).
+3. Bật **Chế độ dành cho nhà phát triển (Developer mode)** góc trên phải → bấm **Tải tiện ích đã giải nén (Load unpacked)** → chọn thư mục `extension\`.
+4. Mở trang **Google Flow** → mở Side Panel của extension **Bulk Image for Google Flow**:
+   - **QUAN TRỌNG:** Tại ô nhập prompt dưới cùng của Google Flow, **TẮT nút gạt hình ngôi sao ✨ (Chế độ Tác nhân / Agent Mode)** để Flow hiện chế độ tạo **Hình ảnh (Nano Banana 2.1 · 16:9 · x1)**.
+   - Kéo thả file `projects\<tên-dự-án>\src\image_prompts_<tên-dự-án>.txt` vào extension.
+   - Bấm nút **Copy** tên thư mục trong Studio rồi dán vào ô **"Thư mục con (trong Downloads)"** trên extension → bấm **Bắt đầu**.
+5. **Mẹo chạy song song 2–4 dự án cùng lúc ở máy mạnh / quán net:**
+   - Mở **nhiều Chrome Profile riêng biệt** (hoặc 1 bên **Chrome** + 1 bên **Edge**), cài extension vào từng Profile và đăng nhập mỗi Profile 1 tài khoản Google khác nhau.
+   - Mỗi cửa sổ chạy 1 dự án riêng (`Downloads\<project_1>`, `Downloads\<project_2>`), Studio sẽ tự động nhận diện & đồng bộ riêng từng dự án không bị lẫn ảnh.
+
+---
+
+## Tính năng nổi bật
+
+- **Quy trình 9 giai đoạn tự động hóa kiểu GitHub Actions:**
+  ```mermaid
+  flowchart LR
+      S1["1. Topic"] --> S2["2. 2-Pass Script<br/>+ Gate 1 QA"]
+      S2 --> S3["3. Voice Studio<br/>(EN / VI)"]
+      S3 --> S4["4. Local Whisper<br/>+ SRT (Cached)"]
+      S4 --> S5["5. Auto-Batch<br/>Prompts (x20)"]
+      S5 --> S6["6. Google Flow<br/>Auto-Watcher"]
+      S6 --> S7["7. Clean + Lint<br/>+ Build 1080p"]
+      S7 --> S8["8. Auto Promo<br/>Short (9:16)"]
+      S8 --> S9["9. YT Auditor<br/>+ SEO Pack"]
+  ```
+- **Hỗ trợ đa ngôn ngữ (Tiếng Anh & Tiếng Việt) riêng cho từng dự án:** Chọn ngôn ngữ (`EN` / `VI`), công cụ giọng đọc (`Gemini 3.8 Flash TTS` hoặc `Dynamic Edge-TTS Pro` với giọng `vi-VN-NamMinhNeural` / `vi-VN-HoaiMyNeural`) và **Nghe thử** ngay lúc tạo dự án mới. Tự động phát hiện khi dán Master Prompt tiếng Việt.
+- **2-Pass Retention Script Engine (Chống lặp khuôn AI):** Tự động cấm các câu sáo rỗng, hạ cấp độ từ vựng thân thiện dễ hiểu, giữ chặt ngôi thứ 2, xóa sạch markdown `*...*` và kiểm tra Gate 1 bằng `analyze_script.py`.
+- **Local `faster-whisper` tối ưu tốc độ (`BatchedInferencePipeline`):** Chạy 100% cục bộ, tự giữ nguyên dấu tiếng Việt khi force-align, tự động tách slide tĩnh > 7.5 giây (chống buồn ngủ), và **chia sẻ cache `output.mp4.transcript.json`** sang Giai đoạn 7 (tiết kiệm 5–6 phút mỗi video).
+- **Build 1080p chuẩn YouTube chạy ngầm hoàn toàn (không nháy CMD):** Tự xóa watermark Gemini (`clean_watermarks.py`), kiểm tra Gate 2 (`check_images.py` + `build_video.py --lint`), render GPU (`h264_qsv` / `h264_nvenc` / `libx264`) chuẩn `1920x1080`, `bt709`, `-14 LUFS`, và tự cắt **Promo Short 9:16** (`short_promo.mp4`).
+- **3 giao diện (Sáng / Tối / Theo hệ thống) & Song ngữ Việt/Anh**, kèm phím tắt tạo Shortcut Desktop (`build_exe.bat`).
+
+---
+
+## Đóng gói file `.exe` độc lập & Chạy Test
 
 ```powershell
+# Đóng gói StudioRenderVideoAI.exe + tự tạo Shortcut ngoài Desktop
+.\build_exe.bat
+
+# Chạy bộ kiểm thử tự động (14 unit tests)
 .\.venv\Scripts\python.exe -m pytest -v tests/test_studio.py
 ```
 
 ---
 
-## Output Layout per Video (`projects/<slug>/`)
+## Cấu trúc thư mục
 
 ```text
-projects/<slug>/
-├── pipeline_state.json                # Full 9-stage state & console logs
-├── qa_report.md                       # 5-Gate QA & YouTube Upload Readiness report
-├── src/
-│   ├── script_<slug>.txt              # 2-Pass retention-polished English script
-│   ├── voice.mp3                      # Expressive narration track
-│   ├── timestamped_script_<slug>.txt  # Local Whisper force-aligned [MM:SS] lines
-│   ├── image_prompts_<slug>.txt       # Full 16:9 doodle prompts
-│   ├── flow_queue_<slug>.txt          # 1-click queue file for h2dev_flow
-│   ├── image/                         # Raw frames synced from Google Flow
-│   └── image_clean/                   # Watermark-free frames
-└── out/
-    ├── output.mp4                     # Final 1920x1080 bt709 -14 LUFS YouTube video
-    ├── output.srt                     # Clean synced English subtitles
-    ├── short_promo.mp4                # 1080x1920 9:16 Promo YouTube Short
-    ├── short_metadata.json            # Short title, description & #shorts hashtags
-    ├── youtube_metadata.json          # Viral titles, description, tags & thumbnail prompt
-    └── youtube_audit.json             # Gate 4–5 pacing, ffprobe & YouTube audit JSON
+history-unpacked-studio/
+├── setup_and_run.bat         # 1-Click All-in-One: tự cài môi trường + tải Extension + mở app
+├── build_exe.bat             # Build React UI + đóng gói StudioRenderVideoAI.exe + tạo Shortcut Desktop
+├── run_studio.bat            # Khởi chạy nhanh app
+├── StudioRenderVideoAI.spec  # Cấu hình PyInstaller (đã nhúng sẵn faster_whisper VAD & certifi)
+├── backend/                  # FastAPI + WebSocket server, 9-stage orchestrator & AI/TTS providers
+├── engine/                   # Bộ render video & QA đóng gói sẵn (build_video.py, clean_watermarks.py, qa/)
+├── frontend/                 # Giao diện React 18 + TypeScript + Vite + Tailwind CSS
+├── data/                     # Master Prompt mặc định & danh sách chủ đề đã hoàn thành
+├── extension/                # (Tự tải khi chạy setup_and_run.bat) Bulk-image-for-google-flow
+├── projects/                 # Thư mục lưu các dự án video (tự động tạo, không đẩy lên Git)
+└── tests/                    # Bộ test tự động pytest
 ```
+
+> **Lưu ý bảo mật:** API Key và cài đặt cá nhân được lưu riêng tại `%APPDATA%\HistoryUnpackedStudio\studio_settings.json` (nằm ngoài repo, không bao giờ bị đẩy lên Git). Khi đổi sang máy mới / quán net, bạn chỉ cần mở tab **Cài đặt** và dán API Key của mình vào là dùng ngay.
