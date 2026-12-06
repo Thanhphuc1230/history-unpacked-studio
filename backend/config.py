@@ -76,7 +76,7 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     "anthropic_model": "claude-sonnet-4-5",
     "cli_agent_command": "agy -p",
     # Expressive Voice Studio
-    "tts_engine": "gemini_tts",  # "gemini_tts" | "edge_tts_pro"
+    "tts_engine": "gemini_tts",  # "gemini_tts" | "vieneu_tts" | "edge_tts_pro"
     "gemini_tts_model": "gemini-3.8-flash-tts",
     "gemini_tts_voice": "Charon",
     "gemini_tts_style": (
@@ -85,6 +85,9 @@ DEFAULT_SETTINGS: dict[str, Any] = {
         "Add subtle vocal intrigue on questions, slight tension before counterintuitive twists, "
         "and brief natural pauses between dramatic shifts."
     ),
+    "vieneu_api_key": "",
+    "vieneu_tts_voice": "son-ky",
+    "vieneu_tts_emotion": "storytelling",
     "edge_tts_voice": "en-US-AndrewNeural",
     # Local Whisper & Flow Bridge
     "whisper_model": "tiny.en",

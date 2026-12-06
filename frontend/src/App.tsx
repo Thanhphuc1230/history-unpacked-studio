@@ -244,7 +244,9 @@ export default function App() {
             profiles={profiles}
             defaultTtsEngine={settings?.tts_engine || "gemini_tts"}
             defaultGeminiVoice={settings?.gemini_tts_voice || "Charon"}
+            defaultVieneuVoice={settings?.vieneu_tts_voice || "son-ky"}
             defaultEdgeVoice={settings?.edge_tts_voice || "en-US-AndrewMultilingualNeural"}
+            hasVieneuKey={Boolean(settings?.vieneu_api_key)}
             hasApiKey={Boolean(
               settings?.ai_provider === "openai_compat"
                 ? settings.openai_base_url

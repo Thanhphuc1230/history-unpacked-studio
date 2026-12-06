@@ -129,10 +129,13 @@ export interface StudioSettings {
   anthropic_api_key: string;
   anthropic_model: string;
   cli_agent_command: string;
-  tts_engine: "gemini_tts" | "edge_tts_pro";
+  tts_engine: "gemini_tts" | "vieneu_tts" | "edge_tts_pro";
   gemini_tts_model: string;
   gemini_tts_voice: string;
   gemini_tts_style: string;
+  vieneu_api_key?: string;
+  vieneu_tts_voice?: string;
+  vieneu_tts_emotion?: string;
   edge_tts_voice: string;
   whisper_model: string;
   whisper_device: string;

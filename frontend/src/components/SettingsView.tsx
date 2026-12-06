@@ -11,6 +11,18 @@ interface Props {
 }
 
 const GEMINI_VOICES = ["Charon", "Fenrir", "Orus", "Puck", "Kore", "Zephyr"];
+const VIENEU_VOICES = [
+  { id: "son-ky", label: "Sơn Kỳ (Nam · Bắc · Trầm ấm, kể chuyện)" },
+  { id: "thien-minh", label: "Thiện Minh (Nam · Bắc · Truyền cảm)" },
+  { id: "ta-nien", label: "Tạ Niên (Nam · Bắc · Dẫn dắt tài liệu)" },
+  { id: "dang-quan", label: "Đăng Quân (Nam · Nam · Review & giải thích)" },
+  { id: "son-tuong", label: "Sơn Tường (Nam · Nam · Trầm ấm)" },
+  { id: "bich-ngoc", label: "Bích Ngọc (Nữ · Bắc · Kể chuyện hay)" },
+  { id: "ta-thanh-an", label: "Tạ Thanh An (Nữ · Bắc · Tự nhiên)" },
+  { id: "ai-cuc", label: "Ái Cúc (Nữ · Bắc · Tâm sự, podcast)" },
+  { id: "tuong-vy", label: "Tưởng Vy (Nữ · Nam · Ngọt ngào, gần gũi)" },
+  { id: "yen-nhi-hue", label: "Yến Nhi (Nữ · Miền Trung · Ấm áp)" },
+];
 const EDGE_VOICES = [
   "en-US-AndrewNeural",
   "en-US-BrianNeural",
@@ -50,9 +62,17 @@ export const SettingsView: React.FC<Props> = ({ lang, settings, onSaved }) => {
     try {
       await api.saveSettings(form);
       const url = await api.previewVoice({
-        text: "You wake up when your body is ready. No alarm, no schedule. For 99% of human history, this wasn't a hypothetical. Sounds peaceful, right? Here's the catch.",
+        text:
+          form.tts_engine === "vieneu_tts"
+            ? "Bạn vừa đặt lưng xuống giường, tắt đèn, và bỗng nhiên não bạn tua lại một câu nói ngớ ngẩn từ năm năm trước."
+            : "You wake up when your body is ready. No alarm, no schedule. For 99% of human history, this wasn't a hypothetical. Sounds peaceful, right? Here's the catch.",
         tts_engine: form.tts_engine,
-        voice: form.tts_engine === "gemini_tts" ? form.gemini_tts_voice : form.edge_tts_voice,
+        voice:
+          form.tts_engine === "vieneu_tts"
+            ? form.vieneu_tts_voice || "son-ky"
+            : form.tts_engine === "gemini_tts"
+            ? form.gemini_tts_voice
+            : form.edge_tts_voice,
         style: form.gemini_tts_style,
       });
       setPreviewUrl(url);
@@ -355,13 +375,26 @@ export const SettingsView: React.FC<Props> = ({ lang, settings, onSaved }) => {
               onChange={(e) => setForm({ ...form, tts_engine: e.target.value as any })}
               className="w-full px-3 py-2 text-xs rounded-md border border-line dark:border-graphite-line bg-paper dark:bg-graphite"
             >
+              <option value="vieneu_tts">VieNeu v4 TTS (Giọng Việt Pro · 5 Nam 5 Nữ)</option>
               <option value="gemini_tts">Gemini Expressive TTS (AI Studio)</option>
               <option value="edge_tts_pro">Dynamic Edge-TTS Pro (Free)</option>
             </select>
           </div>
           <div className="space-y-1">
             <label className="text-xs font-medium">{t.voiceLabel}</label>
-            {form.tts_engine === "gemini_tts" ? (
+            {form.tts_engine === "vieneu_tts" ? (
+              <select
+                value={form.vieneu_tts_voice || "son-ky"}
+                onChange={(e) => setForm({ ...form, vieneu_tts_voice: e.target.value })}
+                className="w-full px-3 py-2 text-xs rounded-md border border-line dark:border-graphite-line bg-paper dark:bg-graphite"
+              >
+                {VIENEU_VOICES.map((v) => (
+                  <option key={v.id} value={v.id}>
+                    {v.label}
+                  </option>
+                ))}
+              </select>
+            ) : form.tts_engine === "gemini_tts" ? (
               <select
                 value={form.gemini_tts_voice}
                 onChange={(e) => setForm({ ...form, gemini_tts_voice: e.target.value })}
@@ -387,6 +420,21 @@ export const SettingsView: React.FC<Props> = ({ lang, settings, onSaved }) => {
               </select>
             )}
           </div>
+        </div>
+
+        <div className="space-y-1">
+          <label className="text-xs font-medium text-ink dark:text-stone-200">
+            {activeLang === "vi"
+              ? "VieNeu API Key (Giọng Việt v4 — api.vieneu.io)"
+              : "VieNeu API Key (Vietnamese v4 TTS — api.vieneu.io)"}
+          </label>
+          <input
+            type="password"
+            value={form.vieneu_api_key || ""}
+            onChange={(e) => setForm({ ...form, vieneu_api_key: e.target.value })}
+            placeholder="vn_sk_..."
+            className="w-full px-3 py-2 text-xs font-mono rounded-md border border-line dark:border-graphite-line bg-paper dark:bg-graphite"
+          />
         </div>
 
         {form.tts_engine === "gemini_tts" && (

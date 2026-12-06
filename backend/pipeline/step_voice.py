@@ -8,6 +8,7 @@ from typing import Any, Callable
 
 from backend.providers.edge_tts_pro import synthesize_dynamic_edge_tts
 from backend.providers.gemini_client import GeminiClient
+from backend.providers.vieneu_tts import DEFAULT_VIENEU_VOICE, synthesize_vieneu_tts
 
 
 def probe_duration_sec(audio_path: Path) -> float:
@@ -51,7 +52,21 @@ def generate_voiceover(
         if log:
             log(f"[Stage 3] {msg}")
 
-    if engine == "gemini_tts":
+    if engine == "vieneu_tts":
+        api_key = settings.get("vieneu_api_key", "")
+        voice = voice_override or settings.get("vieneu_tts_voice", DEFAULT_VIENEU_VOICE)
+        emotion = settings.get("vieneu_tts_emotion", "storytelling")
+        if log:
+            log(f"[Stage 3] Generating expressive Vietnamese voice with VieNeu v4 ({voice}, {emotion})...")
+        synthesize_vieneu_tts(
+            script_text,
+            output_mp3,
+            api_key,
+            voice=voice,
+            emotion=emotion,
+            on_progress=_prog,
+        )
+    elif engine == "gemini_tts":
         api_key = settings.get("gemini_api_key", "")
         model = settings.get("gemini_tts_model", "gemini-3.8-flash-tts")
         voice = voice_override or settings.get("gemini_tts_voice", "Charon")
@@ -76,19 +91,37 @@ def generate_voiceover(
         except Exception as exc:
             err_s = str(exc).lower()
             if any(k in err_s for k in ("429", "503", "resource_exhausted", "unavailable", "timeout", "timed out")):
-                fallback_voice = default_edge_voice
-                if log:
-                    log(
-                        f"[Stage 3] Gemini TTS hit quota/timeout ({str(exc)[:100]}). "
-                        f"Auto-falling back to Dynamic Edge-TTS Pro ({fallback_voice})..."
+                vieneu_key = (settings.get("vieneu_api_key") or "").strip()
+                if language == "vi" and vieneu_key:
+                    fb_voice = settings.get("vieneu_tts_voice", DEFAULT_VIENEU_VOICE)
+                    if log:
+                        log(
+                            f"[Stage 3] Gemini TTS hit quota/timeout ({str(exc)[:100]}). "
+                            f"Auto-falling back to VieNeu v4 ({fb_voice})..."
+                        )
+                    engine = "vieneu_tts (fallback)"
+                    synthesize_vieneu_tts(
+                        script_text,
+                        output_mp3,
+                        vieneu_key,
+                        voice=fb_voice,
+                        emotion=settings.get("vieneu_tts_emotion", "storytelling"),
+                        on_progress=_prog,
                     )
-                engine = "edge_tts_pro (fallback)"
-                synthesize_dynamic_edge_tts(
-                    script_text,
-                    output_mp3,
-                    voice=fallback_voice,
-                    on_progress=_prog,
-                )
+                else:
+                    fallback_voice = default_edge_voice
+                    if log:
+                        log(
+                            f"[Stage 3] Gemini TTS hit quota/timeout ({str(exc)[:100]}). "
+                            f"Auto-falling back to Dynamic Edge-TTS Pro ({fallback_voice})..."
+                        )
+                    engine = "edge_tts_pro (fallback)"
+                    synthesize_dynamic_edge_tts(
+                        script_text,
+                        output_mp3,
+                        voice=fallback_voice,
+                        on_progress=_prog,
+                    )
             else:
                 raise
     else:
