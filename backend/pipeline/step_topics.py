@@ -64,8 +64,9 @@ All 5 new ideas MUST explore completely fresh, distinct topics and angles (do NO
 {extra}
 {avoid_block}
 
-QUY TẮC NGÔN NGỮ BẮT BUỘC:
+QUY TẮC NGÔN NGỮ & TIÊU ĐỀ VIRAL BẮT BUỘC:
 - Toàn bộ "title", "angle", và "hook_preview" PHẢI viết 100% bằng TIẾNG VIỆT tự nhiên, cuốn hút, kích thích tò mò (TUYỆT ĐỐI KHÔNG viết tiếng Anh).
+- TRONG MỖI TIÊU ĐỀ ("title"), PHẢI nhấn mạnh 1–2 từ khóa cảm xúc đắt giá bằng CHỮ IN HOA để kéo CTR cực mạnh (vd: "Những Cách Sinh Tồn ĐIÊN RỒ NHẤT Của Người Cổ Đại", "Chuyện Gì Xảy Ra Khi Bạn BỎ CÀ PHÊ 30 Ngày?", "Sự Thật ĐÁNG SỢ Đằng Sau Giấc Ngủ Lúc 2 Giờ Sáng").
 - "slug" viết bằng chữ thường không dấu nối bằng dấu gạch dưới (4-7 từ, vd: tai_sao_nao_nhac_ky_uc_xau_ho).
 
 Trả về ĐÚNG 1 mảng JSON gồm 5 object, mỗi object có các trường:
@@ -81,8 +82,9 @@ Chỉ trả về mảng JSON hợp lệ, không thêm chữ thừa."""
 {avoid_block}
 
 Generate exactly 5 high-CTR, viral English YouTube video topic ideas matching the Channel DNA and Proven Viral Topic Angles in your system instructions.
+TITLE CTR RULE: Every "title" MUST capitalize 1–2 explosive power words in ALL-CAPS for maximum scroll-stopping contrast (e.g., "The CRAZIEST Survival Methods Used by Ancient Humans", "How Ancient Humans Survived WITHOUT Fire", "Why You Wouldn't Last 24 HOURS in the Ice Age").
 Return a JSON array of 5 objects, each with:
-- "title": Curiosity-driven English title (< 70 chars)
+- "title": High-CTR curiosity-driven English title (< 70 chars) with 1–2 strategic ALL-CAPS power words
 - "angle": Short label of the viral angle (e.g., "Survival Hook", "Everyday Taboo", "Counterintuitive Twist", "POV Scenario", "What If")
 - "hook_preview": A punchy 1-sentence 2nd-person opening hook preview ("You wake up...")
 - "slug": Short lowercase_underscore_slug (4-7 words max)

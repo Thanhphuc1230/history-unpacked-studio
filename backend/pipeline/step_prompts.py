@@ -224,13 +224,14 @@ def _generate_thumbnail_prompts(
     if log:
         log("[Stage 5] Generating 2 high-CTR YouTube Thumbnail prompts ([THUMB01], [THUMB02])...")
 
-    thumb_prompt = f"""Based on this video's opening hook, write EXACTLY 2 ultra-high-CTR YouTube Thumbnail prompts for Google Flow (Nano Banana 2.1):
-- Line 1 MUST start with `[THUMB01] ` — Concept A (Shock / Curiosity Close-Up): giant close-up of our main spiky red-haired stick figure wearing oversized round black-rimmed glasses and plain white t-shirt with wide shocked eyes facing an iconic dramatic danger/mystery from the topic, with HUGE bold 2-3 word ALL-CAPS hand-lettered text (RED or WHITE on dark color) in the upper half.
-- Line 2 MUST start with `[THUMB02] ` — Concept B (Bold Contrast / Split-Screen or Survival Visual): striking high-contrast flat color composition (orange/dark navy or red/cream split) contrasting ancient survival vs modern reaction, with HUGE bold 2-3 word ALL-CAPS hand-lettered text and a bold red arrow or red X.
+    thumb_prompt = f"""Based on this video's opening hook, write EXACTLY 2 ultra-high-CTR YouTube Thumbnail prompts for Google Flow (Nano Banana 2.1), modeled on 2.6M-view viral educational doodle thumbnails:
+- Line 1 MUST start with `[THUMB01] ` — Concept A (Cutaway / Stark Visual Contrast, 2.6M-view style): A striking hand-drawn cross-section or before/after visual contrast (e.g., freezing blue danger outside vs warm glowing orange campfire shelter inside, or dramatic visual comparison) with GIANT BOLD BRIGHT-YELLOW (#FFD700) ALL-CAPS numbers or 2–3 explosive words with THICK BLACK OUTLINE (e.g., "-40°" vs "+20°", "0% CHANCE", "TOXIC vs SAFE") placed cleanly in opposite corners for instant mobile readability.
+- Line 2 MUST start with `[THUMB02] ` — Concept B (Giant Top-Banner Curiosity Hook, 276K-view style): Dramatic high-contrast scene featuring our chalk-white stick figure(s) reacting in shock/wonder to the video's core mystery/method, with a MASSIVE BOLD BRIGHT-YELLOW (#FFD700) ALL-CAPS 3–4 WORD HOOK BANNER spanning the top (e.g., "THEY LIVED IN THIS", "THEY ATE THIS", "NOBODY SURVIVED", "DON'T DO THIS") with THICK BLACK MARKER OUTLINE.
 
 RULES:
 - Every line MUST include `{STYLE_ANCHOR}` right after `[THUMB01]` / `[THUMB02]` and end with `{STYLE_LOCK}`
-- Copy the exact chalk-white circular head + spiky bright red hair + oversized round black-rimmed glasses + plain white t-shirt character lock.
+- Copy the exact chalk-white circular head + spiky bright red hair + oversized round black-rimmed glasses + plain white t-shirt character lock when showing "you", or messy brown hair + brown tunic for ancient humans.
+- Keep on-thumbnail text strictly 2–4 MASSIVE ALL-CAPS words (or stark numbers) in BRIGHT YELLOW with thick black outline — NEVER long sentences or tiny text.
 - Output ONLY the 2 lines, no markdown fences, no commentary.
 
 VIDEO OPENING HOOK:

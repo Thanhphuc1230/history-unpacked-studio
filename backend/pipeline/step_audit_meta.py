@@ -124,11 +124,15 @@ Return ONLY valid JSON with two top-level keys: "audit" and "seo":
     "ai_disclosure_note": "brief practical YouTube upload compliance note"
   }},
   "seo": {{
-    "viral_titles": ["Best Title (<70 chars)", "Alternative Curiosity Title", "Alternative POV/Survival Title"],
-    "recommended_title": "Best Title (<70 chars)",
-    "description": "Full YouTube description: 2-3 sentence hook, 3-4 sentence summary in 2nd-person, simple timestamp chapters, CTA line, and 18-22 hashtags on the last line",
-    "tags": "30-40 comma-separated SEO keywords (no # symbols)",
-    "thumbnail_prompt": "One detailed Google Flow (Nano Banana 2.1) 16:9 hand-drawn 2D doodle thumbnail prompt with high visual contrast and 2-3 bold hand-lettered words"
+    "viral_titles": [
+      "Option 1 (Recommended — 2.6M-view Power-Word ALL-CAPS style, <70 chars): Title Case with 1-2 explosive ALL-CAPS power words like CRAZIEST, DEADLIEST, WITHOUT, NEVER, ACTUALLY (or Vietnamese equivalents like ĐIÊN RỒ NHẤT, KHÔNG NGỜ, ĐÁNG SỢ)",
+      "Option 2 (276K-view FULL ALL-CAPS Impact style, <70 chars): FULL UPPERCASE high-impact scroll-stopping title",
+      "Option 3 (Curiosity Gap / POV style, <70 chars): Direct 2nd-person or superlative curiosity hook with 1 ALL-CAPS power word"
+    ],
+    "recommended_title": "Option 1 (the strongest high-CTR title with strategic ALL-CAPS power words, <70 chars)",
+    "description": "Full YouTube SEO description: MUST open with a direct search-friendly curiosity question matching the core topic (e.g., 'How did ancient humans ... without ...?'), followed by a 2-3 sentence intrigue hook, 3-4 sentence summary in 2nd-person, simple timestamp chapters, CTA line, and 18-22 relevant hashtags on the last line",
+    "tags": "30-40 comma-separated high-search-volume SEO keywords (mix broad + long-tail phrases, no # symbols)",
+    "thumbnail_prompt": "One detailed Google Flow (Nano Banana 2.1) 16:9 hand-drawn 2D doodle thumbnail prompt with stark visual contrast (cutaway or shock reaction) and GIANT BOLD BRIGHT-YELLOW (#FFD700) ALL-CAPS text with thick black outline (strictly 2-4 punchy words or stark contrast numbers like '-40°' vs '+20°' or 'THEY LIVED IN THIS')"
   }}
 }}"""
         meta_dna, saved_tok = distill_master_prompt(master_prompt, "metadata")
