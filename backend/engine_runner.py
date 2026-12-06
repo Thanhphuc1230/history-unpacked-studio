@@ -4,12 +4,36 @@ from __future__ import annotations
 
 import io
 import runpy
+import subprocess
 import sys
 import threading
 from pathlib import Path
 from typing import Callable
 
 _RUN_LOCK = threading.Lock()
+
+
+def install_windows_no_window_patch() -> None:
+    """On Windows, ensure child subprocesses (ffmpeg/ffprobe/etc.) never pop up CMD windows."""
+    if sys.platform != "win32":
+        return
+    if getattr(subprocess.Popen, "_studio_no_window_patched", False):
+        return
+    no_window = getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000)
+    new_console = getattr(subprocess, "CREATE_NEW_CONSOLE", 0x00000010)
+    _orig_init = subprocess.Popen.__init__
+
+    def _patched_init(self, *args, **kwargs):  # type: ignore[no-untyped-def]
+        flags = kwargs.get("creationflags", 0) or 0
+        if not (flags & new_console):
+            kwargs["creationflags"] = flags | no_window
+        return _orig_init(self, *args, **kwargs)
+
+    subprocess.Popen.__init__ = _patched_init  # type: ignore[method-assign]
+    subprocess.Popen._studio_no_window_patched = True  # type: ignore[attr-defined]
+
+
+install_windows_no_window_patch()
 
 
 class _LineStream(io.TextIOBase):

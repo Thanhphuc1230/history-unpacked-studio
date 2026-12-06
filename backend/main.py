@@ -31,6 +31,7 @@ from backend.config import (
     save_prompt_profile,
     save_settings,
 )
+from backend.engine_runner import install_windows_no_window_patch
 from backend.models import (
     PIPELINE_STEPS,
     CreateProjectRequest,
@@ -355,6 +356,7 @@ def _pick_free_port(preferred: int = 8765) -> int:
 
 def launch_desktop() -> None:
     """Start FastAPI in background thread and open native lightweight WebView2 desktop window."""
+    install_windows_no_window_patch()
     if sys.stdout is None:
         sys.stdout = open(os.devnull, "w")
     if sys.stderr is None:

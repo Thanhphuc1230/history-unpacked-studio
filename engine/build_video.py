@@ -16,6 +16,7 @@ from pathlib import Path
 
 FILENAME_PATTERN = re.compile(r"^(\d+)_\[(\d{2})(\d{2})\]")
 IMAGE_EXTENSIONS = {".webp", ".png", ".jpg", ".jpeg"}
+_NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0) if sys.platform == "win32" else 0
 
 
 @dataclass(frozen=True)
@@ -37,7 +38,7 @@ def probe_audio_duration(audio_path: Path) -> float:
         "default=noprint_wrappers=1:nokey=1",
         str(audio_path),
     ]
-    result = subprocess.run(cmd, capture_output=True, text=True, check=True)
+    result = subprocess.run(cmd, capture_output=True, text=True, check=True, creationflags=_NO_WINDOW)
     return float(result.stdout.strip())
 
 
@@ -300,7 +301,7 @@ def load_audio_16k_mono(audio_path: Path) -> "np.ndarray":
         "16000",
         "pipe:1",
     ]
-    result = subprocess.run(cmd, capture_output=True, check=True)
+    result = subprocess.run(cmd, capture_output=True, check=True, stdin=subprocess.DEVNULL, creationflags=_NO_WINDOW)
     return np.frombuffer(result.stdout, dtype=np.float32)
 
 
@@ -686,6 +687,8 @@ def detect_video_encoder(preferred: str = "auto") -> str:
         res = subprocess.run(
             ["ffmpeg", "-y", "-v", "error", "-f", "lavfi", "-i", "color=c=black:s=64x64:d=0.05", "-c:v", "h264_qsv", "-f", "null", "-"],
             capture_output=True,
+            stdin=subprocess.DEVNULL,
+            creationflags=_NO_WINDOW,
         )
         if res.returncode == 0:
             return "h264_qsv"
@@ -759,7 +762,7 @@ def render_zoom_segments(
             "-an",
             str(seg_path),
         ]
-        subprocess.run(cmd, check=True)
+        subprocess.run(cmd, check=True, stdin=subprocess.DEVNULL, creationflags=_NO_WINDOW)
         return seg_path
 
     workers = min(4, os.cpu_count() or 2)
@@ -857,7 +860,7 @@ def render_video(
         "-shortest",
         str(output_path),
     ])
-    subprocess.run(cmd, check=True)
+    subprocess.run(cmd, check=True, stdin=subprocess.DEVNULL, creationflags=_NO_WINDOW)
 
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:

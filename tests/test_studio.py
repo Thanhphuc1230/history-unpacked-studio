@@ -191,4 +191,18 @@ def test_token_optimizer_cache_and_memory(tmp_path: Path):
     assert "cache" in r.json() and "memory" in r.json()
 
 
+def test_windows_no_window_subprocess_patch():
+    import subprocess
+    import sys
+
+    from backend.engine_runner import install_windows_no_window_patch
+
+    install_windows_no_window_patch()
+    if sys.platform == "win32":
+        assert getattr(subprocess.Popen, "_studio_no_window_patched", False) is True
+        res = subprocess.run(["ffmpeg", "-version"], capture_output=True, text=True, check=False)
+        assert res.returncode == 0
+
+
+
 
