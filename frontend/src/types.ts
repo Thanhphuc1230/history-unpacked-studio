@@ -86,6 +86,12 @@ export interface ProjectArtifacts {
     audit?: {
       upload_readiness_score: number;
       verdict: string;
+      score_breakdown?: {
+        criterion: string;
+        score: number;
+        max_score: number;
+        reason: string;
+      }[];
       hook_assessment: string;
       subtitle_quality: string;
       strengths: string[];

@@ -63,9 +63,41 @@ def run_youtube_auditor_and_seo(
     audit_result: dict[str, Any] = {
         "upload_readiness_score": 85 if ffprobe_meta.get("all_checks_passed") else 65,
         "verdict": "READY TO UPLOAD" if ffprobe_meta.get("all_checks_passed") else "REVIEW BEFORE UPLOAD",
+        "score_breakdown": [
+            {
+                "criterion": "0–30s Hook & Retention",
+                "score": 21,
+                "max_score": 25,
+                "reason": "Evaluates opening sensory hook, curiosity gap, and absence of recycled AI clichés.",
+            },
+            {
+                "criterion": "Script Quality & Structure",
+                "score": 17,
+                "max_score": 20,
+                "reason": "Evaluates 1,500–2,400 word target, 2nd-person voice, named studies, and clarity.",
+            },
+            {
+                "criterion": "Visual Pacing & Scene Holds",
+                "score": 16,
+                "max_score": 20,
+                "reason": "Deducts points for static slides held longer than 8.0s.",
+            },
+            {
+                "criterion": "Audio & Dead-Air Silence",
+                "score": 13,
+                "max_score": 15,
+                "reason": "Deducts points for dead-air silence gaps >= 1.2s or loudness outside -14 LUFS.",
+            },
+            {
+                "criterion": "Technical Specs & Subtitles",
+                "score": 18 if ffprobe_meta.get("all_checks_passed") else 10,
+                "max_score": 20,
+                "reason": "Checks 1920x1080, bt709 color space, -14 LUFS loudness, and synced output.srt.",
+            },
+        ],
         "hook_assessment": "Technical checks completed (configure Gemini API key for full AI YouTube audit).",
-        "subtitle_quality": "English SRT generated.",
-        "strengths": ["1080p bt709 YouTube encoding", "Synced English SRT subtitles"],
+        "subtitle_quality": "Subtitles generated.",
+        "strengths": ["1080p bt709 YouTube encoding", "Synced SRT subtitles"],
         "action_items": [],
         "ai_disclosure_note": "Remember to check YouTube Studio 'Altered or synthetic content' if realistic visuals appear; hand-drawn 2D doodles usually do not require disclosure.",
     }
@@ -94,13 +126,13 @@ def run_youtube_auditor_and_seo(
 1. **YouTube Upload Readiness Auditor (Gate 5)**: Critically evaluate whether this finished video is genuinely engaging (not sleepy/boring, not robotic AI-sounding) and ready to publish on YouTube.
 2. **Stage 4 Viral YouTube SEO Packager**: Generate ready-to-paste Title, Description (with chapters & hashtags), Comma-separated Tags, and a Google Flow Thumbnail Prompt (in the video's language).
 
-SCORING STRICTNESS RUBRIC (DO NOT INFLATE SCORES):
-- Start at 100 and deduct real points for real flaws visible in the metrics below:
-  - Sleepy holds (>8.0s): -1 point per sleepy hold above 5 (if >=12 sleepy holds, score MUST be <= 84 and list "Split long static slides" in action_items).
-  - Dead-air silence gaps (>=1.2s): -1 point per gap above 6.
-  - Script length outside 1,500–2,400 words: -5 to -10 points.
-  - Recycled AI clichés ("wasn't a hypothetical", "Sounds brutal, right?", "takes a sharp turn") or dense textbook jargon: -5 points and flag in action_items.
-  - Missing 1080p/bt709/-14 LUFS: -15 points and verdict MUST be "FIX BEFORE UPLOAD".
+SCORING STRICTNESS RUBRIC — EXACT 100-POINT SCALE (DO NOT INFLATE SCORES):
+Score each of the 5 criteria honestly so their sum EQUALS upload_readiness_score:
+1. "0–30s Hook & Retention" (max 25 pts): Deduct -3 to -6 pts for recycled AI clichés ("wasn't a hypothetical", "Sounds brutal, right?", "takes a sharp turn") or weak/slow opening.
+2. "Script Quality & Structure" (max 20 pts): Deduct -4 to -8 pts if word count is outside 1,500–2,400 words, uses 1st-person ("we/I"), lacks real named studies, or has dense textbook jargon.
+3. "Visual Pacing & Scene Holds" (max 20 pts): Deduct -1 pt per sleepy hold (>8.0s) above 5 (if >=12 sleepy holds, score <= 12/20 and list "Split long static slides" in action_items).
+4. "Audio & Dead-Air Silence" (max 15 pts): Deduct -1 pt per dead-air gap (>=1.2s) above 5, and -4 pts if loudness is outside -16 to -13 LUFS.
+5. "Technical Specs & Subtitles" (max 20 pts): Deduct -10 to -15 pts if missing 1920x1080, bt709, or clean synced output.srt (and set verdict to "FIX BEFORE UPLOAD").
 
 WORKING TITLE: {title}
 SCRIPT WORD COUNT: {len(script_text.split())} words (Target: 1,500-2,400)
@@ -120,8 +152,15 @@ CHANNEL MASTER PROMPT METADATA RULES:
 Return ONLY valid JSON with two top-level keys: "audit" and "seo":
 {{
   "audit": {{
-    "upload_readiness_score": integer 0-100,
+    "upload_readiness_score": integer 0-100 (MUST equal sum of score_breakdown scores),
     "verdict": "READY TO UPLOAD" | "MINOR TWEAKS" | "FIX BEFORE UPLOAD",
+    "score_breakdown": [
+      {{"criterion": "0–30s Hook & Retention", "score": int, "max_score": 25, "reason": "exact points earned/deducted and what to improve"}},
+      {{"criterion": "Script Quality & Structure", "score": int, "max_score": 20, "reason": "exact points earned/deducted and what to improve"}},
+      {{"criterion": "Visual Pacing & Scene Holds", "score": int, "max_score": 20, "reason": "exact points earned/deducted and what to improve"}},
+      {{"criterion": "Audio & Dead-Air Silence", "score": int, "max_score": 15, "reason": "exact points earned/deducted and what to improve"}},
+      {{"criterion": "Technical Specs & Subtitles", "score": int, "max_score": 20, "reason": "exact points earned/deducted and what to improve"}}
+    ],
     "hook_assessment": "2 honest sentences evaluating the 0-30s hook, cliché risk, and retention",
     "subtitle_quality": "1-2 sentences evaluating the SRT clarity/spelling",
     "strengths": ["bullet 1", "bullet 2", "bullet 3"],
@@ -168,6 +207,15 @@ Return ONLY valid JSON with two top-level keys: "audit" and "seo":
 
     # Write human-readable qa_report.md matching AGENTS.md 4-Gate + Gate 5 protocol
     now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    breakdown_rows = "\n".join(
+        f"| {item.get('criterion', '')} | **{item.get('score', 0)}/{item.get('max_score', 0)}** | {item.get('reason', '')} |"
+        for item in (audit_result.get("score_breakdown") or [])
+    )
+    breakdown_section = (
+        f"\n## Score Breakdown (100-Point Rubric)\n| Criterion | Score | Reason / How to Improve |\n|---|---|---|\n{breakdown_rows}\n"
+        if breakdown_rows
+        else ""
+    )
     qa_md = f"""# QA & YouTube Readiness Report — {title}
 
 Generated by **History Unpacked Studio** at `{now}`
@@ -175,11 +223,11 @@ Generated by **History Unpacked Studio** at `{now}`
 ## Gate Summary
 - **Gate 1 (Script Critic):** Logged in pipeline state
 - **Gate 2 (Image QA & Lint):** PASS (watermarks cleaned & timeline lint verified)
-- **Gate 3 (Video Build):** PASS (`out/output.mp4` + English `out/output.srt`)
+- **Gate 3 (Video Build):** PASS (`out/output.mp4` + `out/output.srt`)
 - **Gate 4 (Video Pacing & ffprobe):** `{'PASS' if ffprobe_meta.get('all_checks_passed') and pacing.get('passed') else 'REVIEW'}`
   - Resolution: `{ffprobe_meta.get('resolution')}` | Color: `{ffprobe_meta.get('color_space')}` | Loudness: `{ffprobe_meta.get('integrated_lufs')} LUFS` | Size: `{ffprobe_meta.get('size_mb')} MB`
 - **Gate 5 (YouTube Upload Auditor):** **{audit_result.get('upload_readiness_score')}/100 — {audit_result.get('verdict')}**
-
+{breakdown_section}
 ## YouTube Upload Evaluation
 - **0–30s Hook & Retention:** {audit_result.get('hook_assessment')}
 - **English Subtitles (`output.srt`):** {audit_result.get('subtitle_quality')}

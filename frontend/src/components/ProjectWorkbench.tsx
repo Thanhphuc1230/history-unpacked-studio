@@ -433,6 +433,64 @@ export const ProjectWorkbench: React.FC<Props> = ({
 
               {audit ? (
                 <div className="space-y-3 text-xs">
+                  {/* Detailed 100-Point Scoring Rubric Breakdown */}
+                  <div className="p-3 rounded-md bg-paper dark:bg-graphite border border-line dark:border-graphite-line space-y-2.5">
+                    <div className="flex items-center justify-between">
+                      <span className="font-semibold text-ink dark:text-stone-200">
+                        {lang === "vi" ? "Chi tiết Thang điểm QA (100đ)" : "QA Score Breakdown (100 pts)"}
+                      </span>
+                      <span className="text-[10px] font-mono text-muted">
+                        Hook 25 · Script 20 · Pacing 20 · Audio 15 · Tech 20
+                      </span>
+                    </div>
+                    {audit.score_breakdown && audit.score_breakdown.length > 0 ? (
+                      <div className="space-y-2">
+                        {audit.score_breakdown.map((row, idx) => {
+                          const ratio = row.max_score > 0 ? row.score / row.max_score : 0;
+                          const barColor =
+                            ratio >= 0.85
+                              ? "bg-emerald-500"
+                              : ratio >= 0.65
+                              ? "bg-amber-500"
+                              : "bg-red-500";
+                          const textColor =
+                            ratio >= 0.85
+                              ? "text-emerald-700 dark:text-emerald-400"
+                              : ratio >= 0.65
+                              ? "text-amber-700 dark:text-amber-400"
+                              : "text-red-700 dark:text-red-400";
+                          return (
+                            <div key={idx} className="space-y-1">
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="font-medium text-ink dark:text-stone-200">
+                                  {row.criterion}
+                                </span>
+                                <span className={`font-mono font-bold ${textColor}`}>
+                                  {row.score}/{row.max_score}
+                                </span>
+                              </div>
+                              <div className="w-full h-1.5 rounded-full bg-stone-200 dark:bg-stone-800 overflow-hidden">
+                                <div
+                                  className={`h-full rounded-full ${barColor}`}
+                                  style={{ width: `${Math.max(4, Math.min(100, ratio * 100))}%` }}
+                                />
+                              </div>
+                              {row.reason && (
+                                <p className="text-[11px] text-muted leading-snug">{row.reason}</p>
+                              )}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    ) : (
+                      <div className="text-[11px] text-muted leading-relaxed">
+                        {lang === "vi"
+                          ? "Thang 100đ: Hook 0–30s (25đ) · Kịch bản & Cấu trúc (20đ) · Nhịp chuyển cảnh <8s (20đ) · Âm thanh & khoảng lặng (15đ) · Kỹ thuật 1080p/bt709/-14 LUFS & SRT (20đ). Chạy lại Stage 9 để xem điểm tách chi tiết từng mục."
+                          : "100-pt rubric: 0–30s Hook (25) · Script & Structure (20) · Visual Pacing <8s (20) · Audio & Dead-Air (15) · Tech 1080p/bt709/-14 LUFS & SRT (20). Re-run Stage 9 for per-criterion breakdown."}
+                      </div>
+                    )}
+                  </div>
+
                   <div className="p-3 rounded-md bg-paper dark:bg-graphite border border-line dark:border-graphite-line">
                     <div className="font-semibold text-ink dark:text-stone-200 mb-1">
                       0–30s Hook & Retention
