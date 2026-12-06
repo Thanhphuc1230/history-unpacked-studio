@@ -4,6 +4,7 @@ from PyInstaller.utils.hooks import collect_data_files
 extra_datas = [
     ('frontend/dist', 'frontend_dist'),
     ('engine', 'engine'),
+    ('assets/app_icon.ico', 'assets'),
     ('data/default_master_prompt.md', 'data'),
     ('data/everyday_education_vi_master_prompt.md', 'data'),
     ('data/completed_topics.json', 'data'),
@@ -38,6 +39,7 @@ exe = EXE(
     strip=False,
     upx=True,
     console=False,
+    icon='assets/app_icon.ico',
     disable_windowed_traceback=False,
     argv_emulation=False,
     target_arch=None,

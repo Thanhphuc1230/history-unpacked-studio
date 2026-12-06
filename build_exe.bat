@@ -23,7 +23,7 @@ if errorlevel 1 (
 )
 
 echo [3/3] Creating Desktop Shortcut (Studio Render Video AI)...
-powershell -NoProfile -Command "$ws = New-Object -ComObject WScript.Shell; $desk = [Environment]::GetFolderPath('Desktop'); $lnk = $ws.CreateShortcut((Join-Path $desk 'Studio Render Video AI.lnk')); $lnk.TargetPath = '%~dp0dist\StudioRenderVideoAI\StudioRenderVideoAI.exe'; $lnk.WorkingDirectory = '%~dp0dist\StudioRenderVideoAI'; $lnk.Description = 'Studio Render Video AI - Automated YouTube Video Pipeline'; $lnk.Save()"
+powershell -NoProfile -Command "$ws = New-Object -ComObject WScript.Shell; $desk = [Environment]::GetFolderPath('Desktop'); $lnk = $ws.CreateShortcut((Join-Path $desk 'Studio Render Video AI.lnk')); $lnk.TargetPath = '%~dp0dist\StudioRenderVideoAI\StudioRenderVideoAI.exe'; $lnk.WorkingDirectory = '%~dp0dist\StudioRenderVideoAI'; $lnk.IconLocation = '%~dp0dist\StudioRenderVideoAI\StudioRenderVideoAI.exe,0'; $lnk.Description = 'Studio Render Video AI - Automated YouTube Video Pipeline'; $lnk.Save()"
 
 echo.
 echo Standalone build complete!
