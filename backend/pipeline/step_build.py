@@ -80,6 +80,71 @@ def verify_ffprobe_metadata(video_path: Path) -> dict[str, Any]:
     }
 
 
+def process_thumbnails(
+    src_dir: Path,
+    out_dir: Path,
+    *,
+    log: Callable[[str], None] | None = None,
+) -> list[str]:
+    """Clean watermarks from src/thumbnails/* and export YouTube-ready 1280x720 (<2MB) thumbnails to out/."""
+    from PIL import Image
+
+    thumb_src = src_dir / "thumbnails"
+    raw_img_dir = src_dir / "image"
+    # Safety: if any [THUMBxx] file accidentally landed in src/image/, move it out to src/thumbnails/
+    if raw_img_dir.is_dir():
+        for f in list(raw_img_dir.iterdir()):
+            if f.is_file() and re.search(r"\[THUMB\d{2}\]", f.name, re.IGNORECASE):
+                thumb_src.mkdir(parents=True, exist_ok=True)
+                m = re.search(r"\[THUMB(\d{2})\]", f.name, re.IGNORECASE)
+                target = thumb_src / f"thumbnail_{m.group(1)}{f.suffix.lower()}"
+                f.replace(target)
+
+    if not thumb_src.is_dir():
+        return []
+    thumb_files = [
+        p for p in sorted(thumb_src.iterdir())
+        if p.is_file() and p.suffix.lower() in {".png", ".jpg", ".jpeg", ".webp"}
+    ]
+    if not thumb_files:
+        return []
+
+    if log:
+        log(f"[Stage 7] Processing {len(thumb_files)} YouTube Thumbnail(s) -> cleaning watermarks & resizing to 1280x720...")
+
+    thumb_clean = src_dir / "thumbnails_clean"
+    run_engine_script(
+        CLEAN_WATERMARKS_SCRIPT,
+        ["--input", str(thumb_src), "--output", str(thumb_clean), "--overwrite"],
+        log=log,
+    )
+
+    exported: list[str] = []
+    out_dir.mkdir(parents=True, exist_ok=True)
+    for idx, src_f in enumerate(thumb_files, start=1):
+        cleaned_candidate = thumb_clean / src_f.name
+        pick = cleaned_candidate if cleaned_candidate.exists() else src_f
+        stem_m = re.search(r"(\d{2})", src_f.stem)
+        num = stem_m.group(1) if stem_m else f"{idx:02d}"
+        out_png = out_dir / f"thumbnail_{num}.png"
+        with Image.open(pick) as im:
+            rgb = im.convert("RGB")
+            resized = rgb.resize((1280, 720), Image.Resampling.LANCZOS)
+            resized.save(out_png, format="PNG", optimize=True)
+            # YouTube requires thumbnails < 2MB; fallback to crisp JPEG-in-JPG if PNG exceeds 1.95MB
+            if out_png.stat().st_size > 1_950_000:
+                out_jpg = out_dir / f"thumbnail_{num}.jpg"
+                resized.save(out_jpg, format="JPEG", quality=92, optimize=True)
+                out_png.unlink(missing_ok=True)
+                exported.append(out_jpg.name)
+            else:
+                exported.append(out_png.name)
+
+    if log and exported:
+        log(f"[Stage 7] Exported YouTube Thumbnails (1280x720): {', '.join(exported)}")
+    return exported
+
+
 def run_build_pipeline(
     project_dir: Path,
     slug: str,
@@ -109,6 +174,9 @@ def run_build_pipeline(
     prompts_path = prompt_candidates[0] if prompt_candidates else None
 
     out_video = out_dir / "output.mp4"
+
+    # 0. Process Thumbnails (also moves any stray [THUMBxx] out of src/image/ before lint/build)
+    exported_thumbs = process_thumbnails(src_dir, out_dir, log=log)
 
     # 1. Clean Watermarks (in-process)
     if on_progress:
@@ -197,6 +265,7 @@ def run_build_pipeline(
     return {
         "video_path": str(out_video),
         "srt_path": str(out_dir / "output.srt"),
+        "thumbnails": exported_thumbs,
         "ffprobe": ffprobe_meta,
         "gate2_summary": gate2_qa_out[-1200:] if gate2_qa_out else lint_out[-1200:],
     }

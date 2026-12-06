@@ -241,6 +241,48 @@ def test_clean_narration_italics_and_split_sleepy_beats():
     assert split[2][0] - split[1][0] <= 7.5
 
 
+def test_thumbnail_separation_and_resize(tmp_path: Path):
+    from PIL import Image
+    from backend.pipeline.step_build import process_thumbnails
+    from backend.providers.h2dev_bridge import import_flow_images, parse_thumbnail_prompts
+
+    prompts_txt = tmp_path / "image_prompts_demo.txt"
+    prompts_txt.write_text(
+        "[00:00] Hand-drawn scene one.\n"
+        "[00:05] Hand-drawn scene two.\n"
+        "[THUMB01] Hand-drawn thumbnail A.\n"
+        "[THUMB02] Hand-drawn thumbnail B.\n",
+        encoding="utf-8",
+    )
+    thumbs = parse_thumbnail_prompts(prompts_txt)
+    assert [t[0] for t in thumbs] == ["01", "02"]
+
+    dl_dir = tmp_path / "downloads"
+    dl_dir.mkdir()
+    for name in (
+        "001_[0000]_scene_one.png",
+        "002_[0005]_scene_two.png",
+        "003_[THUMB01]_thumb_a.png",
+        "004_thumb_b.png",
+    ):
+        Image.new("RGB", (1376, 768), (245, 241, 230)).save(dl_dir / name)
+
+    src_dir = tmp_path / "src"
+    out_dir = tmp_path / "out"
+    res = import_flow_images(dl_dir, src_dir / "image", prompts_txt, src_dir / "thumbnails")
+    assert res["copied"] == 2
+    assert res["thumbnails"] == 2
+    assert len(list((src_dir / "image").glob("*.png"))) == 2
+    assert (src_dir / "thumbnails" / "thumbnail_01.png").exists()
+    assert (src_dir / "thumbnails" / "thumbnail_02.png").exists()
+
+    exported = process_thumbnails(src_dir, out_dir)
+    assert len(exported) == 2
+    with Image.open(out_dir / exported[0]) as im:
+        assert im.size == (1280, 720)
+
+
+
 
 
 

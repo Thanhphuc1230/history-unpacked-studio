@@ -57,6 +57,7 @@ export interface ProjectArtifacts {
   prompts_count: number;
   flow_queue_path: string;
   image_count: number;
+  thumbnails?: string[];
   has_voice: boolean;
   has_video: boolean;
   has_srt: boolean;

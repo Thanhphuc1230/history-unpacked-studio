@@ -316,6 +316,51 @@ export const ProjectWorkbench: React.FC<Props> = ({
                 )}
               </div>
 
+              {/* YouTube Thumbnails Preview (16:9 · 1280x720) */}
+              <div className="bg-surface dark:bg-graphite-surface border border-line dark:border-graphite-line rounded-lg p-4 space-y-3">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-semibold uppercase tracking-wider text-muted">
+                    {lang === "vi" ? "YouTube Thumbnails (16:9 · 1280×720)" : "YouTube Thumbnails (16:9 · 1280×720)"}
+                  </span>
+                  <span className="font-mono text-[11px] text-muted">
+                    [THUMB01] · [THUMB02]
+                  </span>
+                </div>
+                {artifacts.thumbnails && artifacts.thumbnails.length > 0 ? (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    {artifacts.thumbnails.map((fname) => (
+                      <div
+                        key={fname}
+                        className="border border-line dark:border-graphite-line rounded-md overflow-hidden bg-paper dark:bg-graphite"
+                      >
+                        <img
+                          src={`/api/projects/${slug}/thumbnails/${encodeURIComponent(fname)}?t=${cacheBust}`}
+                          alt={fname}
+                          className="w-full aspect-video object-cover"
+                        />
+                        <div className="px-2.5 py-1.5 flex items-center justify-between gap-2 text-[11px]">
+                          <span className="font-mono text-muted truncate">{fname}</span>
+                          <a
+                            href={`/api/projects/${slug}/thumbnails/${encodeURIComponent(fname)}`}
+                            download={`${slug}_${fname}`}
+                            className="inline-flex items-center gap-1 font-medium text-ink dark:text-stone-200 hover:text-accent shrink-0"
+                          >
+                            <Download className="w-3 h-3" />
+                            {lang === "vi" ? "Tải về" : "Download"}
+                          </a>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <div className="p-4 rounded-md bg-paper dark:bg-graphite border border-dashed border-line dark:border-graphite-line text-center text-xs text-muted">
+                    {lang === "vi"
+                      ? "2 mẫu Thumbnail ([THUMB01], [THUMB02]) sẽ tự động hiển thị tại đây sau khi đồng bộ từ Google Flow (không bao giờ lọt vào timeline video)."
+                      : "2 Thumbnail variants ([THUMB01], [THUMB02]) will appear here once synced from Google Flow (automatically separated from video scenes)."}
+                  </div>
+                )}
+              </div>
+
               {/* Promo Short Preview */}
               <div className="bg-surface dark:bg-graphite-surface border border-line dark:border-graphite-line rounded-lg p-4 flex flex-col sm:flex-row gap-4">
                 <div className="w-full sm:w-44 shrink-0">

@@ -183,18 +183,89 @@ TIMESTAMPS TO ILLUSTRATE:
     for b_idx in range(total_batches):
         all_prompts.extend(results_by_batch[b_idx])
 
+    # Generate 2 dedicated high-CTR YouTube Thumbnail prompts ([THUMB01], [THUMB02])
+    thumb_prompts = _generate_thumbnail_prompts(
+        client=client,
+        system_instruction=system_instruction,
+        opening_context="\n".join(f"[{ts}] {txt}" for ts, txt in entries[:6]),
+        log=log,
+    )
+    all_lines = all_prompts + thumb_prompts
+
     out_prompts_path.parent.mkdir(parents=True, exist_ok=True)
-    # Single unified file: 1 prompt per line (works directly in both h2dev_flow and build_video.py)
-    out_prompts_path.write_text("\n".join(all_prompts) + "\n", encoding="utf-8")
+    # Single unified file: [MM:SS] scenes + trailing [THUMB01]/[THUMB02] (ignored by build_video, separated by h2dev_bridge)
+    out_prompts_path.write_text("\n".join(all_lines) + "\n", encoding="utf-8")
 
     if on_progress:
-        on_progress(100, f"Generated {len(all_prompts)} prompts ready for Google Flow.")
+        on_progress(100, f"Generated {len(all_prompts)} scene prompts + {len(thumb_prompts)} thumbnail prompts.")
     if log:
-        log(f"[Stage 5] Saved {len(all_prompts)} prompts (for h2dev_flow & build_video) -> {out_prompts_path.name}")
+        log(
+            f"[Stage 5] Saved {len(all_prompts)} scene prompts + {len(thumb_prompts)} thumbnail prompts "
+            f"([THUMB01], [THUMB02]) -> {out_prompts_path.name}"
+        )
 
     return {
         "prompt_count": len(all_prompts),
+        "thumbnail_prompt_count": len(thumb_prompts),
         "batches": total_batches,
         "tokens_saved": total_saved,
         "prompts_path": str(out_prompts_path),
     }
+
+
+def _generate_thumbnail_prompts(
+    *,
+    client: AITextClient,
+    system_instruction: str,
+    opening_context: str,
+    log: Callable[[str], None] | None = None,
+) -> list[str]:
+    """Generate 2 high-CTR A/B YouTube Thumbnail prompts prefixed [THUMB01] and [THUMB02]."""
+    if log:
+        log("[Stage 5] Generating 2 high-CTR YouTube Thumbnail prompts ([THUMB01], [THUMB02])...")
+
+    thumb_prompt = f"""Based on this video's opening hook, write EXACTLY 2 ultra-high-CTR YouTube Thumbnail prompts for Google Flow (Nano Banana 2.1):
+- Line 1 MUST start with `[THUMB01] ` — Concept A (Shock / Curiosity Close-Up): giant close-up of our main spiky red-haired stick figure wearing oversized round black-rimmed glasses and plain white t-shirt with wide shocked eyes facing an iconic dramatic danger/mystery from the topic, with HUGE bold 2-3 word ALL-CAPS hand-lettered text (RED or WHITE on dark color) in the upper half.
+- Line 2 MUST start with `[THUMB02] ` — Concept B (Bold Contrast / Split-Screen or Survival Visual): striking high-contrast flat color composition (orange/dark navy or red/cream split) contrasting ancient survival vs modern reaction, with HUGE bold 2-3 word ALL-CAPS hand-lettered text and a bold red arrow or red X.
+
+RULES:
+- Every line MUST include `{STYLE_ANCHOR}` right after `[THUMB01]` / `[THUMB02]` and end with `{STYLE_LOCK}`
+- Copy the exact chalk-white circular head + spiky bright red hair + oversized round black-rimmed glasses + plain white t-shirt character lock.
+- Output ONLY the 2 lines, no markdown fences, no commentary.
+
+VIDEO OPENING HOOK:
+{opening_context}"""
+
+    try:
+        raw = client.generate_text(
+            thumb_prompt,
+            system_instruction=system_instruction,
+            temperature=0.7,
+            high_quality=False,
+            use_cache=True,
+        )
+        raw = re.sub(r"^```[a-zA-Z]*\s*", "", raw.strip())
+        raw = re.sub(r"\s*```$", "", raw)
+        out: list[str] = []
+        for idx, tag in enumerate(("THUMB01", "THUMB02")):
+            matched = next(
+                (l.strip() for l in raw.splitlines() if l.strip().upper().startswith(f"[{tag}]")),
+                None,
+            )
+            if matched:
+                body = re.sub(r"^\[THUMB\d{2}\]\s*", "", matched, flags=re.IGNORECASE).strip()
+                if not body.lower().startswith("hand-drawn 2d doodle"):
+                    body = f"{STYLE_ANCHOR} {body}"
+                if "simple educational youtube explainer doodle style" not in body.lower():
+                    body = body.rstrip("., ") + f", {STYLE_LOCK}"
+                out.append(f"[{tag}] {body}")
+        if len(out) == 2:
+            return out
+    except Exception:
+        pass
+
+    # Deterministic fallback so 2 thumbnail prompts are always produced
+    return [
+        f"[THUMB01] {STYLE_ANCHOR} dramatic close-up YouTube thumbnail composition, a minimalist whiteboard stick-figure doodle with a large circular pure chalk-white (#FFFFFF) paper head, small white C-shaped ears, blank white circle face without a nose, chunky spiky bright red hair swept upward, oversized round black-rimmed glasses with small vertical black oval pupils inside the lenses, thin expressive black eyebrows raised high in shock, wide open mouth, wearing a plain flat white boxy short-sleeve t-shirt with thin black single-line ink stick arms holding head in disbelief on a bold flat orange background with huge bold white hand-lettered text \"HOW DID THEY SURVIVE?\" centered at the top, {STYLE_LOCK}",
+        f"[THUMB02] {STYLE_ANCHOR} high-contrast split-screen YouTube thumbnail, left side dark navy night with an ancient prehistoric human (shaggy messy brown hair, flat brown tunic) facing danger beside a bold red arrow, right side cream background with our spiky bright red-haired stick figure in round black-rimmed glasses and white t-shirt looking amazed, huge bold red hand-lettered text \"THE REAL TRUTH\" across the top, {STYLE_LOCK}",
+    ]

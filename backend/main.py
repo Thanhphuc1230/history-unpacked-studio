@@ -174,6 +174,14 @@ def api_get_project(slug: str) -> dict[str, Any]:
         script_files = list(src.glob("script*.txt"))
         prompt_files = list(src.glob("image_prompts*.txt"))
 
+        thumb_files = sorted(
+            [p.name for p in out.glob("thumbnail_*.*") if p.suffix.lower() in {".png", ".jpg", ".jpeg", ".webp"}]
+        )
+        if not thumb_files and (src / "thumbnails").is_dir():
+            thumb_files = sorted(
+                [p.name for p in (src / "thumbnails").glob("thumbnail_*.*") if p.suffix.lower() in {".png", ".jpg", ".jpeg", ".webp"}]
+            )
+
         extras: dict[str, Any] = {
             "script_text": script_files[0].read_text(encoding="utf-8") if script_files else "",
             "prompts_count": len(
@@ -183,6 +191,7 @@ def api_get_project(slug: str) -> dict[str, Any]:
             else 0,
             "flow_queue_path": str(prompt_files[0]) if prompt_files else "",
             "image_count": len(scan_flow_folder(src / "image")),
+            "thumbnails": thumb_files,
             "has_voice": (src / "voice.mp3").exists() or bool(list(src.glob("*.mp3"))),
             "has_video": (out / "output.mp4").exists(),
             "has_srt": (out / "output.srt").exists(),
@@ -263,6 +272,18 @@ def api_open_folder(slug: str, target: str = "out") -> dict[str, Any]:
     if sys.platform == "win32":
         os.startfile(str(folder))
     return {"opened": str(folder)}
+
+
+@app.get("/api/projects/{slug}/thumbnails/{filename}")
+def api_serve_thumbnail(slug: str, filename: str) -> FileResponse:
+    if "/" in filename or "\\" in filename or ".." in filename:
+        raise HTTPException(status_code=400, detail="Invalid filename")
+    pdir = orchestrator.project_dir(slug)
+    for base in (pdir / "out", pdir / "src" / "thumbnails"):
+        candidate = base / filename
+        if candidate.is_file():
+            return FileResponse(str(candidate))
+    raise HTTPException(status_code=404, detail=f"Thumbnail '{filename}' not found.")
 
 
 @app.get("/api/projects/{slug}/media/{kind}")
