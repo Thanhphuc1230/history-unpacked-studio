@@ -1,8 +1,9 @@
-"""Stage 1: Generate 5 viral YouTube topic ideas from a Master Prompt."""
+"""Stage 1: Generate 5 viral YouTube topic ideas (EN / VI) from a Master Prompt."""
 
 from __future__ import annotations
 
 import re
+import unicodedata
 from typing import Any
 
 from backend.providers.ai_cache import ai_cache
@@ -11,13 +12,23 @@ from backend.providers.token_optimizer import distill_master_prompt
 
 
 def slugify_topic(title: str) -> str:
-    """Convert a video title into a clean lowercase underscore project slug."""
-    s = title.lower().strip()
+    """Convert an English or Vietnamese video title into a clean ASCII lowercase underscore slug."""
+    s = title.lower().strip().replace("đ", "d").replace("Đ", "d")
+    s = unicodedata.normalize("NFKD", s).encode("ascii", "ignore").decode("ascii")
     s = re.sub(r"[^a-z0-9\s]", "", s)
     s = re.sub(r"\s+", "_", s).strip("_")
-    # Keep slug reasonably concise (max 8 words)
     parts = s.split("_")[:8]
     return "_".join(parts) or "untitled_video"
+
+
+def _detect_prompt_language(master_prompt: str, requested_language: str = "") -> str:
+    req = (requested_language or "").strip().lower()
+    if req in ("vi", "en"):
+        return req
+    sample = master_prompt[:2000].lower()
+    vi_signals = ("tiếng việt", "kịch bản", "ngách", "giọng kể", "người xem", "chủ đề")
+    hits = sum(1 for sig in vi_signals if sig in sample)
+    return "vi" if hits >= 2 else "en"
 
 
 def generate_topic_ideas(
@@ -25,10 +36,12 @@ def generate_topic_ideas(
     *,
     settings: dict[str, Any],
     niche_hint: str = "",
+    language: str = "",
     completed_topics: list[dict[str, str]] | None = None,
 ) -> list[dict[str, str]]:
-    """Return 5 structured viral topic ideas, strictly excluding already-produced topics."""
+    """Return 5 structured viral topic ideas in the requested/detected language, excluding completed topics."""
     client = AITextClient(settings)
+    eff_lang = _detect_prompt_language(master_prompt, language)
     extra = f"\nAdditional focus requested by creator: {niche_hint.strip()}" if niche_hint.strip() else ""
 
     avoid_block = ""
@@ -40,13 +53,30 @@ def generate_topic_ideas(
         avoid_block = f"""
 ALREADY PRODUCED VIDEOS — STRICTLY DO NOT DUPLICATE OR OVERLAP THESE TOPICS/ANGLES:
 {lines}
-All 5 new ideas MUST explore completely fresh, distinct topics and angles (do NOT repeat the Ice Age survival / 24-hour Ice Age or any topic listed above).
+All 5 new ideas MUST explore completely fresh, distinct topics and angles (do NOT repeat any topic listed above).
 """
 
     system_dna, saved_tok = distill_master_prompt(master_prompt, "topics")
     ai_cache.record_compression_savings(saved_tok)
 
-    prompt = f"""Execute STAGE 1 (Topic Ideation) for this YouTube channel.
+    if eff_lang == "vi":
+        prompt = f"""Thực hiện GIAI ĐOẠN 1 (Đề xuất 5 Chủ đề Viral) cho kênh YouTube TIẾNG VIỆT dựa trên Master Prompt trong system instructions.
+{extra}
+{avoid_block}
+
+QUY TẮC NGÔN NGỮ BẮT BUỘC:
+- Toàn bộ "title", "angle", và "hook_preview" PHẢI viết 100% bằng TIẾNG VIỆT tự nhiên, cuốn hút, kích thích tò mò (TUYỆT ĐỐI KHÔNG viết tiếng Anh).
+- "slug" viết bằng chữ thường không dấu nối bằng dấu gạch dưới (4-7 từ, vd: tai_sao_nao_nhac_ky_uc_xau_ho).
+
+Trả về ĐÚNG 1 mảng JSON gồm 5 object, mỗi object có các trường:
+- "title": Tiêu đề YouTube tiếng Việt gây tò mò (< 75 ký tự)
+- "angle": Nhãn góc khai thác bằng tiếng Việt ngắn gọn (vd: "Bí mật Cơ thể", "Tâm lý Đời thường", "Góc nhìn Bất ngờ", "Thử nghiệm 30 Ngày", "POV Giả định")
+- "hook_preview": 1 câu mở đầu ngôi thứ 2 ("bạn") cực cuốn bằng tiếng Việt
+- "slug": slug không dấu chữ thường gạch dưới
+
+Chỉ trả về mảng JSON hợp lệ, không thêm chữ thừa."""
+    else:
+        prompt = f"""Execute STAGE 1 (Topic Ideation) for this YouTube channel.
 {extra}
 {avoid_block}
 
@@ -69,7 +99,7 @@ Return ONLY valid JSON array."""
     if isinstance(data, dict) and "topics" in data:
         data = data["topics"]
     if not isinstance(data, list):
-        raise ValueError("Expected JSON list of 5 topics from Gemini.")
+        raise ValueError("Expected JSON list of 5 topics from AI.")
 
     ideas: list[dict[str, str]] = []
     for item in data[:5]:
@@ -79,7 +109,7 @@ Return ONLY valid JSON array."""
         ideas.append(
             {
                 "title": title,
-                "angle": str(item.get("angle", "Viral Angle")).strip(),
+                "angle": str(item.get("angle", "Góc khai thác" if eff_lang == "vi" else "Viral Angle")).strip(),
                 "hook_preview": str(item.get("hook_preview", "")).strip(),
                 "slug": slugify_topic(str(item.get("slug") or title)),
             }

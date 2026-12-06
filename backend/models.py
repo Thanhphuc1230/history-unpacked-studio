@@ -62,6 +62,7 @@ class ProjectState(BaseModel):
 class GenerateTopicsRequest(BaseModel):
     master_prompt_text: str
     niche_hint: str = ""
+    language: str = ""  # "en" | "vi" | "" (auto-detect)
 
 
 class CreateProjectRequest(BaseModel):

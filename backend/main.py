@@ -49,6 +49,7 @@ from backend.providers.ai_cache import ai_cache
 from backend.providers.channel_memory import load_channel_memory
 from backend.providers.edge_tts_pro import synthesize_dynamic_edge_tts
 from backend.providers.gemini_client import GeminiClient
+from backend.providers.vieneu_tts import DEFAULT_VIENEU_VOICE, synthesize_vieneu_tts
 from backend.providers.h2dev_bridge import import_flow_images, scan_flow_folder
 
 
@@ -135,6 +136,7 @@ def api_generate_topics(req: GenerateTopicsRequest) -> dict[str, Any]:
             req.master_prompt_text,
             settings=settings,
             niche_hint=req.niche_hint,
+            language=req.language,
             completed_topics=load_completed_topics(),
         )
         return {"ideas": ideas}
@@ -318,12 +320,20 @@ def api_preview_voice(req: PreviewVoiceRequest) -> FileResponse:
     )
     out_file = Path(tempfile.gettempdir()) / "hu_studio_voice_preview.mp3"
     try:
-        if engine == "gemini_tts":
+        if engine == "vieneu_tts":
+            synthesize_vieneu_tts(
+                sample_text,
+                out_file,
+                settings.get("vieneu_api_key", ""),
+                voice=req.voice or settings.get("vieneu_tts_voice", DEFAULT_VIENEU_VOICE),
+                emotion=settings.get("vieneu_tts_emotion", "storytelling"),
+            )
+        elif engine == "gemini_tts":
             client = GeminiClient(settings.get("gemini_api_key", ""))
             client.synthesize_long_script_mp3(
                 sample_text,
                 out_file,
-                model=settings.get("gemini_tts_model", "gemini-3.1-flash-tts-preview"),
+                model=settings.get("gemini_tts_model", "gemini-3.8-flash-tts"),
                 voice_name=req.voice or settings.get("gemini_tts_voice", "Charon"),
                 style_prompt=req.style or settings.get("gemini_tts_style", ""),
             )

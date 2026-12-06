@@ -29,10 +29,10 @@ export const api = {
   getProfiles: () => req<PromptProfile[]>("/api/profiles"),
   saveProfile: (profile: PromptProfile) =>
     req<PromptProfile>("/api/profiles", { method: "POST", body: JSON.stringify(profile) }),
-  generateTopics: (master_prompt_text: string, niche_hint = "") =>
+  generateTopics: (master_prompt_text: string, niche_hint = "", language = "") =>
     req<{ ideas: TopicIdea[] }>("/api/topics/generate", {
       method: "POST",
-      body: JSON.stringify({ master_prompt_text, niche_hint }),
+      body: JSON.stringify({ master_prompt_text, niche_hint, language }),
     }),
   listProjects: () => req<ProjectSummary[]>("/api/projects"),
   createProject: (payload: {

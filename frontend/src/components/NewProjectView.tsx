@@ -27,6 +27,19 @@ const EDGE_VOICES_VI = [
   { id: "vi-VN-HoaiMyNeural", label: "Hoài My (Nữ Tiếng Việt · Truyền cảm)" },
 ];
 
+const VIENEU_VOICES_VI = [
+  { id: "son-ky", label: "👨 Sơn Kỳ (Nam · Bắc · Trầm ấm, kể chuyện tự nhiên)" },
+  { id: "thien-minh", label: "👨 Thiện Minh (Nam · Bắc · Kể chuyện, truyền cảm)" },
+  { id: "ta-nien", label: "👨 Tạ Niên (Nam · Bắc · Trầm ấm, dẫn dắt tài liệu)" },
+  { id: "dang-quan", label: "👨 Đăng Quân (Nam · Nam · Truyền cảm, review & giải thích)" },
+  { id: "son-tuong", label: "👨 Sơn Tường (Nam · Nam · Trầm ấm, kể chuyện dễ nghe)" },
+  { id: "bich-ngoc", label: "👩 Bích Ngọc (Nữ · Bắc · Kể chuyện hay, truyền cảm)" },
+  { id: "ta-thanh-an", label: "👩 Tạ Thanh An (Nữ · Bắc · Kể chuyện tự nhiên, dễ nghe)" },
+  { id: "ai-cuc", label: "👩 Ái Cúc (Nữ · Bắc · Kể chuyện, tâm sự, podcast)" },
+  { id: "tuong-vy", label: "👩 Tưởng Vy (Nữ · Nam · Ngọt ngào, truyền cảm, gần gũi)" },
+  { id: "yen-nhi-hue", label: "👩 Yến Nhi (Nữ · Miền Trung · Ấm áp, tự nhiên, dễ nghe)" },
+];
+
 function detectPromptLanguage(text: string): "en" | "vi" {
   const sample = text.slice(0, 1500).toLowerCase();
   const viSignals = ["tiếng việt", "kịch bản", "ngách", "giọng kể", "người xem", "chủ đề"];
@@ -39,7 +52,9 @@ interface Props {
   profiles: PromptProfile[];
   defaultTtsEngine?: string;
   defaultGeminiVoice?: string;
+  defaultVieneuVoice?: string;
   defaultEdgeVoice?: string;
+  hasVieneuKey?: boolean;
   onCreated: (slug: string) => void;
   hasApiKey: boolean;
   onOpenSettings: () => void;
@@ -50,7 +65,9 @@ export const NewProjectView: React.FC<Props> = ({
   profiles,
   defaultTtsEngine = "gemini_tts",
   defaultGeminiVoice = "Charon",
+  defaultVieneuVoice = "son-ky",
   defaultEdgeVoice = "en-US-AndrewMultilingualNeural",
+  hasVieneuKey = false,
   onCreated,
   hasApiKey,
   onOpenSettings,
@@ -58,14 +75,18 @@ export const NewProjectView: React.FC<Props> = ({
   const t = dict[lang];
   const initialPrompt = profiles[0]?.content || "";
   const initialVideoLang = detectPromptLanguage(initialPrompt);
+  const initialEngine =
+    initialVideoLang === "vi" && hasVieneuKey ? "vieneu_tts" : defaultTtsEngine;
   const [selectedProfileId, setSelectedProfileId] = useState(
     profiles[0]?.id || "ancient_humans_default"
   );
   const [promptText, setPromptText] = useState(initialPrompt);
   const [videoLang, setVideoLang] = useState<"en" | "vi">(initialVideoLang);
-  const [ttsEngine, setTtsEngine] = useState<string>(defaultTtsEngine);
+  const [ttsEngine, setTtsEngine] = useState<string>(initialEngine);
   const [voiceName, setVoiceName] = useState<string>(
-    defaultTtsEngine === "gemini_tts"
+    initialEngine === "vieneu_tts"
+      ? defaultVieneuVoice
+      : initialEngine === "gemini_tts"
       ? defaultGeminiVoice
       : initialVideoLang === "vi"
       ? "vi-VN-NamMinhNeural"
@@ -82,6 +103,21 @@ export const NewProjectView: React.FC<Props> = ({
 
   const applyLanguageSwitch = (nextLang: "en" | "vi", engine = ttsEngine) => {
     setVideoLang(nextLang);
+    if (nextLang === "vi" && hasVieneuKey) {
+      setTtsEngine("vieneu_tts");
+      setVoiceName(defaultVieneuVoice || "son-ky");
+      return;
+    }
+    if (nextLang === "en" && engine === "vieneu_tts") {
+      const enEngine = defaultTtsEngine === "vieneu_tts" ? "edge_tts_pro" : defaultTtsEngine;
+      setTtsEngine(enEngine);
+      setVoiceName(
+        enEngine === "gemini_tts"
+          ? defaultGeminiVoice || "Charon"
+          : defaultEdgeVoice || "en-US-AndrewMultilingualNeural"
+      );
+      return;
+    }
     if (engine === "edge_tts_pro") {
       setVoiceName(nextLang === "vi" ? "vi-VN-NamMinhNeural" : "en-US-AndrewMultilingualNeural");
     }
@@ -89,7 +125,9 @@ export const NewProjectView: React.FC<Props> = ({
 
   const handleEngineSwitch = (nextEngine: string) => {
     setTtsEngine(nextEngine);
-    if (nextEngine === "gemini_tts") {
+    if (nextEngine === "vieneu_tts") {
+      setVoiceName(defaultVieneuVoice || "son-ky");
+    } else if (nextEngine === "gemini_tts") {
       setVoiceName(defaultGeminiVoice || "Charon");
     } else {
       setVoiceName(videoLang === "vi" ? "vi-VN-NamMinhNeural" : defaultEdgeVoice || "en-US-AndrewMultilingualNeural");
@@ -141,7 +179,7 @@ export const NewProjectView: React.FC<Props> = ({
     setError("");
     setLoadingIdeas(true);
     try {
-      const res = await api.generateTopics(promptText, nicheHint);
+      const res = await api.generateTopics(promptText, nicheHint, videoLang);
       setIdeas(res.ideas || []);
     } catch (e: any) {
       setError(e.message || "Failed to generate topics");
@@ -173,7 +211,9 @@ export const NewProjectView: React.FC<Props> = ({
   };
 
   const voiceOptions =
-    ttsEngine === "gemini_tts"
+    ttsEngine === "vieneu_tts"
+      ? VIENEU_VOICES_VI
+      : ttsEngine === "gemini_tts"
       ? GEMINI_VOICES
       : videoLang === "vi"
       ? EDGE_VOICES_VI
@@ -265,6 +305,7 @@ export const NewProjectView: React.FC<Props> = ({
               onChange={(e) => handleEngineSwitch(e.target.value)}
               className="w-full px-2.5 py-2 text-xs rounded-md border border-line dark:border-graphite-line bg-paper dark:bg-graphite text-ink dark:text-stone-100"
             >
+              <option value="vieneu_tts">VieNeu v4 TTS (Giọng Việt · 5 Nam 5 Nữ)</option>
               <option value="gemini_tts">Gemini 3.8 Flash TTS</option>
               <option value="edge_tts_pro">Dynamic Edge-TTS Pro</option>
             </select>
@@ -310,7 +351,11 @@ export const NewProjectView: React.FC<Props> = ({
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <div className="text-xs font-semibold uppercase tracking-wider text-muted">
-              {t.step2Topic}
+              {videoLang === "vi"
+                ? lang === "vi"
+                  ? "2. Chọn Chủ đề Viral (Tiếng Việt)"
+                  : "2. Pick a Viral Topic (Vietnamese)"
+                : t.step2Topic}
             </div>
             <p className="text-xs text-muted mt-0.5">{t.step2Hint}</p>
           </div>
@@ -381,7 +426,11 @@ export const NewProjectView: React.FC<Props> = ({
               value={customTitle}
               onChange={(e) => setCustomTitle(e.target.value)}
               onKeyDown={(e) => e.key === "Enter" && handleLaunch(customTitle)}
-              placeholder={t.customTitlePlaceholder}
+              placeholder={
+                videoLang === "vi"
+                  ? "Hoặc nhập tiêu đề video tiếng Việt của bạn (vd: Điều Gì Xảy Ra Khi Bạn Bỏ Cà Phê 30 Ngày?)..."
+                  : t.customTitlePlaceholder
+              }
               className="flex-1 px-3 py-2 text-sm rounded-md border border-line dark:border-graphite-line bg-paper dark:bg-graphite text-ink dark:text-stone-100 focus:outline-none focus:ring-2 focus:ring-ink/20"
             />
             <button

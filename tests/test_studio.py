@@ -40,7 +40,13 @@ def test_profiles_and_existing_projects():
 
 
 def test_slugify_and_prompt_normalization():
+    from backend.pipeline.step_topics import _detect_prompt_language
+
     assert slugify_topic("How Ancient Humans Survived the Ice Age?") == "how_ancient_humans_survived_the_ice_age"
+    assert slugify_topic("Điều Gì Xảy Ra Khi Bạn Bỏ Cà Phê 30 Ngày?") == "dieu_gi_xay_ra_khi_ban_bo_ca"
+    assert _detect_prompt_language("Prompt viết kịch bản tiếng Việt cho người xem", "") == "vi"
+    assert _detect_prompt_language("English prompt", "vi") == "vi"
+    assert _detect_prompt_language("English prompt", "en") == "en"
     line = _normalize_prompt_line("00:08", "a stick figure sitting by a fire on orange sky")
     assert line.startswith("[00:08] Hand-drawn 2D doodle cartoon animation")
     assert "simple educational YouTube explainer doodle style." in line
@@ -291,6 +297,23 @@ def test_builtin_prompt_profiles_include_everyday_education_vi():
     assert "everyday_education_vi_default" in ids
     vi_profile = next(p for p in profiles if p["id"] == "everyday_education_vi_default")
     assert "GIÁO DỤC HẰNG NGÀY" in vi_profile["content"]
+
+
+def test_vieneu_curated_voices_and_chunking():
+    from backend.providers.vieneu_tts import CURATED_VIENEU_VOICES, chunk_vietnamese_script
+
+    males = [v for v in CURATED_VIENEU_VOICES if v["gender"] == "male"]
+    females = [v for v in CURATED_VIENEU_VOICES if v["gender"] == "female"]
+    assert len(males) == 5
+    assert len(females) == 5
+
+    long_script = "\n\n".join(
+        [f"Đoạn số {i}. Đây là câu kể chuyện tiếng Việt tự nhiên về khoa học đời sống." for i in range(60)]
+    )
+    chunks = chunk_vietnamese_script(long_script, max_chars=800)
+    assert len(chunks) >= 4
+    assert all(len(c) <= 900 for c in chunks)
+
 
 
 
