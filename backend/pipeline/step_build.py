@@ -84,6 +84,7 @@ def run_build_pipeline(
     project_dir: Path,
     slug: str,
     *,
+    language: str = "en",
     log: Callable[[str], None] | None = None,
     on_progress: Callable[[int, str], None] | None = None,
 ) -> dict[str, Any]:
@@ -160,6 +161,8 @@ def run_build_pipeline(
         "--output",
         str(out_video),
         "--srt",
+        "--language",
+        language,
         "--merge-duplicates",
         "--merge-short",
         "--snap-to-speech",

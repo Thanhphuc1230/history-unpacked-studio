@@ -40,6 +40,9 @@ export const api = {
     slug?: string;
     master_prompt_id: string;
     master_prompt_text: string;
+    language?: string;
+    tts_engine?: string;
+    voice_name?: string;
     auto_run: boolean;
   }) => req<ProjectState>("/api/projects", { method: "POST", body: JSON.stringify(payload) }),
   getProject: (slug: string) =>

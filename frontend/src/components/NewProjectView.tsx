@@ -1,12 +1,45 @@
 import React, { useState } from "react";
-import { ArrowRight, Loader2, Play, RefreshCw } from "lucide-react";
+import { ArrowRight, Loader2, Play, RefreshCw, Volume2 } from "lucide-react";
 import { api } from "../api";
 import { dict, type Lang } from "../i18n";
 import type { PromptProfile, TopicIdea } from "../types";
 
+const GEMINI_VOICES = [
+  { id: "Charon", label: "Charon (Warm Documentary · EN/VI)" },
+  { id: "Fenrir", label: "Fenrir (Deep Storytelling · EN/VI)" },
+  { id: "Orus", label: "Orus (Calm Authority · EN/VI)" },
+  { id: "Puck", label: "Puck (Upbeat Engaging · EN/VI)" },
+  { id: "Kore", label: "Kore (Clear Natural · EN/VI)" },
+  { id: "Aoede", label: "Aoede (Warm Expressive · EN/VI)" },
+  { id: "Leda", label: "Leda (Soft Narrative · EN/VI)" },
+  { id: "Zephyr", label: "Zephyr (Bright Friendly · EN/VI)" },
+];
+
+const EDGE_VOICES_EN = [
+  { id: "en-US-AndrewMultilingualNeural", label: "Andrew Multilingual (US Male · Recommended)" },
+  { id: "en-US-BrianMultilingualNeural", label: "Brian Multilingual (US Male · Documentary)" },
+  { id: "en-US-EmmaMultilingualNeural", label: "Emma Multilingual (US Female · Clear)" },
+  { id: "en-GB-RyanNeural", label: "Ryan (UK Male · Classic)" },
+];
+
+const EDGE_VOICES_VI = [
+  { id: "vi-VN-NamMinhNeural", label: "Nam Minh (Nam Tiếng Việt · Trầm ấm)" },
+  { id: "vi-VN-HoaiMyNeural", label: "Hoài My (Nữ Tiếng Việt · Truyền cảm)" },
+];
+
+function detectPromptLanguage(text: string): "en" | "vi" {
+  const sample = text.slice(0, 1500).toLowerCase();
+  const viSignals = ["tiếng việt", "kịch bản", "ngách", "giọng kể", "người xem", "chủ đề"];
+  const hits = viSignals.filter((s) => sample.includes(s)).length;
+  return hits >= 2 ? "vi" : "en";
+}
+
 interface Props {
   lang: Lang;
   profiles: PromptProfile[];
+  defaultTtsEngine?: string;
+  defaultGeminiVoice?: string;
+  defaultEdgeVoice?: string;
   onCreated: (slug: string) => void;
   hasApiKey: boolean;
   onOpenSettings: () => void;
@@ -15,15 +48,30 @@ interface Props {
 export const NewProjectView: React.FC<Props> = ({
   lang,
   profiles,
+  defaultTtsEngine = "gemini_tts",
+  defaultGeminiVoice = "Charon",
+  defaultEdgeVoice = "en-US-AndrewMultilingualNeural",
   onCreated,
   hasApiKey,
   onOpenSettings,
 }) => {
   const t = dict[lang];
+  const initialPrompt = profiles[0]?.content || "";
+  const initialVideoLang = detectPromptLanguage(initialPrompt);
   const [selectedProfileId, setSelectedProfileId] = useState(
     profiles[0]?.id || "ancient_humans_default"
   );
-  const [promptText, setPromptText] = useState(profiles[0]?.content || "");
+  const [promptText, setPromptText] = useState(initialPrompt);
+  const [videoLang, setVideoLang] = useState<"en" | "vi">(initialVideoLang);
+  const [ttsEngine, setTtsEngine] = useState<string>(defaultTtsEngine);
+  const [voiceName, setVoiceName] = useState<string>(
+    defaultTtsEngine === "gemini_tts"
+      ? defaultGeminiVoice
+      : initialVideoLang === "vi"
+      ? "vi-VN-NamMinhNeural"
+      : defaultEdgeVoice
+  );
+  const [previewing, setPreviewing] = useState(false);
   const [showPromptEditor, setShowPromptEditor] = useState(false);
   const [nicheHint, setNicheHint] = useState("");
   const [ideas, setIdeas] = useState<TopicIdea[]>([]);
@@ -32,10 +80,61 @@ export const NewProjectView: React.FC<Props> = ({
   const [launching, setLaunching] = useState(false);
   const [error, setError] = useState("");
 
+  const applyLanguageSwitch = (nextLang: "en" | "vi", engine = ttsEngine) => {
+    setVideoLang(nextLang);
+    if (engine === "edge_tts_pro") {
+      setVoiceName(nextLang === "vi" ? "vi-VN-NamMinhNeural" : "en-US-AndrewMultilingualNeural");
+    }
+  };
+
+  const handleEngineSwitch = (nextEngine: string) => {
+    setTtsEngine(nextEngine);
+    if (nextEngine === "gemini_tts") {
+      setVoiceName(defaultGeminiVoice || "Charon");
+    } else {
+      setVoiceName(videoLang === "vi" ? "vi-VN-NamMinhNeural" : defaultEdgeVoice || "en-US-AndrewMultilingualNeural");
+    }
+  };
+
+  const handlePromptTextChange = (nextText: string) => {
+    setPromptText(nextText);
+    const detected = detectPromptLanguage(nextText);
+    if (detected !== videoLang) {
+      applyLanguageSwitch(detected);
+    }
+  };
+
   const handleProfileChange = (id: string) => {
     setSelectedProfileId(id);
     const found = profiles.find((p) => p.id === id);
-    if (found) setPromptText(found.content);
+    if (found) handlePromptTextChange(found.content);
+  };
+
+  const handlePreviewVoice = async () => {
+    setPreviewing(true);
+    setError("");
+    try {
+      const sampleText =
+        videoLang === "vi"
+          ? "Bạn vừa đặt lưng xuống giường, tắt đèn, và bỗng nhiên não bạn tua lại một câu nói ngớ ngẩn từ năm năm trước."
+          : "Imagine walking through an ancient forest where almost every bright berry could kill you in an hour.";
+      const style =
+        videoLang === "vi"
+          ? "Speak in clear, warm, natural Vietnamese with calm educational storytelling pacing."
+          : undefined;
+      const url = await api.previewVoice({
+        text: sampleText,
+        tts_engine: ttsEngine,
+        voice: voiceName,
+        style,
+      });
+      const audio = new Audio(url);
+      audio.play();
+    } catch (e: any) {
+      setError(e.message || "Voice preview failed");
+    } finally {
+      setPreviewing(false);
+    }
   };
 
   const handleGenerateTopics = async () => {
@@ -61,6 +160,9 @@ export const NewProjectView: React.FC<Props> = ({
         slug,
         master_prompt_id: selectedProfileId,
         master_prompt_text: promptText,
+        language: videoLang,
+        tts_engine: ttsEngine,
+        voice_name: voiceName,
         auto_run: true,
       });
       onCreated(state.slug);
@@ -69,6 +171,13 @@ export const NewProjectView: React.FC<Props> = ({
       setLaunching(false);
     }
   };
+
+  const voiceOptions =
+    ttsEngine === "gemini_tts"
+      ? GEMINI_VOICES
+      : videoLang === "vi"
+      ? EDGE_VOICES_VI
+      : EDGE_VOICES_EN;
 
   return (
     <div className="max-w-4xl mx-auto py-8 px-6 space-y-6">
@@ -125,11 +234,75 @@ export const NewProjectView: React.FC<Props> = ({
         {showPromptEditor && (
           <textarea
             value={promptText}
-            onChange={(e) => setPromptText(e.target.value)}
+            onChange={(e) => handlePromptTextChange(e.target.value)}
             rows={10}
             className="w-full p-3 text-xs font-mono rounded-md border border-line dark:border-graphite-line bg-paper dark:bg-graphite text-ink dark:text-stone-200 focus:outline-none focus:ring-2 focus:ring-ink/20"
           />
         )}
+
+        {/* Per-project Language & Voice Selector */}
+        <div className="pt-3 border-t border-line dark:border-graphite-line grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
+          <div className="md:col-span-3 space-y-1">
+            <label className="text-[11px] font-medium text-muted">
+              {lang === "vi" ? "Ngôn ngữ video" : "Video Language"}
+            </label>
+            <select
+              value={videoLang}
+              onChange={(e) => applyLanguageSwitch(e.target.value as "en" | "vi")}
+              className="w-full px-2.5 py-2 text-xs rounded-md border border-line dark:border-graphite-line bg-paper dark:bg-graphite text-ink dark:text-stone-100"
+            >
+              <option value="en">English (EN)</option>
+              <option value="vi">Tiếng Việt (VI)</option>
+            </select>
+          </div>
+
+          <div className="md:col-span-3 space-y-1">
+            <label className="text-[11px] font-medium text-muted">
+              {lang === "vi" ? "Công cụ giọng đọc" : "TTS Engine"}
+            </label>
+            <select
+              value={ttsEngine}
+              onChange={(e) => handleEngineSwitch(e.target.value)}
+              className="w-full px-2.5 py-2 text-xs rounded-md border border-line dark:border-graphite-line bg-paper dark:bg-graphite text-ink dark:text-stone-100"
+            >
+              <option value="gemini_tts">Gemini 3.8 Flash TTS</option>
+              <option value="edge_tts_pro">Dynamic Edge-TTS Pro</option>
+            </select>
+          </div>
+
+          <div className="md:col-span-4 space-y-1">
+            <label className="text-[11px] font-medium text-muted">
+              {lang === "vi" ? "Giọng đọc dự án này" : "Project Voice"}
+            </label>
+            <select
+              value={voiceName}
+              onChange={(e) => setVoiceName(e.target.value)}
+              className="w-full px-2.5 py-2 text-xs rounded-md border border-line dark:border-graphite-line bg-paper dark:bg-graphite text-ink dark:text-stone-100"
+            >
+              {voiceOptions.map((v) => (
+                <option key={v.id} value={v.id}>
+                  {v.label}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="md:col-span-2">
+            <button
+              type="button"
+              onClick={handlePreviewVoice}
+              disabled={previewing}
+              className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-md border border-line dark:border-graphite-line bg-paper dark:bg-graphite text-xs font-medium text-ink dark:text-stone-100 hover:bg-stone-100 dark:hover:bg-stone-800 disabled:opacity-50"
+            >
+              {previewing ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              ) : (
+                <Volume2 className="w-3.5 h-3.5" />
+              )}
+              {lang === "vi" ? "Nghe thử" : "Preview"}
+            </button>
+          </div>
+        </div>
       </div>
 
       {/* Topic Discovery */}

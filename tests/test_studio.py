@@ -204,5 +204,27 @@ def test_windows_no_window_subprocess_patch():
         assert res.returncode == 0
 
 
+def test_multilingual_vi_project_and_norm_word():
+    from backend.pipeline.step_align import _norm_word
+
+    assert _norm_word("Đêm,") == "đêm"
+    assert _norm_word("bộ-não!") == "bộnão"
+    assert _norm_word("người") == "người"
+
+    from backend.models import CreateProjectRequest
+
+    req = CreateProjectRequest(
+        title="Tại sao bạn hay nghĩ về chuyện cũ lúc nửa đêm",
+        language="vi",
+        tts_engine="edge_tts_pro",
+        voice_name="vi-VN-NamMinhNeural",
+        auto_run=False,
+    )
+    assert req.language == "vi"
+    assert req.tts_engine == "edge_tts_pro"
+    assert req.voice_name == "vi-VN-NamMinhNeural"
+
+
+
 
 

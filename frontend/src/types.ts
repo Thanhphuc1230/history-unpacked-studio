@@ -30,6 +30,9 @@ export interface ProjectState {
   title: string;
   master_prompt_id: string;
   master_prompt_text: string;
+  language?: string;
+  tts_engine?: string | null;
+  voice_name?: string | null;
   flow_folder_name: string;
   created_at: string;
   updated_at: string;

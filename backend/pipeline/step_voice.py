@@ -30,15 +30,19 @@ def generate_voiceover(
     output_mp3: Path,
     settings: dict[str, Any],
     *,
+    language: str = "en",
+    tts_engine_override: str | None = None,
+    voice_override: str | None = None,
     log: Callable[[str], None] | None = None,
     on_progress: Callable[[int, str], None] | None = None,
 ) -> dict[str, Any]:
-    """Generate expressive voiceover MP3 using configured TTS engine."""
+    """Generate expressive voiceover MP3 using configured or per-project TTS engine & voice."""
     script_text = script_path.read_text(encoding="utf-8").strip()
     if not script_text:
         raise ValueError(f"Script file is empty: {script_path}")
 
-    engine = settings.get("tts_engine", "gemini_tts")
+    engine = tts_engine_override or settings.get("tts_engine", "gemini_tts")
+    default_edge_voice = "vi-VN-NamMinhNeural" if language == "vi" else settings.get("edge_tts_voice", "en-US-AndrewNeural")
 
     def _prog(done: int, total: int, msg: str) -> None:
         pct = int(done * 100 / max(total, 1))
@@ -50,10 +54,15 @@ def generate_voiceover(
     if engine == "gemini_tts":
         api_key = settings.get("gemini_api_key", "")
         model = settings.get("gemini_tts_model", "gemini-3.8-flash-tts")
-        voice = settings.get("gemini_tts_voice", "Charon")
+        voice = voice_override or settings.get("gemini_tts_voice", "Charon")
         style = settings.get("gemini_tts_style", "")
+        if language == "vi" and "vietnamese" not in style.lower():
+            style = (
+                "Speak in clear, warm, natural Vietnamese with calm, engaging educational storytelling pacing "
+                "and subtle curiosity pauses."
+            )
         if log:
-            log(f"[Stage 3] Generating expressive voice with Gemini TTS ({voice}, {model})...")
+            log(f"[Stage 3] Generating expressive voice ({language.upper()}) with Gemini TTS ({voice}, {model})...")
         try:
             client = GeminiClient(api_key)
             client.synthesize_long_script_mp3(
@@ -67,7 +76,7 @@ def generate_voiceover(
         except Exception as exc:
             err_s = str(exc).lower()
             if any(k in err_s for k in ("429", "503", "resource_exhausted", "unavailable", "timeout", "timed out")):
-                fallback_voice = settings.get("edge_tts_voice", "en-US-AndrewNeural")
+                fallback_voice = default_edge_voice
                 if log:
                     log(
                         f"[Stage 3] Gemini TTS hit quota/timeout ({str(exc)[:100]}). "
@@ -83,9 +92,9 @@ def generate_voiceover(
             else:
                 raise
     else:
-        voice = settings.get("edge_tts_voice", "en-US-AndrewNeural")
+        voice = voice_override or default_edge_voice
         if log:
-            log(f"[Stage 3] Generating expressive voice with Dynamic Edge-TTS Pro ({voice})...")
+            log(f"[Stage 3] Generating expressive voice ({language.upper()}) with Dynamic Edge-TTS Pro ({voice})...")
         synthesize_dynamic_edge_tts(
             script_text,
             output_mp3,

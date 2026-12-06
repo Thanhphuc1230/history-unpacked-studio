@@ -154,6 +154,9 @@ def api_create_project(req: CreateProjectRequest) -> dict[str, Any]:
         slug=req.slug,
         master_prompt_id=req.master_prompt_id,
         master_prompt_text=req.master_prompt_text,
+        language=req.language,
+        tts_engine=req.tts_engine,
+        voice_name=req.voice_name,
     )
     if req.auto_run:
         state = orchestrator.start_pipeline(state.slug, from_step="script")

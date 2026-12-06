@@ -185,6 +185,9 @@ class PipelineOrchestrator:
         slug: str | None = None,
         master_prompt_id: str = "ancient_humans_default",
         master_prompt_text: str = "",
+        language: str = "en",
+        tts_engine: str | None = None,
+        voice_name: str | None = None,
     ) -> ProjectState:
         final_slug = slugify_topic(slug or title)
         pdir = self.project_dir(final_slug)
@@ -205,11 +208,18 @@ class PipelineOrchestrator:
             title=title.strip(),
             master_prompt_id=master_prompt_id,
             master_prompt_text=master_prompt_text,
+            language=language or "en",
+            tts_engine=tts_engine,
+            voice_name=voice_name,
             flow_folder_name=final_slug,
             created_at=now,
             updated_at=now,
             steps=steps,
-            logs=[f"[{now}] Created project '{final_slug}' — {title.strip()}"],
+            logs=[
+                f"[{now}] Created project '{final_slug}' ({(language or 'en').upper()}"
+                + (f", voice={voice_name}" if voice_name else "")
+                + f") — {title.strip()}"
+            ],
         )
         self.save_state(state)
         record_completed_topic(final_slug, title.strip(), status="in_progress")
@@ -348,11 +358,14 @@ class PipelineOrchestrator:
                     script_files[0],
                     src / "voice.mp3",
                     settings,
+                    language=state.language,
+                    tts_engine_override=state.tts_engine,
+                    voice_override=state.voice_name,
                     log=log_fn,
                     on_progress=prog_fn,
                 )
                 st.metrics = res
-                st.message = f"{res['engine']} — {res['duration_sec']}s"
+                st.message = f"{res['engine']} ({state.language.upper()}) — {res['duration_sec']}s"
                 st.status = StepStatus.PASSED
 
             elif step_id == "align":
@@ -372,11 +385,12 @@ class PipelineOrchestrator:
                     src / f"timestamped_script_{state.slug}.txt",
                     out / "output.srt",
                     model_size=settings.get("whisper_model", "tiny.en"),
+                    language=state.language,
                     device=settings.get("whisper_device", "auto"),
                     log=log_fn,
                 )
                 st.metrics = res
-                st.message = f"{res['line_count']} synced beats + EN SRT"
+                st.message = f"{res['line_count']} synced beats + {state.language.upper()} SRT"
                 st.status = StepStatus.PASSED
 
             elif step_id == "prompts":
@@ -454,7 +468,7 @@ class PipelineOrchestrator:
                         time.sleep(3.0)
 
             elif step_id == "build":
-                res = run_build_pipeline(pdir, state.slug, log=log_fn, on_progress=prog_fn)
+                res = run_build_pipeline(pdir, state.slug, language=state.language, log=log_fn, on_progress=prog_fn)
                 st.metrics = res
                 ff = res["ffprobe"]
                 st.message = f"{ff['resolution']} · {ff['color_space']} · {ff['integrated_lufs']} LUFS"

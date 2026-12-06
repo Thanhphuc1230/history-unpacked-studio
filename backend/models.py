@@ -47,6 +47,9 @@ class ProjectState(BaseModel):
     title: str
     master_prompt_id: str = "ancient_humans_default"
     master_prompt_text: str = ""
+    language: str = "en"  # "en" | "vi"
+    tts_engine: str | None = None  # "gemini_tts" | "edge_tts_pro" (None = inherit settings)
+    voice_name: str | None = None  # per-project voice override (None = inherit settings)
     flow_folder_name: str = ""
     created_at: str
     updated_at: str
@@ -66,6 +69,9 @@ class CreateProjectRequest(BaseModel):
     slug: str | None = None
     master_prompt_id: str = "ancient_humans_default"
     master_prompt_text: str = ""
+    language: str = "en"
+    tts_engine: str | None = None
+    voice_name: str | None = None
     auto_run: bool = True
 
 

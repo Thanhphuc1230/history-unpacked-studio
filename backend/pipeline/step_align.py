@@ -36,7 +36,7 @@ def _decode_audio_16k_float32(audio_path: Path) -> np.ndarray:
 
 
 def _norm_word(w: str) -> str:
-    return re.sub(r"[^a-z0-9]", "", w.lower())
+    return re.sub(r"[^\w]", "", w.lower(), flags=re.UNICODE)
 
 
 def _fmt_mmss(sec: float) -> str:
@@ -180,8 +180,12 @@ def _get_whisper_model(model_size: str, device: str, log: Callable[[str], None] 
     return model
 
 
-def _load_cached_transcript(transcript_path: Path, audio_path: Path) -> list[tuple[str, float, float]] | None:
-    """Return cached word tuples if output.mp4.transcript.json matches current audio file."""
+def _load_cached_transcript(
+    transcript_path: Path,
+    audio_path: Path,
+    language: str = "en",
+) -> list[tuple[str, float, float]] | None:
+    """Return cached word tuples if output.mp4.transcript.json matches current audio file & language."""
     if not transcript_path.is_file():
         return None
     try:
@@ -190,7 +194,7 @@ def _load_cached_transcript(transcript_path: Path, audio_path: Path) -> list[tup
         if (
             cached.get("audio_size") == stat.st_size
             and cached.get("audio_mtime") == stat.st_mtime
-            and cached.get("language") == "en"
+            and cached.get("language") == language
             and isinstance(cached.get("words"), list)
             and len(cached["words"]) > 0
         ):
@@ -208,6 +212,7 @@ def _save_shared_transcript_cache(
     transcript_path: Path,
     audio_path: Path,
     model_size: str,
+    language: str,
     whisper_words: list[tuple[str, float, float]],
 ) -> None:
     """Save transcript JSON in the exact format build_video.py reads so Stage 7 skips Whisper (0s)."""
@@ -216,7 +221,7 @@ def _save_shared_transcript_cache(
         payload = {
             "audio_size": stat.st_size,
             "audio_mtime": stat.st_mtime,
-            "language": "en",
+            "language": language,
             "model": model_size,
             "words": [
                 {"start": st, "end": en, "word": tok}
@@ -236,22 +241,30 @@ def run_local_whisper_alignment(
     out_srt_path: Path,
     *,
     model_size: str = "tiny.en",
+    language: str = "en",
     device: str = "auto",
     log: Callable[[str], None] | None = None,
 ) -> dict[str, Any]:
-    """Run local faster-whisper (batched) with word timestamps and force-align to ground-truth English script."""
+    """Run local faster-whisper (batched) with word timestamps and force-align to ground-truth script."""
+    effective_model = model_size
+    if language != "en" and effective_model.endswith(".en"):
+        effective_model = effective_model[:-3]  # e.g. tiny.en -> tiny (multilingual for VI)
+
     shared_cache_path = out_srt_path.parent / "output.mp4.transcript.json"
-    whisper_words = _load_cached_transcript(shared_cache_path, audio_path)
+    whisper_words = _load_cached_transcript(shared_cache_path, audio_path, language=language)
     total_duration = 0.0
 
     if whisper_words is not None:
         total_duration = whisper_words[-1][2] if whisper_words else 0.0
         if log:
-            log(f"[Stage 4] Using cached transcript ({len(whisper_words)} words, 0s) -> {shared_cache_path.name}")
+            log(f"[Stage 4] Using cached transcript ({language.upper()}, {len(whisper_words)} words, 0s) -> {shared_cache_path.name}")
     else:
-        model = _get_whisper_model(model_size, device, log=log)
+        model = _get_whisper_model(effective_model, device, log=log)
         if log:
-            log(f"[Stage 4] Transcribing {audio_path.name} locally with BatchedInferencePipeline ({model_size})...")
+            log(
+                f"[Stage 4] Transcribing {audio_path.name} ({language.upper()}) locally "
+                f"with BatchedInferencePipeline ({effective_model})..."
+            )
 
         audio_array = _decode_audio_16k_float32(audio_path)
         try:
@@ -261,7 +274,7 @@ def run_local_whisper_alignment(
             segments, info = batched.transcribe(
                 audio_array,
                 batch_size=8,
-                language="en",
+                language=language,
                 beam_size=1,
                 best_of=1,
                 word_timestamps=True,
@@ -271,7 +284,7 @@ def run_local_whisper_alignment(
         except Exception:
             segments, info = model.transcribe(
                 audio_array,
-                language="en",
+                language=language,
                 beam_size=1,
                 best_of=1,
                 word_timestamps=True,
@@ -287,7 +300,7 @@ def run_local_whisper_alignment(
                     whisper_words.append((token, float(w.start), float(w.end)))
 
         total_duration = float(getattr(info, "duration", 0.0) or (whisper_words[-1][2] if whisper_words else 0.0))
-        _save_shared_transcript_cache(shared_cache_path, audio_path, model_size, whisper_words)
+        _save_shared_transcript_cache(shared_cache_path, audio_path, effective_model, language, whisper_words)
         if log:
             log(f"[Stage 4] Transcribed {len(whisper_words)} words ({total_duration:.1f}s) & cached for Stage 7.")
 
