@@ -5,6 +5,7 @@ extra_datas = [
     ('frontend/dist', 'frontend_dist'),
     ('engine', 'engine'),
     ('data/default_master_prompt.md', 'data'),
+    ('data/everyday_education_vi_master_prompt.md', 'data'),
     ('data/completed_topics.json', 'data'),
 ]
 extra_datas += collect_data_files('faster_whisper')

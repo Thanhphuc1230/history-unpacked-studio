@@ -51,6 +51,7 @@ BUNDLE_ROOT = get_bundle_root()
 ENGINE_DIR = BUNDLE_ROOT / "engine"
 QA_DIR = ENGINE_DIR / "qa"
 DEFAULT_MASTER_PROMPT_PATH = BUNDLE_ROOT / "data" / "default_master_prompt.md"
+EVERYDAY_EDUCATION_VI_PROMPT_PATH = BUNDLE_ROOT / "data" / "everyday_education_vi_master_prompt.md"
 DEFAULT_COMPLETED_TOPICS_PATH = BUNDLE_ROOT / "data" / "completed_topics.json"
 
 DATA_DIR = get_user_data_dir()
@@ -189,6 +190,15 @@ def list_prompt_profiles() -> list[dict[str, str]]:
                 "name": "Ancient Humans — Master Prompt (Default)",
                 "path": str(DEFAULT_MASTER_PROMPT_PATH),
                 "content": DEFAULT_MASTER_PROMPT_PATH.read_text(encoding="utf-8"),
+            }
+        )
+    if EVERYDAY_EDUCATION_VI_PROMPT_PATH.exists():
+        profiles.append(
+            {
+                "id": "everyday_education_vi_default",
+                "name": "Giáo dục Hằng ngày (Tiếng Việt) — Master Prompt (Default)",
+                "path": str(EVERYDAY_EDUCATION_VI_PROMPT_PATH),
+                "content": EVERYDAY_EDUCATION_VI_PROMPT_PATH.read_text(encoding="utf-8"),
             }
         )
     for fp in sorted(PROFILES_DIR.glob("*.json")):

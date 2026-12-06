@@ -10,7 +10,13 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-from backend.config import DEFAULT_MASTER_PROMPT_PATH, get_projects_dir, load_settings, record_completed_topic
+from backend.config import (
+    DEFAULT_MASTER_PROMPT_PATH,
+    get_projects_dir,
+    list_prompt_profiles,
+    load_settings,
+    record_completed_topic,
+)
 from backend.models import PIPELINE_STEPS, ProjectState, StepState, StepStatus
 from backend.pipeline.step_align import run_local_whisper_alignment
 from backend.pipeline.step_audit_meta import run_youtube_auditor_and_seo
@@ -194,8 +200,15 @@ class PipelineOrchestrator:
         (pdir / "src" / "image").mkdir(parents=True, exist_ok=True)
         (pdir / "out").mkdir(parents=True, exist_ok=True)
 
-        if not master_prompt_text and DEFAULT_MASTER_PROMPT_PATH.exists():
-            master_prompt_text = DEFAULT_MASTER_PROMPT_PATH.read_text(encoding="utf-8")
+        if not master_prompt_text:
+            matched = next(
+                (p.get("content", "") for p in list_prompt_profiles() if p.get("id") == master_prompt_id),
+                "",
+            )
+            if matched:
+                master_prompt_text = matched
+            elif DEFAULT_MASTER_PROMPT_PATH.exists():
+                master_prompt_text = DEFAULT_MASTER_PROMPT_PATH.read_text(encoding="utf-8")
 
         now = _now_iso()
         steps = _default_steps()

@@ -282,6 +282,18 @@ def test_thumbnail_separation_and_resize(tmp_path: Path):
         assert im.size == (1280, 720)
 
 
+def test_builtin_prompt_profiles_include_everyday_education_vi():
+    from backend.config import list_prompt_profiles
+
+    profiles = list_prompt_profiles()
+    ids = [p["id"] for p in profiles]
+    assert "ancient_humans_default" in ids
+    assert "everyday_education_vi_default" in ids
+    vi_profile = next(p for p in profiles if p["id"] == "everyday_education_vi_default")
+    assert "GIÁO DỤC HẰNG NGÀY" in vi_profile["content"]
+
+
+
 
 
 
