@@ -371,7 +371,7 @@ class PipelineOrchestrator:
                     script_files[0],
                     src / f"timestamped_script_{state.slug}.txt",
                     out / "output.srt",
-                    model_size=settings.get("whisper_model", "base.en"),
+                    model_size=settings.get("whisper_model", "tiny.en"),
                     device=settings.get("whisper_device", "auto"),
                     log=log_fn,
                 )

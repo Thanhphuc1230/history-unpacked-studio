@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import difflib
+import json
+import os
 import re
 import subprocess
 from pathlib import Path
@@ -167,14 +169,64 @@ def _get_whisper_model(model_size: str, device: str, log: Callable[[str], None] 
     if log:
         log(f"[Stage 4] Loading local faster-whisper ({model_size}, device={device})...")
     compute_type = "float16" if device == "cuda" else "int8"
+    cpu_threads = max(1, os.cpu_count() or 4)
     try:
-        model = WhisperModel(model_size, device=device, compute_type=compute_type)
+        model = WhisperModel(model_size, device=device, compute_type=compute_type, cpu_threads=cpu_threads)
     except Exception:
         if log:
             log("[Stage 4] Auto device fallback -> CPU (int8)...")
-        model = WhisperModel(model_size, device="cpu", compute_type="int8")
+        model = WhisperModel(model_size, device="cpu", compute_type="int8", cpu_threads=cpu_threads)
     _WHISPER_CACHE[key] = model
     return model
+
+
+def _load_cached_transcript(transcript_path: Path, audio_path: Path) -> list[tuple[str, float, float]] | None:
+    """Return cached word tuples if output.mp4.transcript.json matches current audio file."""
+    if not transcript_path.is_file():
+        return None
+    try:
+        stat = audio_path.stat()
+        cached = json.loads(transcript_path.read_text(encoding="utf-8"))
+        if (
+            cached.get("audio_size") == stat.st_size
+            and cached.get("audio_mtime") == stat.st_mtime
+            and cached.get("language") == "en"
+            and isinstance(cached.get("words"), list)
+            and len(cached["words"]) > 0
+        ):
+            return [
+                (str(w["word"]), float(w["start"]), float(w["end"]))
+                for w in cached["words"]
+                if w.get("word")
+            ]
+    except (json.JSONDecodeError, OSError, KeyError, TypeError, ValueError):
+        return None
+    return None
+
+
+def _save_shared_transcript_cache(
+    transcript_path: Path,
+    audio_path: Path,
+    model_size: str,
+    whisper_words: list[tuple[str, float, float]],
+) -> None:
+    """Save transcript JSON in the exact format build_video.py reads so Stage 7 skips Whisper (0s)."""
+    try:
+        stat = audio_path.stat()
+        payload = {
+            "audio_size": stat.st_size,
+            "audio_mtime": stat.st_mtime,
+            "language": "en",
+            "model": model_size,
+            "words": [
+                {"start": st, "end": en, "word": tok}
+                for tok, st, en in whisper_words
+            ],
+        }
+        transcript_path.parent.mkdir(parents=True, exist_ok=True)
+        transcript_path.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+    except OSError:
+        pass
 
 
 def run_local_whisper_alignment(
@@ -183,36 +235,61 @@ def run_local_whisper_alignment(
     out_timestamped_path: Path,
     out_srt_path: Path,
     *,
-    model_size: str = "base.en",
+    model_size: str = "tiny.en",
     device: str = "auto",
     log: Callable[[str], None] | None = None,
 ) -> dict[str, Any]:
-    """Run local faster-whisper with word timestamps and force-align to ground-truth English script."""
-    model = _get_whisper_model(model_size, device, log=log)
+    """Run local faster-whisper (batched) with word timestamps and force-align to ground-truth English script."""
+    shared_cache_path = out_srt_path.parent / "output.mp4.transcript.json"
+    whisper_words = _load_cached_transcript(shared_cache_path, audio_path)
+    total_duration = 0.0
 
-    if log:
-        log(f"[Stage 4] Transcribing {audio_path.name} locally (no Whisper Web needed)...")
+    if whisper_words is not None:
+        total_duration = whisper_words[-1][2] if whisper_words else 0.0
+        if log:
+            log(f"[Stage 4] Using cached transcript ({len(whisper_words)} words, 0s) -> {shared_cache_path.name}")
+    else:
+        model = _get_whisper_model(model_size, device, log=log)
+        if log:
+            log(f"[Stage 4] Transcribing {audio_path.name} locally with BatchedInferencePipeline ({model_size})...")
 
-    audio_array = _decode_audio_16k_float32(audio_path)
-    segments, info = model.transcribe(
-        audio_array,
-        language="en",
-        beam_size=1,
-        best_of=1,
-        word_timestamps=True,
-        vad_filter=True,
-    )
+        audio_array = _decode_audio_16k_float32(audio_path)
+        try:
+            from faster_whisper import BatchedInferencePipeline
 
-    whisper_words: list[tuple[str, float, float]] = []
-    for seg in segments:
-        for w in getattr(seg, "words", None) or []:
-            token = (w.word or "").strip()
-            if token:
-                whisper_words.append((token, float(w.start), float(w.end)))
+            batched = BatchedInferencePipeline(model=model)
+            segments, info = batched.transcribe(
+                audio_array,
+                batch_size=8,
+                language="en",
+                beam_size=1,
+                best_of=1,
+                word_timestamps=True,
+                vad_filter=True,
+                condition_on_previous_text=False,
+            )
+        except Exception:
+            segments, info = model.transcribe(
+                audio_array,
+                language="en",
+                beam_size=1,
+                best_of=1,
+                word_timestamps=True,
+                vad_filter=True,
+                condition_on_previous_text=False,
+            )
 
-    total_duration = float(getattr(info, "duration", 0.0) or (whisper_words[-1][2] if whisper_words else 0.0))
-    if log:
-        log(f"[Stage 4] Transcribed {len(whisper_words)} words ({total_duration:.1f}s). Force-aligning to script...")
+        whisper_words = []
+        for seg in segments:
+            for w in getattr(seg, "words", None) or []:
+                token = (w.word or "").strip()
+                if token:
+                    whisper_words.append((token, float(w.start), float(w.end)))
+
+        total_duration = float(getattr(info, "duration", 0.0) or (whisper_words[-1][2] if whisper_words else 0.0))
+        _save_shared_transcript_cache(shared_cache_path, audio_path, model_size, whisper_words)
+        if log:
+            log(f"[Stage 4] Transcribed {len(whisper_words)} words ({total_duration:.1f}s) & cached for Stage 7.")
 
     script_text = script_path.read_text(encoding="utf-8")
     sentences = _split_script_sentences(script_text)

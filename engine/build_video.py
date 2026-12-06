@@ -393,15 +393,35 @@ def load_or_transcribe_words(
         effective_model = effective_model[:-3]
 
     audio_array = load_audio_16k_mono(audio_path)
-    model = WhisperModel(effective_model, device="cpu", compute_type="int8")
+    cpu_threads = max(1, os.cpu_count() or 4)
+    model = WhisperModel(effective_model, device="cpu", compute_type="int8", cpu_threads=cpu_threads)
     prompt = build_whisper_prompt(script_path)
-    segments, _info = model.transcribe(
-        audio_array,
-        language=language,
-        vad_filter=True,
-        word_timestamps=True,
-        initial_prompt=prompt,
-    )
+    try:
+        from faster_whisper import BatchedInferencePipeline
+
+        batched = BatchedInferencePipeline(model=model)
+        segments, _info = batched.transcribe(
+            audio_array,
+            batch_size=8,
+            language=language,
+            beam_size=1,
+            best_of=1,
+            vad_filter=True,
+            word_timestamps=True,
+            condition_on_previous_text=False,
+            initial_prompt=prompt,
+        )
+    except Exception:
+        segments, _info = model.transcribe(
+            audio_array,
+            language=language,
+            beam_size=1,
+            best_of=1,
+            vad_filter=True,
+            word_timestamps=True,
+            condition_on_previous_text=False,
+            initial_prompt=prompt,
+        )
 
     words: list[dict[str, float | str]] = []
     for seg in segments:
