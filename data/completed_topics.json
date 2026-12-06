@@ -6,9 +6,21 @@
     "notes": "Completed video project (Ice Age shelter/survival angle)"
   },
   {
-    "slug": "ice_age_24_hours",
-    "title": "24 Hours in the Ice Age: Why You Wouldn't Last a Day",
-    "status": "completed",
-    "notes": "Completed video project (24 Hours POV Ice Age survival angle)"
+    "slug": "howancienthumanssurvivedtoxicplants",
+    "title": "How Ancient Humans Survived Toxic Plants and Poison",
+    "status": "in_progress",
+    "notes": ""
+  },
+  {
+    "slug": "whatifneanderthalsneverwentextinct",
+    "title": "What If Neanderthals Never Went Extinct?",
+    "status": "in_progress",
+    "notes": ""
+  },
+  {
+    "slug": "povraisingchildstoneage",
+    "title": "POV: You Are Raising a Child 30,000 Years Ago",
+    "status": "in_progress",
+    "notes": ""
   }
 ]

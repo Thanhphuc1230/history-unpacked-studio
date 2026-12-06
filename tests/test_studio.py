@@ -143,7 +143,7 @@ def test_completed_topics_registry():
     assert r.status_code == 200
     slugs = {item["slug"] for item in r.json()}
     assert "how_ancient_humans_survived_the_ice_age_without_houses" in slugs
-    assert "ice_age_24_hours" in slugs
+    assert "ice_age_24_hours" not in slugs
 
 
 def test_prompt_safety_sanitizer_and_avatar_lock():
