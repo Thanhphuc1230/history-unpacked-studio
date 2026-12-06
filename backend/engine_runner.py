@@ -19,6 +19,16 @@ class _LineStream(io.TextIOBase):
         self._sink = sink
         self._log = log
         self._buf = ""
+        self._in_log = False
+
+    def _emit(self, clean: str) -> None:
+        self._sink.append(clean)
+        if self._log and not self._in_log:
+            self._in_log = True
+            try:
+                self._log(clean)
+            finally:
+                self._in_log = False
 
     def write(self, s: str) -> int:
         if not s:
@@ -28,9 +38,7 @@ class _LineStream(io.TextIOBase):
             line, self._buf = self._buf.split("\n", 1)
             clean = line.rstrip("\r")
             if clean:
-                self._sink.append(clean)
-                if self._log:
-                    self._log(clean)
+                self._emit(clean)
         return len(s)
 
     def flush(self) -> None:
@@ -38,9 +46,7 @@ class _LineStream(io.TextIOBase):
             clean = self._buf.rstrip("\r")
             self._buf = ""
             if clean:
-                self._sink.append(clean)
-                if self._log:
-                    self._log(clean)
+                self._emit(clean)
 
 
 def run_engine_script(

@@ -116,7 +116,7 @@ def run_build_pipeline(
         log("[Stage 7] Step 1/4: Running bundled clean_watermarks.py -> src/image_clean/...")
     rc, _ = run_engine_script(
         CLEAN_WATERMARKS_SCRIPT,
-        ["--input", str(raw_images_dir), "--output", str(clean_images_dir), "--overwrite"],
+        ["--images", str(raw_images_dir), "--out", str(clean_images_dir)],
         log=log,
     )
     if rc != 0:
@@ -129,7 +129,10 @@ def run_build_pipeline(
     if CHECK_IMAGES_SCRIPT.exists():
         if log:
             log("[Stage 7] Step 2a/4: Running Gate 2 Image QA (check_images.py)...")
-        _, gate2_qa_out = run_engine_script(CHECK_IMAGES_SCRIPT, [str(clean_images_dir)], log=log)
+        check_args = ["--images", str(clean_images_dir)]
+        if prompts_path:
+            check_args.extend(["--prompts", str(prompts_path)])
+        _, gate2_qa_out = run_engine_script(CHECK_IMAGES_SCRIPT, check_args, log=log)
 
     if log:
         log("[Stage 7] Step 2b/4: Running bundled build_video.py --lint...")

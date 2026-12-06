@@ -25,7 +25,7 @@ def run_gate4_video_pacing(project_dir: Path, log: Callable[[str], None] | None 
 
     if log:
         log("[Stage 9] Running Gate 4 Video Reviewer (analyze_video_pacing.py)...")
-    rc, out = run_engine_script(PACING_SCRIPT, [str(project_dir)], log=log)
+    rc, out = run_engine_script(PACING_SCRIPT, ["--project", str(project_dir)], log=log)
     return {
         "passed": rc == 0,
         "raw_output": out.strip(),
