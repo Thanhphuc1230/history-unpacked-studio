@@ -151,7 +151,69 @@ def _align_sentences_to_words(
         last_start = st
         aligned.append((st, min(en, total_duration), sentences[s_idx]))
 
-    return aligned
+    return _split_long_aligned_beats(aligned, total_duration, max_hold_sec=7.5)
+
+
+def _split_clause_text(text: str) -> tuple[str, str] | None:
+    """Split a long sentence into two natural spoken clauses near the middle."""
+    words = text.split()
+    if len(words) < 10:
+        return None
+    mid = len(words) // 2
+    best_idx: int | None = None
+    best_dist = 999
+    # Prefer punctuation (comma, semicolon, em-dash) or natural conjunctions near midpoint
+    conj = {"and", "but", "because", "while", "which", "where", "when", "yet", "nhưng", "vì", "khi", "mà", "và"}
+    for i in range(max(4, mid - 5), min(len(words) - 4, mid + 6)):
+        w_prev = words[i - 1]
+        w_cur = words[i].lower().strip(",;:")
+        is_punct = w_prev.endswith((",", ";", ":", "—", "-"))
+        is_conj = w_cur in conj
+        if is_punct or is_conj:
+            dist = abs(i - mid)
+            if dist < best_dist:
+                best_dist = dist
+                best_idx = i
+    if best_idx is None:
+        best_idx = mid
+    left = " ".join(words[:best_idx]).strip()
+    right = " ".join(words[best_idx:]).strip()
+    if len(left.split()) < 3 or len(right.split()) < 3:
+        return None
+    return left, right
+
+
+def _split_long_aligned_beats(
+    aligned: list[tuple[float, float, str]],
+    total_duration: float,
+    *,
+    max_hold_sec: float = 7.5,
+) -> list[tuple[float, float, str]]:
+    """Auto-split any visual beat held longer than max_hold_sec so slides never feel sleepy."""
+    if not aligned:
+        return aligned
+    result: list[tuple[float, float, str]] = []
+    for idx, (st, en, text) in enumerate(aligned):
+        next_st = aligned[idx + 1][0] if idx + 1 < len(aligned) else total_duration
+        hold = next_st - st
+        if hold > max_hold_sec and len(text.split()) >= 10:
+            parts = _split_clause_text(text)
+            if parts:
+                left, right = parts
+                frac = len(left) / max(len(left) + len(right), 1)
+                # Keep both halves balanced within max_hold_sec when possible
+                min_frac = max(0.30, (hold - max_hold_sec + 0.1) / hold) if hold <= max_hold_sec * 1.95 else 0.35
+                max_frac = min(0.70, (max_hold_sec - 0.1) / hold) if hold <= max_hold_sec * 1.95 else 0.65
+                if min_frac <= max_frac:
+                    frac = max(min_frac, min(max_frac, frac))
+                mid_t = st + hold * frac
+                # Ensure strictly increasing whole-second [MM:SS] gap (>= 1.5s from both ends)
+                if mid_t >= st + 2.0 and next_st - mid_t >= 2.0:
+                    result.append((st, min(en, mid_t - 0.05), left))
+                    result.append((mid_t, min(en, next_st - 0.05) if en > mid_t else min(total_duration, mid_t + 3.0), right))
+                    continue
+        result.append((st, en, text))
+    return result
 
 
 _WHISPER_CACHE: dict[tuple[str, str], Any] = {}

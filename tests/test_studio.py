@@ -225,6 +225,23 @@ def test_multilingual_vi_project_and_norm_word():
     assert req.voice_name == "vi-VN-NamMinhNeural"
 
 
+def test_clean_narration_italics_and_split_sleepy_beats():
+    from backend.pipeline.step_align import _split_long_aligned_beats
+    from backend.pipeline.step_script import _clean_plain_narration
+
+    assert _clean_plain_narration("Modern *Homo sapiens* and _early_ **humans**") == "Modern Homo sapiens and early humans"
+
+    beats = [
+        (0.0, 11.5, "When your ancestors walked into the forest, they had to test every bitter leaf carefully before feeding their children."),
+        (12.0, 15.0, "Short follow-up beat."),
+    ]
+    split = _split_long_aligned_beats(beats, total_duration=16.0, max_hold_sec=7.5)
+    assert len(split) == 3
+    assert split[1][0] - split[0][0] <= 7.5
+    assert split[2][0] - split[1][0] <= 7.5
+
+
+
 
 
 

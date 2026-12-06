@@ -85,11 +85,20 @@ def run_youtube_auditor_and_seo(
         if log:
             log("[Stage 9] Running Gate 5 YouTube Upload Auditor & Stage 4 Viral SEO Metadata...")
         client = AITextClient(settings)
-        prompt = f"""You are two expert agents working together for an English educational YouTube channel:
-1. **YouTube Upload Readiness Auditor (Gate 5)**: Evaluate whether this finished video is genuinely engaging (not sleepy/boring) and ready to publish on YouTube.
-2. **Stage 4 Viral YouTube SEO Packager**: Generate ready-to-paste Title, Description (with chapters & hashtags), Comma-separated Tags, and a Google Flow Thumbnail Prompt.
+        prompt = f"""You are two strict, honest expert agents working together for an educational YouTube channel:
+1. **YouTube Upload Readiness Auditor (Gate 5)**: Critically evaluate whether this finished video is genuinely engaging (not sleepy/boring, not robotic AI-sounding) and ready to publish on YouTube.
+2. **Stage 4 Viral YouTube SEO Packager**: Generate ready-to-paste Title, Description (with chapters & hashtags), Comma-separated Tags, and a Google Flow Thumbnail Prompt (in the video's language).
+
+SCORING STRICTNESS RUBRIC (DO NOT INFLATE SCORES):
+- Start at 100 and deduct real points for real flaws visible in the metrics below:
+  - Sleepy holds (>8.0s): -1 point per sleepy hold above 5 (if >=12 sleepy holds, score MUST be <= 84 and list "Split long static slides" in action_items).
+  - Dead-air silence gaps (>=1.2s): -1 point per gap above 6.
+  - Script length outside 1,500–2,400 words: -5 to -10 points.
+  - Recycled AI clichés ("wasn't a hypothetical", "Sounds brutal, right?", "takes a sharp turn") or dense textbook jargon: -5 points and flag in action_items.
+  - Missing 1080p/bt709/-14 LUFS: -15 points and verdict MUST be "FIX BEFORE UPLOAD".
 
 WORKING TITLE: {title}
+SCRIPT WORD COUNT: {len(script_text.split())} words (Target: 1,500-2,400)
 FFPROBE TECHNICAL SPECS: {json.dumps(ffprobe_meta)}
 PACING ANALYZER OUTPUT:
 {pacing.get('raw_output', '')[:1500]}
@@ -97,7 +106,7 @@ PACING ANALYZER OUTPUT:
 SCRIPT OPENING + SAMPLE (first 2500 chars):
 {script_text[:2500]}
 
-ENGLISH SUBTITLE SAMPLE (output.srt):
+SUBTITLE SAMPLE (output.srt):
 {srt_sample[:1800]}
 
 CHANNEL MASTER PROMPT METADATA RULES:
@@ -108,17 +117,17 @@ Return ONLY valid JSON with two top-level keys: "audit" and "seo":
   "audit": {{
     "upload_readiness_score": integer 0-100,
     "verdict": "READY TO UPLOAD" | "MINOR TWEAKS" | "FIX BEFORE UPLOAD",
-    "hook_assessment": "2 sentences evaluating the 0-30s hook and retention risk",
-    "subtitle_quality": "1-2 sentences evaluating the English SRT clarity/spelling",
+    "hook_assessment": "2 honest sentences evaluating the 0-30s hook, cliché risk, and retention",
+    "subtitle_quality": "1-2 sentences evaluating the SRT clarity/spelling",
     "strengths": ["bullet 1", "bullet 2", "bullet 3"],
-    "action_items": ["specific recommendation if any"],
+    "action_items": ["specific actionable fix if any flaw exists"],
     "ai_disclosure_note": "brief practical YouTube upload compliance note"
   }},
   "seo": {{
     "viral_titles": ["Best Title (<70 chars)", "Alternative Curiosity Title", "Alternative POV/Survival Title"],
     "recommended_title": "Best Title (<70 chars)",
     "description": "Full YouTube description: 2-3 sentence hook, 3-4 sentence summary in 2nd-person, simple timestamp chapters, CTA line, and 18-22 hashtags on the last line",
-    "tags": "30-40 comma-separated English SEO keywords (no # symbols)",
+    "tags": "30-40 comma-separated SEO keywords (no # symbols)",
     "thumbnail_prompt": "One detailed Google Flow (Nano Banana 2.1) 16:9 hand-drawn 2D doodle thumbnail prompt with high visual contrast and 2-3 bold hand-lettered words"
   }}
 }}"""

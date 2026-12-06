@@ -17,12 +17,14 @@ ANALYZE_SCRIPT_PATH = QA_DIR / "analyze_script.py"
 
 
 def _clean_plain_narration(text: str) -> str:
-    """Strip accidental markdown, headings, asterisks, or stage directions."""
+    """Strip accidental markdown, headings, asterisks, italics, or stage directions."""
     cleaned = text.strip()
     cleaned = re.sub(r"^```[a-zA-Z]*\s*", "", cleaned)
     cleaned = re.sub(r"\s*```$", "", cleaned)
-    # Remove markdown bold/italic markers
+    # Remove markdown bold/italic markers (**, __, *word*, _word_)
     cleaned = cleaned.replace("**", "").replace("__", "")
+    cleaned = re.sub(r"\*([^*\n]+)\*", r"\1", cleaned)
+    cleaned = re.sub(r"(?<!\w)_([^_\n]+)_(?!\w)", r"\1", cleaned)
     # Remove lines that look like markdown headers or bracketed stage cues
     out_lines: list[str] = []
     for line in cleaned.splitlines():
@@ -41,17 +43,17 @@ def run_gate1_script_critic(script_path: Path) -> dict[str, Any]:
         text = script_path.read_text(encoding="utf-8")
         wc = len(text.split())
         return {
-            "passed": 1400 <= wc <= 2600,
+            "passed": 1400 <= wc <= 2400,
             "word_count": wc,
             "raw_output": f"Fallback check: {wc} words",
         }
 
-    rc, out = run_engine_script(ANALYZE_SCRIPT_PATH, [str(script_path)])
-    wc_match = re.search(r"Word count:\s*(\d+)", out, re.IGNORECASE)
+    rc, out = run_engine_script(ANALYZE_SCRIPT_PATH, ["--script", str(script_path)])
+    wc_match = re.search(r"Word count\s*:\s*(\d+)", out, re.IGNORECASE)
     word_count = int(wc_match.group(1)) if wc_match else len(script_path.read_text(encoding="utf-8").split())
 
     return {
-        "passed": rc == 0,
+        "passed": rc == 0 and (1450 <= word_count <= 2450),
         "word_count": word_count,
         "raw_output": out.strip(),
     }
@@ -88,33 +90,35 @@ def generate_optimized_script(
 
 SELECTED VIDEO TITLE: {title}
 
-Write the COMPLETE English narration script now.
+Write the COMPLETE narration script now in the exact language specified by the Channel Master Prompt (English or Vietnamese).
 STRICT RULES:
-1. Length: 1,700–2,200 words (solid 9–11 minute video). Do NOT write a short summary.
-2. Pure spoken English narration ONLY — ZERO headings, ZERO bullet points, ZERO brackets, ZERO asterisks, ZERO stage directions, ZERO title line.
-3. Strict 2nd-person voice ("you", "your ancestors", "your body", "your brain") — never "we" or "I".
-4. Opening 4 lines MUST drop the viewer into an immediate, vivid sensory moment, then pivot with a reframe and a striking modern contrast.
-5. Weave at least 4 REAL, verifiable named researchers, anthropological studies, or archaeological sites naturally into the story (decode any scientific term immediately in plain English).
-6. Rhythm: Short sentence. Short sentence. One longer sentence that builds depth. Short sentence. A sharp rhetorical question every 4–6 sentences.
-7. End with a closing line that directly echoes the very first line, completely reframed."""
+1. Length: 1,650–2,200 words (tight 9–12 minute video — NEVER bloat past 2,350 words). Do NOT write a short summary.
+2. Pure spoken narration ONLY — ZERO headings, ZERO bullet points, ZERO brackets, ZERO asterisks/italics (*...*), ZERO stage directions, ZERO title line.
+3. Strict 2nd-person voice ("you", "your ancestors", "your body" / or "bạn", "não bộ của bạn", "cơ thể bạn") — ZERO 1st-person pronouns ("we", "our", "us", "I" / "chúng ta", "tôi").
+4. Conversational, friendly Grade 7–8 clarity: explain complex ideas like a smart friend talking over coffee. Avoid heavy textbook/academic jargon walls; decode any scientific term immediately in simple everyday words.
+5. Opening 4 lines MUST drop the viewer into a fresh, vivid, topic-specific sensory moment, then pivot with a surprising reframe. NEVER reuse generic AI clichés like "For ninety-nine percent of human history, this wasn't a hypothetical", "Sounds brutal/exhausting, right?", "That wasn't even the hardest part", or "Here is where the story takes a sharp turn".
+6. Weave at least 4 REAL, verifiable named researchers, studies, or archaeological sites naturally into the story.
+7. Rhythm: Short sentence. Short sentence. One medium sentence that builds depth. Short sentence. Include a punchy, curiosity-sparking question every 5–7 sentences so the viewer stays mentally engaged.
+8. End with a closing line that directly echoes the very first line, completely reframed."""
 
     draft = _clean_plain_narration(
-        client.generate_text(pass1_prompt, system_instruction=system_dna, temperature=0.75, high_quality=True)
+        client.generate_text(pass1_prompt, system_instruction=system_dna, temperature=0.78, high_quality=True)
     )
     draft_wc = len(draft.split())
     if log:
-        log(f"[Stage 2] Pass 1 complete ({draft_wc} words). Starting Pass 2/2: Retention & Dramatic Polish...")
+        log(f"[Stage 2] Pass 1 complete ({draft_wc} words). Starting Pass 2/2: Anti-Cliché & Retention Polish...")
 
-    pass2_prompt = f"""You are a senior YouTube retention script doctor for a viral English educational storytelling channel.
-Your job is to elevate the draft script below so viewers NEVER get bored or click away, while keeping 100% of its factual accuracy and plain-narration format.
+    pass2_prompt = f"""You are a senior YouTube retention script doctor for a friendly, hand-drawn 2D doodle educational storytelling channel.
+Your job is to make the draft script below feel genuinely human, crystal-clear, focused, and impossible to click away from — while keeping 100% of its factual accuracy and matching the language of the draft.
 
-PROBLEMS TO FIX:
-- Eliminate flat, textbook-like transitions. Every 45–60 seconds (~120–150 words), plant a subtle curiosity open-loop or contrast pivot (e.g., "Sounds brutal, right? That wasn't even the hardest part.", "And here is where the story takes a sharp turn.").
-- Upgrade sensory immersion: make the viewer FEEL the cold, silence, heat, exhaustion, or relief in 2nd-person ("you").
-- Sharpen pacing for spoken voiceover: break bloated 35-word sentences into punchy rhythmic beats so the narrator naturally emphasizes key reveals.
-- Keep the final word count strictly between 1,650 and 2,300 words.
-- Keep ALL real named researchers, studies, and archaeological sites intact.
-- Output PURE plain-text English narration ONLY (no headings, no markdown, no brackets, no commentary).
+PROBLEMS TO FIX STRICTLY:
+1. KILL AI CLICHÉS: Delete and rewrite any recycled stock phrases such as "For ninety-nine percent of human history, this wasn't a hypothetical", "Sounds brutal/exhausting, right?", "That wasn't even the hardest part", "Here is where the story takes a sharp turn", or "Imagine a world where". Every transition must be fresh and tailored to this exact topic.
+2. SIMPLIFY TEXTBOOK JARGON: Replace stiff academic/essay phrasing with warm, vivid, everyday spoken language that a curious 15-year-old understands effortlessly on the first listen.
+3. FIX VOICE & PRONOUNS: Convert EVERY stray 1st-person pronoun ("we", "our", "us", "I" / "chúng ta", "tôi") into direct 2nd-person ("you", "your" / "bạn", "của bạn").
+4. ENGAGEMENT & PACING: Plant a natural, curiosity-sparking question every 5–7 sentences. Break any bloated 28+ word sentence into crisp spoken beats (<= 18 words average) so visual slides change every 4–6 seconds instead of dragging for 10+ seconds.
+5. TIGHT WORD COUNT: Keep the final script strictly between 1,650 and 2,250 words (trim any repetitive filler).
+6. Keep ALL real named researchers, studies, and archaeological sites intact.
+7. Output PURE plain-text narration ONLY (ZERO markdown, ZERO asterisks, ZERO headings, ZERO brackets, ZERO commentary).
 
 === DRAFT SCRIPT ===
 {draft}
