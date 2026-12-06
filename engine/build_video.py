@@ -14,7 +14,7 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
 
-FILENAME_PATTERN = re.compile(r"^(\d+)_\[(\d{2})(\d{2})\]")
+FILENAME_PATTERN = re.compile(r"^(\d+)[_-]\[(\d{2})(\d{2})\]")
 IMAGE_EXTENSIONS = {".webp", ".png", ".jpg", ".jpeg"}
 _NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0) if sys.platform == "win32" else 0
 

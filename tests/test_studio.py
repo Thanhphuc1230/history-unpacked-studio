@@ -42,8 +42,9 @@ def test_profiles_and_existing_projects():
 def test_slugify_and_prompt_normalization():
     from backend.pipeline.step_topics import _detect_prompt_language
 
-    assert slugify_topic("How Ancient Humans Survived the Ice Age?") == "how_ancient_humans_survived_the_ice_age"
-    assert slugify_topic("Điều Gì Xảy Ra Khi Bạn Bỏ Cà Phê 30 Ngày?") == "dieu_gi_xay_ra_khi_ban_bo_ca"
+    assert slugify_topic("How Ancient Humans Survived the Ice Age?") == "how-ancient-humans-survived-the-ice-age"
+    assert slugify_topic("Điều Gì Xảy Ra Khi Bạn Bỏ Cà Phê 30 Ngày?") == "dieu-gi-xay-ra-khi-ban-bo-ca-phe-30"
+    assert slugify_topic("ba_hieu_ung_tam_ly_dieu_khien_mua_sam") == "ba-hieu-ung-tam-ly-dieu-khien-mua-sam"
     assert _detect_prompt_language("Prompt viết kịch bản tiếng Việt cho người xem", "") == "vi"
     assert _detect_prompt_language("English prompt", "vi") == "vi"
     assert _detect_prompt_language("English prompt", "en") == "en"
@@ -377,8 +378,8 @@ def test_parallel_stage8_and_stage9_execution(tmp_path: Path, monkeypatch):
     elapsed = time.monotonic() - t0
 
     assert "shorts" in started and "audit_meta" in started
-    # Both sleep 0.25s; sequential would be >= 0.50s, parallel should be < 0.45s
-    assert elapsed < 0.45
+    # Verify true concurrent overlap (both started before either finished)
+    assert max(started["shorts"], started["audit_meta"]) < min(finished["shorts"], finished["audit_meta"])
 
 
 

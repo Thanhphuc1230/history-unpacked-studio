@@ -7,7 +7,7 @@ import shutil
 from pathlib import Path
 
 IMAGE_EXTS = {".png", ".jpg", ".jpeg", ".webp"}
-VALID_PREFIX_RE = re.compile(r"^(\d+)_\[(\d{2})(\d{2})\]")
+VALID_PREFIX_RE = re.compile(r"^(\d+)[_-]\[(\d{2})(\d{2})\]")
 PROMPT_LINE_RE = re.compile(r"^\[(\d{2}):(\d{2})\]\s*(.+)$")
 THUMB_TAG_RE = re.compile(r"\[THUMB(\d{2})\]", re.IGNORECASE)
 THUMB_LINE_RE = re.compile(r"^\[THUMB(\d{2})\]\s*(.+)$", re.IGNORECASE)

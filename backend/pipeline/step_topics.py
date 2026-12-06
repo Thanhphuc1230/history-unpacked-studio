@@ -12,13 +12,13 @@ from backend.providers.token_optimizer import distill_master_prompt
 
 
 def slugify_topic(title: str) -> str:
-    """Convert an English or Vietnamese video title into a clean ASCII lowercase underscore slug."""
+    """Convert an English or Vietnamese video title into a clean ASCII lowercase hyphenated slug."""
     s = title.lower().strip().replace("đ", "d").replace("Đ", "d")
     s = unicodedata.normalize("NFKD", s).encode("ascii", "ignore").decode("ascii")
+    s = re.sub(r"[_\-/]+", " ", s)
     s = re.sub(r"[^a-z0-9\s]", "", s)
-    s = re.sub(r"\s+", "_", s).strip("_")
-    parts = s.split("_")[:8]
-    return "_".join(parts) or "untitled_video"
+    parts = [p for p in re.split(r"\s+", s.strip()) if p][:10]
+    return "-".join(parts) or "untitled-video"
 
 
 def _detect_prompt_language(master_prompt: str, requested_language: str = "") -> str:
@@ -67,13 +67,13 @@ All 5 new ideas MUST explore completely fresh, distinct topics and angles (do NO
 QUY TẮC NGÔN NGỮ & TIÊU ĐỀ VIRAL BẮT BUỘC:
 - Toàn bộ "title", "angle", và "hook_preview" PHẢI viết 100% bằng TIẾNG VIỆT tự nhiên, cuốn hút, kích thích tò mò (TUYỆT ĐỐI KHÔNG viết tiếng Anh).
 - TRONG MỖI TIÊU ĐỀ ("title"), PHẢI nhấn mạnh 1–2 từ khóa cảm xúc đắt giá bằng CHỮ IN HOA để kéo CTR cực mạnh (vd: "Những Cách Sinh Tồn ĐIÊN RỒ NHẤT Của Người Cổ Đại", "Chuyện Gì Xảy Ra Khi Bạn BỎ CÀ PHÊ 30 Ngày?", "Sự Thật ĐÁNG SỢ Đằng Sau Giấc Ngủ Lúc 2 Giờ Sáng").
-- "slug" viết bằng chữ thường không dấu nối bằng dấu gạch dưới (4-7 từ, vd: tai_sao_nao_nhac_ky_uc_xau_ho).
+- "slug" viết bằng chữ thường không dấu nối bằng dấu gạch ngang "-" (4-7 từ, vd: tai-sao-nao-nhac-ky-uc-xau-ho).
 
 Trả về ĐÚNG 1 mảng JSON gồm 5 object, mỗi object có các trường:
 - "title": Tiêu đề YouTube tiếng Việt gây tò mò (< 75 ký tự)
 - "angle": Nhãn góc khai thác bằng tiếng Việt ngắn gọn (vd: "Bí mật Cơ thể", "Tâm lý Đời thường", "Góc nhìn Bất ngờ", "Thử nghiệm 30 Ngày", "POV Giả định")
 - "hook_preview": 1 câu mở đầu ngôi thứ 2 ("bạn") cực cuốn bằng tiếng Việt
-- "slug": slug không dấu chữ thường gạch dưới
+- "slug": slug không dấu chữ thường nối bằng dấu gạch ngang "-"
 
 Chỉ trả về mảng JSON hợp lệ, không thêm chữ thừa."""
     else:
@@ -87,7 +87,7 @@ Return a JSON array of 5 objects, each with:
 - "title": High-CTR curiosity-driven English title (< 70 chars) with 1–2 strategic ALL-CAPS power words
 - "angle": Short label of the viral angle (e.g., "Survival Hook", "Everyday Taboo", "Counterintuitive Twist", "POV Scenario", "What If")
 - "hook_preview": A punchy 1-sentence 2nd-person opening hook preview ("You wake up...")
-- "slug": Short lowercase_underscore_slug (4-7 words max)
+- "slug": Short lowercase-hyphen-slug (4-7 words max, e.g., how-ancient-humans-survived-ice-age)
 
 Return ONLY valid JSON array."""
 
