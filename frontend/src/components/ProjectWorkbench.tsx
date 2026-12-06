@@ -75,6 +75,7 @@ export const ProjectWorkbench: React.FC<Props> = ({
   const [scriptDraft, setScriptDraft] = useState("");
   const [savingScript, setSavingScript] = useState(false);
   const [syncingFlow, setSyncingFlow] = useState(false);
+  const [copiedFolder, setCopiedFolder] = useState(false);
   const [showLogs, setShowLogs] = useState(true);
   const logEndRef = useRef<HTMLDivElement>(null);
 
@@ -200,13 +201,28 @@ export const ProjectWorkbench: React.FC<Props> = ({
                   {artifacts.image_count} / {artifacts.prompts_count || "?"} {t.imagesSynced}
                 </span>
               </div>
-              <p className="text-xs text-muted">
+              <p className="text-xs text-muted leading-relaxed">
                 {t.flowDesc1}{" "}
-                <span className="font-mono text-ink dark:text-stone-200">image_prompts_{slug}.txt</span>{" "}
+                <span className="font-mono text-ink dark:text-stone-200 select-all">image_prompts_{slug}.txt</span>{" "}
                 {t.flowDesc2} <span className="font-semibold">h2dev_flow</span> {t.flowDesc3}{" "}
-                <span className="font-mono text-ink dark:text-stone-200">
-                  {liveState.flow_folder_name || slug}
-                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const folderName = liveState.flow_folder_name || slug;
+                    navigator.clipboard.writeText(folderName);
+                    setCopiedFolder(true);
+                    setTimeout(() => setCopiedFolder(false), 1600);
+                  }}
+                  title={lang === "vi" ? "Bấm để sao chép tên thư mục" : "Click to copy folder name"}
+                  className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-stone-100 dark:bg-stone-800 border border-line dark:border-graphite-line font-mono text-ink dark:text-stone-100 hover:border-accent transition-colors"
+                >
+                  <span>{liveState.flow_folder_name || slug}</span>
+                  {copiedFolder ? (
+                    <Check className="w-3 h-3 text-emerald-600 shrink-0" />
+                  ) : (
+                    <Copy className="w-3 h-3 text-muted shrink-0" />
+                  )}
+                </button>
                 . {t.flowDesc4}
               </p>
             </div>
