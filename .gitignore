@@ -9,6 +9,7 @@ __pycache__/
 build/
 dist/
 *.spec
+!StudioRenderVideoAI.spec
 
 # Node / Frontend build
 frontend/node_modules/
