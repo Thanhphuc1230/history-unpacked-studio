@@ -27,6 +27,8 @@ export default function App() {
   const [themeMode, setThemeMode] = useState<"light" | "dark" | "system">("system");
   const [showGuide, setShowGuide] = useState(false);
   const [reloadingProjects, setReloadingProjects] = useState(false);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [statusFilter, setStatusFilter] = useState<"all" | "waiting_flow" | "not_uploaded" | "uploaded" | "running">("all");
 
   const lang: Lang = settings?.language === "en" ? "en" : "vi";
   const t = dict[lang];
@@ -192,23 +194,70 @@ export default function App() {
           </button>
         </div>
 
-        <div className="px-3 pb-1 flex items-center justify-between">
-          <span className="text-[10px] font-semibold uppercase tracking-wider text-muted">
-            {t.projects} ({projects.length})
-          </span>
-          <button
-            type="button"
-            onClick={handleReloadProjects}
-            disabled={reloadingProjects}
-            title={lang === "vi" ? "Tải lại danh sách dự án từ ổ đĩa" : "Reload projects from disk"}
-            className="p-1 rounded text-muted hover:text-ink dark:hover:text-white hover:bg-stone-100 dark:hover:bg-stone-800 disabled:opacity-50"
-          >
-            <RefreshCw className={`w-3 h-3 ${reloadingProjects ? "animate-spin" : ""}`} />
-          </button>
+        <div className="px-3 pb-1.5 space-y-1.5">
+          <div className="flex items-center justify-between">
+            <span className="text-[10px] font-semibold uppercase tracking-wider text-muted">
+              {t.projects} ({projects.length})
+            </span>
+            <button
+              type="button"
+              onClick={handleReloadProjects}
+              disabled={reloadingProjects}
+              title={lang === "vi" ? "Tải lại danh sách dự án từ ổ đĩa" : "Reload projects from disk"}
+              className="p-1 rounded text-muted hover:text-ink dark:hover:text-white hover:bg-stone-100 dark:hover:bg-stone-800 disabled:opacity-50"
+            >
+              <RefreshCw className={`w-3 h-3 ${reloadingProjects ? "animate-spin" : ""}`} />
+            </button>
+          </div>
+          <input
+            type="text"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder={lang === "vi" ? "Tìm #007 hoặc tên dự án..." : "Search #007 or title..."}
+            className="w-full px-2.5 py-1 text-[11px] rounded border border-line dark:border-graphite-line bg-paper dark:bg-graphite text-ink dark:text-stone-100 focus:outline-none focus:ring-1 focus:ring-ink/30"
+          />
+          <div className="flex flex-wrap gap-1">
+            {(
+              [
+                { id: "all", vi: "Tất cả", en: "All" },
+                { id: "waiting_flow", vi: "Chờ Flow", en: "Flow" },
+                { id: "not_uploaded", vi: "Chưa up", en: "To Up" },
+                { id: "uploaded", vi: "Đã up", en: "Done" },
+                { id: "running", vi: "Đang chạy", en: "Run" },
+              ] as const
+            ).map((f) => (
+              <button
+                key={f.id}
+                type="button"
+                onClick={() => setStatusFilter(f.id)}
+                className={`px-1.5 py-0.5 rounded text-[10px] font-medium transition-colors ${
+                  statusFilter === f.id
+                    ? "bg-ink dark:bg-stone-100 text-white dark:text-ink"
+                    : "bg-stone-100 dark:bg-stone-800 text-muted hover:text-ink dark:hover:text-stone-100"
+                }`}
+              >
+                {lang === "vi" ? f.vi : f.en}
+              </button>
+            ))}
+          </div>
         </div>
 
         <div className="flex-1 overflow-y-auto px-2 space-y-0.5">
-          {projects.map((p, idx) => {
+          {projects
+            .filter((p) => {
+              if (statusFilter === "waiting_flow" && !p.waiting_flow) return false;
+              if (statusFilter === "uploaded" && !p.uploaded_to_youtube) return false;
+              if (statusFilter === "not_uploaded" && p.uploaded_to_youtube) return false;
+              if (statusFilter === "running" && !p.is_running) return false;
+              const q = searchQuery.trim().toLowerCase();
+              if (!q) return true;
+              return (
+                p.title.toLowerCase().includes(q) ||
+                p.slug.toLowerCase().includes(q) ||
+                (p.number_label || "").toLowerCase().includes(q)
+              );
+            })
+            .map((p, idx) => {
             const active = view === "project" && activeSlug === p.slug;
             const sttLabel =
               p.number_label || `#${String(projects.length - idx).padStart(3, "0")}`;

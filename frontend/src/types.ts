@@ -51,10 +51,22 @@ export interface ProjectSummary {
   number_label?: string;
   updated_at: string;
   is_running: boolean;
+  waiting_flow?: boolean;
   current_step?: string | null;
   uploaded_to_youtube?: boolean;
   passed_steps: number;
   total_steps: number;
+}
+
+export interface ImagesStatus {
+  total_expected: number;
+  scene_expected: number;
+  thumb_expected: number;
+  present_count: number;
+  missing_count: number;
+  missing_numbers: number[];
+  missing_ranges: string;
+  preview_images: string[];
 }
 
 export interface ProjectArtifacts {

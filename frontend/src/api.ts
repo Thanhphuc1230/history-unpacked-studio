@@ -44,6 +44,7 @@ export const api = {
     tts_engine?: string;
     voice_name?: string;
     custom_script?: string;
+    pause_after_script?: boolean;
     auto_run: boolean;
   }) => req<ProjectState>("/api/projects", { method: "POST", body: JSON.stringify(payload) }),
   getProject: (slug: string) =>
@@ -61,6 +62,28 @@ export const api = {
     req<{ saved: string; word_count: number }>(`/api/projects/${slug}/script`, {
       method: "PUT",
       body: JSON.stringify({ content }),
+    }),
+  saveSrt: (slug: string, content: string) =>
+    req<{ saved: string; lines: number }>(`/api/projects/${slug}/srt`, {
+      method: "PUT",
+      body: JSON.stringify({ content }),
+    }),
+  getImagesStatus: (slug: string) =>
+    req<import("./types").ImagesStatus>(`/api/projects/${slug}/images/status`),
+  exportMissingPrompts: (slug: string) =>
+    req<{ missing_count: number; missing_ranges: string; out_path: string }>(
+      `/api/projects/${slug}/images/export-missing`,
+      { method: "POST" }
+    ),
+  mergeSupplementFolder: (slug: string, supplement_dir: string) =>
+    req<{
+      merged_scenes: number;
+      merged_thumbs: number;
+      remaining_missing: number;
+      remaining_ranges: string;
+    }>(`/api/projects/${slug}/images/merge-supplement`, {
+      method: "POST",
+      body: JSON.stringify({ supplement_dir }),
     }),
   syncFlow: (slug: string, source_dir?: string) =>
     req<{ imported: Record<string, number>; total_images: number }>(

@@ -1,21 +1,48 @@
 import React, { useEffect, useRef, useState } from "react";
 import {
+  Bell,
+  BellOff,
   Check,
   Copy,
   Download,
   ExternalLink,
   FolderOpen,
+  Image as ImageIcon,
+  Layers,
   Play,
   RefreshCw,
   Save,
   Square,
   Terminal,
   Upload,
+  Youtube,
 } from "lucide-react";
 import { api } from "../api";
 import { dict, type Lang } from "../i18n";
-import type { ProjectArtifacts, ProjectState, StepDefinition } from "../types";
+import type { ImagesStatus, ProjectArtifacts, ProjectState, StepDefinition } from "../types";
 import { PipelineStrip } from "./PipelineStrip";
+
+function playChime() {
+  try {
+    const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
+    if (!AudioCtx) return;
+    const ctx = new AudioCtx();
+    [523.25, 659.25].forEach((freq, i) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = "sine";
+      osc.frequency.value = freq;
+      gain.gain.setValueAtTime(0.08, ctx.currentTime + i * 0.14);
+      gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + i * 0.14 + 0.35);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(ctx.currentTime + i * 0.14);
+      osc.stop(ctx.currentTime + i * 0.14 + 0.36);
+    });
+  } catch {
+    // Ignore audio context autoplay errors
+  }
+}
 
 interface Props {
   lang: Lang;
@@ -75,9 +102,20 @@ export const ProjectWorkbench: React.FC<Props> = ({
   const [activeTab, setActiveTab] = useState<"review" | "seo" | "script" | "srt">("review");
   const [scriptDraft, setScriptDraft] = useState("");
   const [savingScript, setSavingScript] = useState(false);
+  const [srtDraft, setSrtDraft] = useState("");
+  const [savingSrt, setSavingSrt] = useState(false);
+  const [srtSavedMsg, setSrtSavedMsg] = useState("");
   const [syncingFlow, setSyncingFlow] = useState(false);
   const [copiedFolder, setCopiedFolder] = useState(false);
   const [showLogs, setShowLogs] = useState(true);
+  const [soundEnabled, setSoundEnabled] = useState(true);
+  const [imgStatus, setImgStatus] = useState<ImagesStatus | null>(null);
+  const [showGallery, setShowGallery] = useState(false);
+  const [zoomImage, setZoomImage] = useState<string | null>(null);
+  const [suppFolder, setSuppFolder] = useState("");
+  const [flowActionMsg, setFlowActionMsg] = useState("");
+  const [busyFlowAction, setBusyFlowAction] = useState(false);
+  const prevStepStatusesRef = useRef<Record<string, string>>({});
   const logEndRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -85,6 +123,37 @@ export const ProjectWorkbench: React.FC<Props> = ({
       setScriptDraft(artifacts.script_text);
     }
   }, [slug, artifacts?.script_text]);
+
+  useEffect(() => {
+    if (artifacts?.srt_preview != null) {
+      setSrtDraft(artifacts.srt_preview);
+    }
+  }, [slug, artifacts?.srt_preview]);
+
+  useEffect(() => {
+    setSuppFolder(`${liveState?.flow_folder_name || slug}-bosung`);
+    setFlowActionMsg("");
+    api.getImagesStatus(slug).then(setImgStatus).catch(() => setImgStatus(null));
+  }, [slug, liveState?.updated_at]);
+
+  // Play gentle completion chime when Stage 5 -> waiting_flow or Stage 9 -> passed
+  useEffect(() => {
+    if (!liveState?.steps) return;
+    const prev = prevStepStatusesRef.current;
+    const curImg = liveState.steps["images"]?.status;
+    const curAudit = liveState.steps["audit_meta"]?.status;
+    if (
+      soundEnabled &&
+      ((prev["images"] === "running" && curImg === "waiting_flow") ||
+        (prev["audit_meta"] === "running" && curAudit === "passed"))
+    ) {
+      playChime();
+    }
+    prevStepStatusesRef.current = {
+      images: curImg || "",
+      audit_meta: curAudit || "",
+    };
+  }, [liveState?.steps, soundEnabled]);
 
   useEffect(() => {
     if (liveState?.current_step) {
@@ -127,6 +196,62 @@ export const ProjectWorkbench: React.FC<Props> = ({
     }
   };
 
+  const handleSaveSrt = async () => {
+    setSavingSrt(true);
+    setSrtSavedMsg("");
+    try {
+      await api.saveSrt(slug, srtDraft);
+      setSrtSavedMsg(lang === "vi" ? "Đã lưu output.srt!" : "Saved output.srt!");
+      setTimeout(() => setSrtSavedMsg(""), 2500);
+      onRefresh();
+    } finally {
+      setSavingSrt(false);
+    }
+  };
+
+  const handleExportMissing = async () => {
+    setBusyFlowAction(true);
+    setFlowActionMsg("");
+    try {
+      const res = await api.exportMissingPrompts(slug);
+      setFlowActionMsg(
+        lang === "vi"
+          ? `Đã xuất ${res.missing_count} prompt thiếu (${res.missing_ranges || "0"}) -> prompts_bosung_${slug}.txt`
+          : `Exported ${res.missing_count} missing prompts (${res.missing_ranges || "0"})`
+      );
+    } catch (e: any) {
+      setFlowActionMsg(e.message || "Export failed");
+    } finally {
+      setBusyFlowAction(false);
+    }
+  };
+
+  const handleMergeSupplement = async () => {
+    if (!suppFolder.trim()) return;
+    setBusyFlowAction(true);
+    setFlowActionMsg("");
+    try {
+      const res = await api.mergeSupplementFolder(slug, suppFolder.trim());
+      setFlowActionMsg(
+        lang === "vi"
+          ? `Đã gộp ${res.merged_scenes} ảnh cảnh + ${res.merged_thumbs} thumbnail! Còn thiếu: ${res.remaining_missing}`
+          : `Merged ${res.merged_scenes} scenes + ${res.merged_thumbs} thumbnails! Remaining: ${res.remaining_missing}`
+      );
+      api.getImagesStatus(slug).then(setImgStatus).catch(() => {});
+      onRefresh();
+    } catch (e: any) {
+      setFlowActionMsg(e.message || "Merge failed");
+    } finally {
+      setBusyFlowAction(false);
+    }
+  };
+
+  const isViVideo = liveState.language === "vi";
+  const isPausedAfterScript =
+    !liveState.is_running &&
+    liveState.steps["script"]?.status === "passed" &&
+    liveState.steps["voice"]?.status === "idle";
+
   const cacheBust = encodeURIComponent(liveState.updated_at || "1");
 
   return (
@@ -158,6 +283,32 @@ export const ProjectWorkbench: React.FC<Props> = ({
         </div>
 
         <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setSoundEnabled((v) => !v)}
+            title={
+              soundEnabled
+                ? lang === "vi"
+                  ? "Âm báo hoàn thành: Đang bật"
+                  : "Completion sound: On"
+                : lang === "vi"
+                ? "Âm báo hoàn thành: Đã tắt"
+                : "Completion sound: Off"
+            }
+            className="p-1.5 rounded-md border border-line dark:border-graphite-line text-muted hover:text-ink dark:hover:text-white hover:bg-stone-50 dark:hover:bg-stone-800"
+          >
+            {soundEnabled ? <Bell className="w-3.5 h-3.5" /> : <BellOff className="w-3.5 h-3.5" />}
+          </button>
+          <a
+            href="https://studio.youtube.com"
+            target="_blank"
+            rel="noreferrer"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border border-line dark:border-graphite-line text-xs font-medium text-ink dark:text-stone-200 hover:bg-stone-50 dark:hover:bg-stone-800"
+            title="YouTube Studio"
+          >
+            <Youtube className="w-3.5 h-3.5 text-red-600" />
+            YT Studio
+          </a>
           <button
             onClick={() => api.openFolder(slug, "out")}
             className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border border-line dark:border-graphite-line text-xs font-medium text-ink dark:text-stone-200 hover:bg-stone-50 dark:hover:bg-stone-800"
@@ -207,70 +358,207 @@ export const ProjectWorkbench: React.FC<Props> = ({
           }
         />
 
-        {/* Google Flow (h2dev_flow) Live Sync Card */}
-        {(isWaitingFlow || selectedStep === "images" || selectedStep === "prompts") && (
-          <div className="bg-surface dark:bg-graphite-surface border border-orange-300 dark:border-orange-800/80 rounded-lg p-4 flex flex-wrap items-center justify-between gap-4">
-            <div className="space-y-1">
-              <div className="flex items-center gap-2">
-                <span className="text-xs font-semibold uppercase tracking-wider text-accent">
-                  {t.flowTitle}
-                </span>
-                <span className="font-mono text-xs px-2 py-0.5 rounded bg-orange-50 dark:bg-orange-950/50 text-accent">
-                  {artifacts.image_count} / {artifacts.prompts_count || "?"} {t.imagesSynced}
-                </span>
-              </div>
-              <p className="text-xs text-muted leading-relaxed">
-                {t.flowDesc1}{" "}
-                <span className="font-mono text-ink dark:text-stone-200 select-all">image_prompts_{slug}.txt</span>{" "}
-                {t.flowDesc2} <span className="font-semibold">h2dev_flow</span> {t.flowDesc3}{" "}
-                <button
-                  type="button"
-                  onClick={() => {
-                    const folderName = liveState.flow_folder_name || slug;
-                    navigator.clipboard.writeText(folderName);
-                    setCopiedFolder(true);
-                    setTimeout(() => setCopiedFolder(false), 1600);
-                  }}
-                  title={lang === "vi" ? "Bấm để sao chép tên thư mục" : "Click to copy folder name"}
-                  className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-stone-100 dark:bg-stone-800 border border-line dark:border-graphite-line font-mono text-ink dark:text-stone-100 hover:border-accent transition-colors"
-                >
-                  <span>{liveState.flow_folder_name || slug}</span>
-                  {copiedFolder ? (
-                    <Check className="w-3 h-3 text-emerald-600 shrink-0" />
-                  ) : (
-                    <Copy className="w-3 h-3 text-muted shrink-0" />
-                  )}
-                </button>
-                . {t.flowDesc4}
-              </p>
+        {/* Stage 2 Pause & Approve Banner */}
+        {isPausedAfterScript && (
+          <div className="bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-300 dark:border-emerald-800 rounded-lg p-3.5 flex flex-wrap items-center justify-between gap-3">
+            <div className="text-xs text-emerald-900 dark:text-emerald-200">
+              <span className="font-semibold">
+                {lang === "vi"
+                  ? "Đã hoàn tất Stage 2 (Kịch bản) — Đang tạm dừng để bạn duyệt!"
+                  : "Stage 2 (Script) complete — Paused for your review!"}
+              </span>{" "}
+              {lang === "vi"
+                ? "Hãy mở tab Kịch bản & Giọng đọc để đọc lướt/chỉnh sửa, sau đó bấm nút bên phải để chạy tiếp Stage 3 → 9."
+                : "Review or edit your script in the Script tab, then click approve to continue Stage 3 → 9."}
             </div>
             <div className="flex items-center gap-2">
-              {artifacts.flow_queue_path && (
-                <a
-                  href={`/api/projects/${slug}/media/flow_queue`}
-                  download={`image_prompts_${slug}.txt`}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border border-line dark:border-graphite-line text-xs font-medium text-ink dark:text-stone-200 hover:bg-stone-50 dark:hover:bg-stone-800"
-                >
-                  <Download className="w-3.5 h-3.5" />
-                  {t.downloadFlowQueue}
-                </a>
-              )}
               <button
-                onClick={() => api.openFolder(slug, "src")}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border border-line dark:border-graphite-line text-xs font-medium text-ink dark:text-stone-200 hover:bg-stone-50 dark:hover:bg-stone-800"
+                type="button"
+                onClick={() => setActiveTab("script")}
+                className="px-3 py-1.5 rounded-md border border-emerald-400 dark:border-emerald-700 text-xs font-medium text-emerald-900 dark:text-emerald-200 hover:bg-emerald-100 dark:hover:bg-emerald-900/40"
               >
-                <ExternalLink className="w-3.5 h-3.5" />
-                {t.openSrc}
+                {lang === "vi" ? "Xem kịch bản" : "Review Script"}
               </button>
               <button
-                onClick={handleSyncFlowNow}
-                disabled={syncingFlow}
-                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-md bg-accent text-white text-xs font-medium hover:bg-orange-800 disabled:opacity-50"
+                type="button"
+                onClick={() => api.runProject(slug, { from_step: "voice" }).then(onRefresh)}
+                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-md bg-emerald-600 text-white text-xs font-medium hover:bg-emerald-700"
               >
-                <RefreshCw className={`w-3.5 h-3.5 ${syncingFlow ? "animate-spin" : ""}`} />
-                {t.syncAndBuildNow}
+                <Play className="w-3 h-3 fill-current" />
+                {lang === "vi" ? "Duyệt & Chạy tiếp Stage 3" : "Approve & Run Stage 3"}
               </button>
             </div>
+          </div>
+        )}
+
+        {/* Google Flow (h2dev_flow) Live Sync Card */}
+        {(isWaitingFlow || selectedStep === "images" || selectedStep === "prompts") && (
+          <div className="bg-surface dark:bg-graphite-surface border border-orange-300 dark:border-orange-800/80 rounded-lg p-4 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-4">
+              <div className="space-y-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-xs font-semibold uppercase tracking-wider text-accent">
+                    {t.flowTitle}
+                  </span>
+                  <span className="font-mono text-xs px-2 py-0.5 rounded bg-orange-50 dark:bg-orange-950/50 text-accent">
+                    {artifacts.image_count} / {artifacts.prompts_count || "?"} {t.imagesSynced}
+                  </span>
+                  {imgStatus && imgStatus.missing_count > 0 && (
+                    <span className="font-mono text-[11px] px-2 py-0.5 rounded bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 border border-amber-300/60 dark:border-amber-800/60">
+                      {lang === "vi"
+                        ? `Thiếu ${imgStatus.missing_count} ảnh: ${imgStatus.missing_ranges}`
+                        : `Missing ${imgStatus.missing_count}: ${imgStatus.missing_ranges}`}
+                    </span>
+                  )}
+                </div>
+                <p className="text-xs text-muted leading-relaxed">
+                  {t.flowDesc1}{" "}
+                  <span className="font-mono text-ink dark:text-stone-200 select-all">image_prompts_{slug}.txt</span>{" "}
+                  {t.flowDesc2} <span className="font-semibold">h2dev_flow</span> {t.flowDesc3}{" "}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const folderName = liveState.flow_folder_name || slug;
+                      navigator.clipboard.writeText(folderName);
+                      setCopiedFolder(true);
+                      setTimeout(() => setCopiedFolder(false), 1600);
+                    }}
+                    title={lang === "vi" ? "Bấm để sao chép tên thư mục" : "Click to copy folder name"}
+                    className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-stone-100 dark:bg-stone-800 border border-line dark:border-graphite-line font-mono text-ink dark:text-stone-100 hover:border-accent transition-colors"
+                  >
+                    <span>{liveState.flow_folder_name || slug}</span>
+                    {copiedFolder ? (
+                      <Check className="w-3 h-3 text-emerald-600 shrink-0" />
+                    ) : (
+                      <Copy className="w-3 h-3 text-muted shrink-0" />
+                    )}
+                  </button>
+                  . {t.flowDesc4}
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                {artifacts.flow_queue_path && (
+                  <a
+                    href={`/api/projects/${slug}/media/flow_queue`}
+                    download={`image_prompts_${slug}.txt`}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border border-line dark:border-graphite-line text-xs font-medium text-ink dark:text-stone-200 hover:bg-stone-50 dark:hover:bg-stone-800"
+                  >
+                    <Download className="w-3.5 h-3.5" />
+                    {t.downloadFlowQueue}
+                  </a>
+                )}
+                <button
+                  onClick={() => api.openFolder(slug, "src")}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border border-line dark:border-graphite-line text-xs font-medium text-ink dark:text-stone-200 hover:bg-stone-50 dark:hover:bg-stone-800"
+                >
+                  <ExternalLink className="w-3.5 h-3.5" />
+                  {t.openSrc}
+                </button>
+                <button
+                  onClick={handleSyncFlowNow}
+                  disabled={syncingFlow}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-md bg-accent text-white text-xs font-medium hover:bg-orange-800 disabled:opacity-50"
+                >
+                  <RefreshCw className={`w-3.5 h-3.5 ${syncingFlow ? "animate-spin" : ""}`} />
+                  {t.syncAndBuildNow}
+                </button>
+              </div>
+            </div>
+
+            {/* Smart Missing-Image Recovery & Thumbnail Gallery Controls */}
+            {imgStatus && (imgStatus.missing_count > 0 || imgStatus.preview_images.length > 0) && (
+              <div className="pt-2.5 border-t border-line/70 dark:border-graphite-line/70 flex flex-wrap items-center justify-between gap-2.5 text-xs">
+                <div className="flex flex-wrap items-center gap-2">
+                  {imgStatus.missing_count > 0 && (
+                    <>
+                      <button
+                        type="button"
+                        disabled={busyFlowAction}
+                        onClick={handleExportMissing}
+                        className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded border border-amber-400 dark:border-amber-700 bg-amber-50 dark:bg-amber-950/40 text-amber-900 dark:text-amber-200 font-medium hover:bg-amber-100 disabled:opacity-50"
+                      >
+                        <Download className="w-3.5 h-3.5" />
+                        {lang === "vi" ? "Xuất file Prompt thiếu" : "Export Missing Prompts"}
+                      </button>
+                      <div className="inline-flex items-center gap-1">
+                        <input
+                          type="text"
+                          value={suppFolder}
+                          onChange={(e) => setSuppFolder(e.target.value)}
+                          placeholder="folder-bosung"
+                          className="px-2 py-1 text-[11px] font-mono rounded border border-line dark:border-graphite-line bg-paper dark:bg-graphite text-ink dark:text-stone-100 w-44"
+                        />
+                        <button
+                          type="button"
+                          disabled={busyFlowAction || !suppFolder.trim()}
+                          onClick={handleMergeSupplement}
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-ink dark:bg-stone-100 text-white dark:text-ink text-[11px] font-medium hover:opacity-90 disabled:opacity-40"
+                        >
+                          <Layers className="w-3 h-3" />
+                          {lang === "vi" ? "Gộp bổ sung" : "Merge"}
+                        </button>
+                      </div>
+                    </>
+                  )}
+                  {flowActionMsg && (
+                    <span className="text-[11px] text-emerald-700 dark:text-emerald-400 font-medium">
+                      {flowActionMsg}
+                    </span>
+                  )}
+                </div>
+
+                {imgStatus.preview_images.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setShowGallery((v) => !v)}
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded border border-line dark:border-graphite-line text-muted hover:text-ink dark:hover:text-stone-100 hover:bg-stone-50 dark:hover:bg-stone-800"
+                  >
+                    <ImageIcon className="w-3.5 h-3.5" />
+                    {showGallery
+                      ? lang === "vi"
+                        ? "Ẩn lưới ảnh"
+                        : "Hide Gallery"
+                      : lang === "vi"
+                      ? `Xem nhanh ${imgStatus.preview_images.length} ảnh`
+                      : `Preview ${imgStatus.preview_images.length} Images`}
+                  </button>
+                )}
+              </div>
+            )}
+
+            {showGallery && imgStatus && imgStatus.preview_images.length > 0 && (
+              <div className="grid grid-cols-3 sm:grid-cols-6 lg:grid-cols-8 gap-2 max-h-64 overflow-y-auto pt-1">
+                {imgStatus.preview_images.map((fname) => (
+                  <button
+                    key={fname}
+                    type="button"
+                    onClick={() => setZoomImage(`/api/projects/${slug}/media/image/${encodeURIComponent(fname)}?t=${cacheBust}`)}
+                    className="group relative aspect-video rounded overflow-hidden border border-line dark:border-graphite-line bg-stone-900 hover:ring-2 hover:ring-accent"
+                    title={fname}
+                  >
+                    <img
+                      loading="lazy"
+                      src={`/api/projects/${slug}/media/image/${encodeURIComponent(fname)}?t=${cacheBust}`}
+                      alt={fname}
+                      className="w-full h-full object-cover"
+                    />
+                    <span className="absolute bottom-0 left-0 right-0 bg-black/65 text-[9px] font-mono text-white px-1 truncate">
+                      {fname.slice(0, 12)}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Lightbox for zoomed gallery image */}
+        {zoomImage && (
+          <div
+            onClick={() => setZoomImage(null)}
+            className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-6 cursor-zoom-out"
+          >
+            <img src={zoomImage} alt="Preview" className="max-w-full max-h-full rounded-lg shadow-2xl" />
           </div>
         )}
 
@@ -280,7 +568,17 @@ export const ProjectWorkbench: React.FC<Props> = ({
             { id: "review", label: t.tabReview },
             { id: "seo", label: t.tabSeo },
             { id: "script", label: t.tabScript },
-            { id: "srt", label: t.tabSrt },
+            {
+              id: "srt",
+              label:
+                lang === "vi"
+                  ? isViVideo
+                    ? "Phụ đề Tiếng Việt (.srt)"
+                    : "Phụ đề Tiếng Anh (.srt)"
+                  : isViVideo
+                  ? "Vietnamese Subtitles (.srt)"
+                  : "English Subtitles (.srt)",
+            },
           ].map((tab) => (
             <button
               key={tab.id}
@@ -423,10 +721,14 @@ export const ProjectWorkbench: React.FC<Props> = ({
               <div className="flex items-start justify-between gap-2">
                 <div>
                   <div className="text-xs font-semibold uppercase tracking-wider text-muted">
-                    Gate 5 · YouTube Upload Auditor
+                    {lang === "vi"
+                      ? "Gate 5 · Đánh giá Chuẩn YouTube"
+                      : "Gate 5 · YouTube Upload Auditor"}
                   </div>
                   <div className="text-xs text-muted mt-0.5">
-                    Evaluates hook, pacing, EN subtitles & technical specs before upload
+                    {lang === "vi"
+                      ? "Đánh giá Hook, nhịp độ, phụ đề & thông số kỹ thuật trước khi đăng"
+                      : "Evaluates hook, pacing, subtitles & technical specs before upload"}
                   </div>
                 </div>
                 {audit && (
@@ -517,7 +819,7 @@ export const ProjectWorkbench: React.FC<Props> = ({
 
                   <div className="p-3 rounded-md bg-paper dark:bg-graphite border border-line dark:border-graphite-line">
                     <div className="font-semibold text-ink dark:text-stone-200 mb-1">
-                      English Subtitles (output.srt)
+                      {lang === "vi" ? "Phụ đề (output.srt)" : "Subtitles (output.srt)"}
                     </div>
                     <p className="text-muted leading-relaxed">{audit.subtitle_quality}</p>
                   </div>
@@ -525,7 +827,7 @@ export const ProjectWorkbench: React.FC<Props> = ({
                   {audit.strengths?.length > 0 && (
                     <div>
                       <div className="font-semibold text-emerald-700 dark:text-emerald-400 mb-1">
-                        Strengths
+                        {lang === "vi" ? "Điểm mạnh" : "Strengths"}
                       </div>
                       <ul className="list-disc pl-4 space-y-1 text-muted">
                         {audit.strengths.map((s, i) => (
@@ -538,7 +840,7 @@ export const ProjectWorkbench: React.FC<Props> = ({
                   {audit.action_items?.length > 0 && (
                     <div>
                       <div className="font-semibold text-amber-700 dark:text-amber-400 mb-1">
-                        Pre-Upload Checklist
+                        {lang === "vi" ? "Cần chỉnh trước khi đăng" : "Pre-Upload Checklist"}
                       </div>
                       <ul className="list-disc pl-4 space-y-1 text-muted">
                         {audit.action_items.map((a, i) => (
@@ -671,27 +973,73 @@ export const ProjectWorkbench: React.FC<Props> = ({
           </div>
         )}
 
-        {/* TAB 4: English Subtitles (.srt) */}
+        {/* TAB 4: Editable Subtitles (.srt) */}
         {activeTab === "srt" && (
           <div className="bg-surface dark:bg-graphite-surface border border-line dark:border-graphite-line rounded-lg p-5 space-y-3">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-semibold uppercase tracking-wider text-muted">
-                English Subtitles (out/output.srt)
-              </span>
-              {artifacts.has_srt && (
-                <a
-                  href={`/api/projects/${slug}/media/srt`}
-                  download={`${slug}_en.srt`}
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <span className="text-xs font-semibold uppercase tracking-wider text-muted">
+                  {lang === "vi"
+                    ? isViVideo
+                      ? "Phụ đề Tiếng Việt (out/output.srt)"
+                      : "Phụ đề Tiếng Anh (out/output.srt)"
+                    : isViVideo
+                    ? "Vietnamese Subtitles (out/output.srt)"
+                    : "English Subtitles (out/output.srt)"}
+                </span>
+                {srtSavedMsg && (
+                  <span className="text-xs text-emerald-600 dark:text-emerald-400 font-medium">
+                    {srtSavedMsg}
+                  </span>
+                )}
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => navigator.clipboard.writeText(srtDraft)}
                   className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border border-line dark:border-graphite-line text-xs font-medium hover:bg-stone-50 dark:hover:bg-stone-800"
                 >
-                  <Download className="w-3.5 h-3.5" />
-                  Download .srt
-                </a>
-              )}
+                  <Copy className="w-3.5 h-3.5" />
+                  Copy
+                </button>
+                <button
+                  type="button"
+                  onClick={handleSaveSrt}
+                  disabled={savingSrt}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-ink dark:bg-stone-100 text-white dark:text-ink text-xs font-medium disabled:opacity-50"
+                >
+                  <Save className="w-3.5 h-3.5" />
+                  {savingSrt
+                    ? lang === "vi"
+                      ? "Đang lưu…"
+                      : "Saving…"
+                    : lang === "vi"
+                    ? "Lưu .srt"
+                    : "Save .srt"}
+                </button>
+                {artifacts.has_srt && (
+                  <a
+                    href={`/api/projects/${slug}/media/srt`}
+                    download={`${slug}_${isViVideo ? "vi" : "en"}.srt`}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border border-line dark:border-graphite-line text-xs font-medium hover:bg-stone-50 dark:hover:bg-stone-800"
+                  >
+                    <Download className="w-3.5 h-3.5" />
+                    {lang === "vi" ? "Tải .srt" : "Download .srt"}
+                  </a>
+                )}
+              </div>
             </div>
-            <pre className="p-3.5 rounded-md bg-paper dark:bg-graphite border border-line dark:border-graphite-line text-xs font-mono overflow-x-auto max-h-96 whitespace-pre-wrap text-ink dark:text-stone-300">
-              {artifacts.srt_preview || "output.srt will appear after Stage 4 / Stage 7."}
-            </pre>
+            <textarea
+              value={srtDraft}
+              onChange={(e) => setSrtDraft(e.target.value)}
+              rows={18}
+              placeholder={
+                lang === "vi"
+                  ? "Phụ đề output.srt sẽ hiển thị tại đây sau Stage 4..."
+                  : "output.srt will appear after Stage 4 / Stage 7."
+              }
+              className="w-full p-3.5 rounded-md bg-paper dark:bg-graphite border border-line dark:border-graphite-line text-xs font-mono leading-relaxed text-ink dark:text-stone-200 focus:outline-none focus:ring-2 focus:ring-ink/20"
+            />
           </div>
         )}
       </div>

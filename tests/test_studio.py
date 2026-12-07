@@ -391,6 +391,59 @@ def test_parallel_stage8_and_stage9_execution(tmp_path: Path, monkeypatch):
     assert max(started["shorts"], started["audit_meta"]) < min(finished["shorts"], finished["audit_meta"])
 
 
+def test_missing_images_export_and_supplement_merge(tmp_path: Path):
+    from PIL import Image
+    from backend.providers.h2dev_bridge import (
+        analyze_missing_images,
+        export_missing_prompts,
+        merge_supplement_folder,
+    )
+
+    prompts = tmp_path / "image_prompts_demo.txt"
+    prompts.write_text(
+        "[00:00] Scene 1.\n"
+        "[00:05] Scene 2.\n"
+        "[00:10] Scene 3.\n"
+        "[00:15] Scene 4.\n"
+        "[THUMB01] Thumb 1.\n",
+        encoding="utf-8",
+    )
+    img_dir = tmp_path / "src" / "image"
+    thumb_dir = tmp_path / "src" / "thumbnails"
+    img_dir.mkdir(parents=True)
+    # Only scene 2 and 3 exist
+    Image.new("RGB", (64, 36), (255, 255, 255)).save(img_dir / "002_[0005]-scene2.png")
+    Image.new("RGB", (64, 36), (255, 255, 255)).save(img_dir / "003_[0010]-scene3.png")
+
+    st = analyze_missing_images(prompts, img_dir, None, thumb_dir=thumb_dir)
+    assert st["total_expected"] == 5
+    assert st["missing_numbers"] == [1, 4, 5]
+    assert st["missing_ranges"] == "001, 004-005"
+
+    out_missing = tmp_path / "prompts_bosung.txt"
+    exp = export_missing_prompts(prompts, img_dir, None, out_missing, thumb_dir=thumb_dir)
+    assert exp["missing_count"] == 3
+    lines = [l for l in out_missing.read_text(encoding="utf-8").splitlines() if l.strip()]
+    assert lines[0].startswith("[00:00]")
+    assert lines[1].startswith("[00:15]")
+    assert lines[2].startswith("[THUMB01]")
+
+    # Simulate downloading 3 supplement images into a separate folder and merging them
+    supp_dir = tmp_path / "demo-bosung"
+    supp_dir.mkdir()
+    for i in (1, 2, 3):
+        Image.new("RGB", (64, 36), (240, 240, 240)).save(supp_dir / f"{i:03d}-supp.png")
+
+    merged = merge_supplement_folder(supp_dir, img_dir, prompts, dest_thumb_dir=thumb_dir)
+    assert merged["merged_scenes"] == 2
+    assert merged["merged_thumbs"] == 1
+    assert merged["remaining_missing"] == 0
+    assert (img_dir / "001_[0000]-supplement.png").exists()
+    assert (img_dir / "004_[0015]-supplement.png").exists()
+    assert (thumb_dir / "thumbnail_01.png").exists()
+
+
+
 
 
 

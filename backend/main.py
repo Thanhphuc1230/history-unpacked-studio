@@ -37,6 +37,7 @@ from backend.models import (
     CreateProjectRequest,
     GenerateTopicsRequest,
     ImportFlowImagesRequest,
+    MergeSupplementRequest,
     PreviewVoiceRequest,
     RunPipelineRequest,
     SaveProfileRequest,
@@ -51,7 +52,13 @@ from backend.providers.channel_memory import load_channel_memory
 from backend.providers.edge_tts_pro import synthesize_dynamic_edge_tts
 from backend.providers.gemini_client import GeminiClient
 from backend.providers.vieneu_tts import DEFAULT_VIENEU_VOICE, synthesize_vieneu_tts
-from backend.providers.h2dev_bridge import import_flow_images, scan_flow_folder
+from backend.providers.h2dev_bridge import (
+    analyze_missing_images,
+    export_missing_prompts,
+    import_flow_images,
+    merge_supplement_folder,
+    scan_flow_folder,
+)
 
 
 @asynccontextmanager
@@ -164,8 +171,11 @@ def api_create_project(req: CreateProjectRequest) -> dict[str, Any]:
         custom_script=req.custom_script,
     )
     if req.auto_run:
-        start_stage = "voice" if has_custom_script else "script"
-        state = orchestrator.start_pipeline(state.slug, from_step=start_stage)
+        if req.pause_after_script and not has_custom_script:
+            state = orchestrator.start_pipeline(state.slug, only_step="script")
+        else:
+            start_stage = "voice" if has_custom_script else "script"
+            state = orchestrator.start_pipeline(state.slug, from_step=start_stage)
     return state.model_dump()
 
 
@@ -257,6 +267,90 @@ def api_save_script(slug: str, req: SaveScriptRequest) -> dict[str, Any]:
     target = script_files[0] if script_files else (src / f"script_{slug}.txt")
     target.write_text(req.content.strip() + "\n", encoding="utf-8")
     return {"saved": str(target), "word_count": len(req.content.split())}
+
+
+@app.put("/api/projects/{slug}/srt")
+def api_save_srt(slug: str, req: SaveScriptRequest) -> dict[str, Any]:
+    pdir = orchestrator.project_dir(slug)
+    out = pdir / "out"
+    out.mkdir(parents=True, exist_ok=True)
+    target = out / "output.srt"
+    target.write_text(req.content.strip() + "\n", encoding="utf-8")
+    return {"saved": str(target), "lines": len(req.content.splitlines())}
+
+
+@app.get("/api/projects/{slug}/images/status")
+def api_images_status(slug: str) -> dict[str, Any]:
+    state = orchestrator.load_state(slug)
+    settings = load_settings()
+    pdir = orchestrator.project_dir(slug)
+    src = pdir / "src"
+    dl_root = Path(settings.get("flow_downloads_dir") or (Path.home() / "Downloads"))
+    dl_dir = dl_root / (state.flow_folder_name or slug)
+    prompts_files = list(src.glob("image_prompts*.txt"))
+    prompts_path = prompts_files[0] if prompts_files else None
+    return analyze_missing_images(prompts_path, src / "image", dl_dir, thumb_dir=src / "thumbnails")
+
+
+@app.post("/api/projects/{slug}/images/export-missing")
+def api_export_missing_prompts(slug: str) -> dict[str, Any]:
+    state = orchestrator.load_state(slug)
+    settings = load_settings()
+    pdir = orchestrator.project_dir(slug)
+    src = pdir / "src"
+    prompts_files = list(src.glob("image_prompts*.txt"))
+    if not prompts_files:
+        raise HTTPException(status_code=404, detail="image_prompts file not found.")
+    dl_root = Path(settings.get("flow_downloads_dir") or (Path.home() / "Downloads"))
+    dl_dir = dl_root / (state.flow_folder_name or slug)
+    out_path = src / f"prompts_bosung_{slug}.txt"
+    res = export_missing_prompts(prompts_files[0], src / "image", dl_dir, out_path, thumb_dir=src / "thumbnails")
+    # Also mirror a copy into Downloads/<flow_folder> if it exists for easy drag-drop
+    if dl_dir.is_dir():
+        try:
+            (dl_dir / f"prompts_bosung_{slug}.txt").write_text(out_path.read_text(encoding="utf-8"), encoding="utf-8")
+        except OSError:
+            pass
+    return res
+
+
+@app.post("/api/projects/{slug}/images/merge-supplement")
+def api_merge_supplement(slug: str, req: MergeSupplementRequest) -> dict[str, Any]:
+    state = orchestrator.load_state(slug)
+    settings = load_settings()
+    pdir = orchestrator.project_dir(slug)
+    src = pdir / "src"
+    prompts_files = list(src.glob("image_prompts*.txt"))
+    if not prompts_files:
+        raise HTTPException(status_code=404, detail="image_prompts file not found.")
+    dl_root = Path(settings.get("flow_downloads_dir") or (Path.home() / "Downloads"))
+    dl_dir = dl_root / (state.flow_folder_name or slug)
+    raw_supp = req.supplement_dir.strip()
+    supp_path = Path(raw_supp)
+    if not supp_path.is_absolute():
+        supp_path = dl_root / raw_supp
+    try:
+        return merge_supplement_folder(
+            supp_path,
+            src / "image",
+            prompts_files[0],
+            dest_thumb_dir=src / "thumbnails",
+            downloads_dir=dl_dir,
+        )
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+
+@app.get("/api/projects/{slug}/media/image/{filename}")
+def api_serve_scene_image(slug: str, filename: str) -> FileResponse:
+    if "/" in filename or "\\" in filename or ".." in filename:
+        raise HTTPException(status_code=400, detail="Invalid filename")
+    pdir = orchestrator.project_dir(slug)
+    for base in (pdir / "src" / "image_clean", pdir / "src" / "image"):
+        candidate = base / filename
+        if candidate.is_file():
+            return FileResponse(str(candidate))
+    raise HTTPException(status_code=404, detail=f"Image '{filename}' not found.")
 
 
 @app.post("/api/projects/{slug}/sync-flow")

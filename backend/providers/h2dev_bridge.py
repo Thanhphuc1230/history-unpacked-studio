@@ -123,3 +123,144 @@ def import_flow_images(
         "renamed": renamed,
         "thumbnails": thumbnails_copied,
     }
+
+
+def _format_number_ranges(nums: list[int]) -> str:
+    """Format sorted 1-based integers as compact ranges, e.g. '001-005, 063-096'."""
+    if not nums:
+        return ""
+    ranges: list[list[int]] = []
+    for n in sorted(set(nums)):
+        if not ranges or n > ranges[-1][1] + 1:
+            ranges.append([n, n])
+        else:
+            ranges[-1][1] = n
+    return ", ".join(f"{a:03d}" if a == b else f"{a:03d}-{b:03d}" for a, b in ranges)
+
+
+def analyze_missing_images(
+    prompts_path: Path | None,
+    image_dir: Path,
+    downloads_dir: Path | None = None,
+    thumb_dir: Path | None = None,
+) -> dict[str, object]:
+    """Compare expected [MM:SS] + [THUMBxx] prompts against synced & downloaded images."""
+    scenes = parse_prompt_file(prompts_path) if prompts_path and prompts_path.exists() else []
+    thumbs = parse_thumbnail_prompts(prompts_path) if prompts_path and prompts_path.exists() else []
+    total_expected = len(scenes) + len(thumbs)
+
+    present_serials: set[int] = set()
+    for folder in (image_dir, downloads_dir):
+        if not folder or not folder.is_dir():
+            continue
+        for f in scan_flow_folder(folder):
+            tm = THUMB_TAG_RE.search(f.name)
+            if tm and thumbs:
+                t_num = tm.group(1)
+                for t_idx, (tn, _) in enumerate(thumbs):
+                    if tn == t_num:
+                        present_serials.add(len(scenes) + t_idx + 1)
+                        break
+                continue
+            m = re.match(r"^(\d+)[_\-\s]", f.name)
+            if m:
+                present_serials.add(int(m.group(1)))
+
+    # Also count already-separated thumbnails in src/thumbnails/
+    t_dir = thumb_dir or (image_dir.parent / "thumbnails")
+    if t_dir.is_dir() and thumbs:
+        for f in scan_flow_folder(t_dir):
+            m = re.search(r"(\d{2})", f.stem)
+            if m:
+                t_num = m.group(1)
+                for t_idx, (tn, _) in enumerate(thumbs):
+                    if tn == t_num:
+                        present_serials.add(len(scenes) + t_idx + 1)
+                        break
+
+    missing_nums = [i for i in range(1, total_expected + 1) if i not in present_serials]
+    # List gallery preview images (prefer image_clean if exists, else image_dir)
+    clean_dir = image_dir.parent / "image_clean"
+    preview_root = clean_dir if (clean_dir.is_dir() and scan_flow_folder(clean_dir)) else image_dir
+    preview_images = [p.name for p in scan_flow_folder(preview_root)]
+
+    return {
+        "total_expected": total_expected,
+        "scene_expected": len(scenes),
+        "thumb_expected": len(thumbs),
+        "present_count": total_expected - len(missing_nums),
+        "missing_count": len(missing_nums),
+        "missing_numbers": missing_nums,
+        "missing_ranges": _format_number_ranges(missing_nums),
+        "preview_images": preview_images,
+    }
+
+
+def export_missing_prompts(
+    prompts_path: Path,
+    image_dir: Path,
+    downloads_dir: Path | None,
+    out_path: Path,
+    thumb_dir: Path | None = None,
+) -> dict[str, object]:
+    """Write ONLY the missing prompt lines into out_path for 1-click h2dev_flow recovery."""
+    scenes = parse_prompt_file(prompts_path)
+    thumbs = parse_thumbnail_prompts(prompts_path)
+    all_lines = [e[2] for e in scenes] + [t[1] for t in thumbs]
+    status = analyze_missing_images(prompts_path, image_dir, downloads_dir, thumb_dir=thumb_dir)
+    missing_nums: list[int] = status["missing_numbers"]  # type: ignore[assignment]
+    missing_lines = [all_lines[n - 1] for n in missing_nums if 1 <= n <= len(all_lines)]
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    out_path.write_text("\n".join(missing_lines) + ("\n" if missing_lines else ""), encoding="utf-8")
+    return {
+        "missing_count": len(missing_lines),
+        "missing_ranges": status["missing_ranges"],
+        "out_path": str(out_path),
+    }
+
+
+def merge_supplement_folder(
+    supplement_dir: Path,
+    dest_image_dir: Path,
+    prompts_path: Path,
+    *,
+    dest_thumb_dir: Path | None = None,
+    downloads_dir: Path | None = None,
+) -> dict[str, object]:
+    """Rename images in supplement_dir sequentially onto the exact missing prompt slots and merge."""
+    if not supplement_dir.is_dir():
+        raise FileNotFoundError(f"Supplement folder not found: {supplement_dir}")
+    scenes = parse_prompt_file(prompts_path)
+    thumbs = parse_thumbnail_prompts(prompts_path)
+    status = analyze_missing_images(prompts_path, dest_image_dir, downloads_dir, thumb_dir=dest_thumb_dir)
+    missing_nums: list[int] = list(status["missing_numbers"])  # type: ignore[assignment]
+    supp_files = scan_flow_folder(supplement_dir)
+
+    dest_image_dir.mkdir(parents=True, exist_ok=True)
+    thumb_dir = dest_thumb_dir or (dest_image_dir.parent / "thumbnails")
+
+    merged_scenes = 0
+    merged_thumbs = 0
+    for src_file, slot_num in zip(supp_files, missing_nums):
+        ext = src_file.suffix.lower()
+        if slot_num <= len(scenes):
+            mm, ss, _ = scenes[slot_num - 1]
+            target = dest_image_dir / f"{slot_num:03d}_[{mm}{ss}]-supplement{ext}"
+            shutil.copy2(src_file, target)
+            merged_scenes += 1
+        else:
+            t_idx = slot_num - len(scenes) - 1
+            if 0 <= t_idx < len(thumbs):
+                thumb_num = thumbs[t_idx][0]
+                thumb_dir.mkdir(parents=True, exist_ok=True)
+                target = thumb_dir / f"thumbnail_{thumb_num}{ext}"
+                shutil.copy2(src_file, target)
+                merged_thumbs += 1
+
+    after = analyze_missing_images(prompts_path, dest_image_dir, downloads_dir, thumb_dir=dest_thumb_dir)
+    return {
+        "merged_scenes": merged_scenes,
+        "merged_thumbs": merged_thumbs,
+        "remaining_missing": after["missing_count"],
+        "remaining_ranges": after["missing_ranges"],
+    }

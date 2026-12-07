@@ -108,6 +108,7 @@ export const NewProjectView: React.FC<Props> = ({
   const [loadingIdeas, setLoadingIdeas] = useState(false);
   const [customTitle, setCustomTitle] = useState("");
   const [scriptMode, setScriptMode] = useState<"ai" | "import">("ai");
+  const [pauseAfterScript, setPauseAfterScript] = useState(false);
   const [customScript, setCustomScript] = useState("");
   const [importedFileName, setImportedFileName] = useState("");
   const scriptFileInputRef = useRef<HTMLInputElement | null>(null);
@@ -237,6 +238,7 @@ export const NewProjectView: React.FC<Props> = ({
         tts_engine: ttsEngine,
         voice_name: voiceName,
         custom_script: scriptMode === "import" ? customScript.trim() : undefined,
+        pause_after_script: scriptMode === "ai" ? pauseAfterScript : false,
         auto_run: true,
       });
       onCreated(state.slug);
@@ -506,6 +508,22 @@ export const NewProjectView: React.FC<Props> = ({
                 </div>
               </button>
             </div>
+
+            {scriptMode === "ai" && (
+              <label className="flex items-center gap-2 text-xs text-muted cursor-pointer select-none pt-0.5">
+                <input
+                  type="checkbox"
+                  checked={pauseAfterScript}
+                  onChange={(e) => setPauseAfterScript(e.target.checked)}
+                  className="rounded border-line accent-accent"
+                />
+                <span>
+                  {lang === "vi"
+                    ? "Dừng sau Stage 2 để tôi đọc duyệt & chỉnh sửa kịch bản trước khi đọc Voice"
+                    : "Pause after Stage 2 so I can review & edit the script before generating Voice"}
+                </span>
+              </label>
+            )}
 
             {scriptMode === "import" && (
               <div className="p-3 rounded-lg border border-line dark:border-graphite-line bg-paper dark:bg-graphite space-y-2">

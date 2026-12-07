@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useEffect, useState } from "react";
 import {
   CheckCircle2,
   Circle,
@@ -8,6 +8,16 @@ import {
   XCircle,
 } from "lucide-react";
 import type { StepDefinition, StepState } from "../types";
+
+function formatElapsed(startedAt?: string | null, nowMs?: number): string {
+  if (!startedAt) return "";
+  const parsed = Date.parse(startedAt.replace(" ", "T"));
+  if (Number.isNaN(parsed)) return "";
+  const sec = Math.max(0, Math.floor(((nowMs ?? Date.now()) - parsed) / 1000));
+  const m = Math.floor(sec / 60);
+  const s = sec % 60;
+  return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
+}
 
 interface Props {
   definitions: StepDefinition[];
@@ -33,6 +43,15 @@ export const PipelineStrip: React.FC<Props> = ({
   const runningSteps = definitions
     .map((d) => ({ def: d, st: steps[d.id] }))
     .filter((x) => x.st?.status === "running" || x.st?.status === "waiting_flow");
+
+  const [nowMs, setNowMs] = useState(() => Date.now());
+  const hasActiveRun = runningSteps.some((x) => x.st?.status === "running");
+
+  useEffect(() => {
+    if (!hasActiveRun) return;
+    const id = window.setInterval(() => setNowMs(Date.now()), 1000);
+    return () => window.clearInterval(id);
+  }, [hasActiveRun]);
 
   return (
     <div className="bg-surface dark:bg-graphite-surface border border-line dark:border-graphite-line rounded-lg p-3 space-y-2.5 overflow-x-auto">
@@ -83,7 +102,7 @@ export const PipelineStrip: React.FC<Props> = ({
                   </div>
                   <div className="text-[11px] font-mono text-muted whitespace-nowrap">
                     {status === "running"
-                      ? `${pct}%`
+                      ? `${pct}%${st?.started_at ? ` · ${formatElapsed(st.started_at, nowMs)}` : ""}`
                       : status === "waiting_flow"
                       ? `flow ${pct}%`
                       : st?.duration_sec != null

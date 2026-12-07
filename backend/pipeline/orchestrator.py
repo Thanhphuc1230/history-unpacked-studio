@@ -213,6 +213,7 @@ class PipelineOrchestrator:
                 passed = sum(1 for s in st.steps.values() if s.status == StepStatus.PASSED)
                 m = re.match(r"^(\d+)[-_]", st.slug)
                 seq_num = int(m.group(1)) if m else None
+                img_step = st.steps.get("images")
                 items.append(
                     {
                         "slug": st.slug,
@@ -221,6 +222,7 @@ class PipelineOrchestrator:
                         "number_label": f"#{seq_num:03d}" if seq_num is not None else "",
                         "updated_at": st.updated_at,
                         "is_running": st.is_running,
+                        "waiting_flow": bool(img_step and img_step.status == StepStatus.WAITING_FLOW),
                         "current_step": st.current_step,
                         "uploaded_to_youtube": st.uploaded_to_youtube,
                         "passed_steps": passed,

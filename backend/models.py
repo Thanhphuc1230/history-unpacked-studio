@@ -76,6 +76,7 @@ class CreateProjectRequest(BaseModel):
     tts_engine: str | None = None
     voice_name: str | None = None
     custom_script: str | None = None
+    pause_after_script: bool = False
     auto_run: bool = True
 
 
@@ -107,3 +108,7 @@ class SaveProfileRequest(BaseModel):
 
 class ImportFlowImagesRequest(BaseModel):
     source_dir: str | None = None
+
+
+class MergeSupplementRequest(BaseModel):
+    supplement_dir: str
