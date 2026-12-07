@@ -1,0 +1,89 @@
+# AGENTS.md — Studio Render Video AI (`studio-app`)
+
+> **Read this file first in any new conversation.** It gives a complete, fast-to-scan map of the entire project, pipeline, optimizations, gotchas, and build/test workflow so you can work immediately without scanning the whole repo.
+
+---
+
+## 1. Project Overview
+- **Product:** **Studio Render Video AI** — 100% standalone Windows desktop application (`.exe`) that automates end-to-end YouTube educational doodle video production (English & Vietnamese).
+- **Repo:** `https://github.com/Thanhphuc1230/history-unpacked-studio` (branch `main`), located at `D:\youtube-claude\History-Unpacked\studio-app\`.
+- **Companion Extension:** `D:\youtube-claude\h2dev_flow\` (Chrome/Edge sidepanel extension for Google Flow / Nano Banana 2.1 bulk image downloads into `C:\Users\Dell\Downloads\<flow_folder_name>\`).
+- **Tech Stack:**
+  - **Backend:** FastAPI + WebSockets + Python 3.14 (`.venv`), packaged via PyInstaller (`StudioRenderVideoAI.spec`, `launcher.py`) + `pywebview` (WebView2 native window with `text_select=True`).
+  - **Frontend:** React 18 + TypeScript + Vite + Tailwind CSS (`frontend/`), bundled into `frontend/dist` and served by FastAPI.
+  - **Bundled Engine:** `engine/` (`build_video.py`, `clean_watermarks.py`, `gemini_watermark_mask.npy`, `engine/qa/*.py`) executed **in-process** via `backend/engine_runner.py` (`runpy.run_path`) so frozen `.exe` never relies on `sys.executable`.
+- **Persistent User Data:**
+  - Settings, API keys, cache & memory: `C:\Users\Dell\AppData\Roaming\HistoryUnpackedStudio\` (`studio_settings.json`, `completed_topics.json`, `channel_memory.json`, `ai_cache/`). **NEVER print, log, or commit API keys.**
+  - Projects root: `D:\youtube-claude\History-Unpacked\studio-app\projects\` (each folder is auto-numbered `001-<slug>`, `002-<slug>`, ..., `013-<slug>` in kebab-case).
+
+---
+
+## 2. 9-Stage Pipeline (+ YouTube Upload Tracker)
+Managed by `backend/pipeline/orchestrator.py` (`PipelineOrchestrator`), persisted atomically (`tmp` → `os.replace`) in `<project>/pipeline_state.json`:
+
+| Stage | ID | File | What it does |
+|---|---|---|---|
+| **1. Topic** | `topics` | `backend/pipeline/step_topics.py` | Generates 5 viral EN/VI topic ideas (with ALL-CAPS power words), excludes `completed_topics.json`, creates kebab-case ASCII slug + `001-` sequential prefix. |
+| **2. Script** | `script` | `backend/pipeline/step_script.py` | **Option 1:** 2-Pass AI Script (Draft → Anti-Cliché & Retention Polish) + **Auto-Expansion QA Guard** (if `<1,580` words, auto-expands to `1,800–2,100` words) + Gate 1 QA. Optional **Pause after Stage 2** for manual review. **Option 2:** User imports script (paste or `.txt`) → skips AI, jumps straight to Stage 3. |
+| **3. Voice** | `voice` | `backend/pipeline/step_voice.py` | Multi-engine TTS: **Dynamic Edge-TTS Pro** (`edge_tts_pro.py`), **Gemini 3.8 Interactions TTS** (`gemini-3.8-flash-tts`, `gemini_client.py`), **VieNeu v4** (`vieneu_tts.py`), with auto-fallback on 429/503/timeout. |
+| **4. Align** | `align` | `backend/pipeline/step_align.py` | **Zero-Whisper Fast Path (0.05s)** when `voice.edge_timings.json` exists from Edge-TTS Pro; otherwise local `faster-whisper` (`tiny`/`tiny.en` on CPU, `batch_size=16`, FFmpeg 16kHz PCM decode) force-aligned to ground-truth script → `src/timestamped_script_<slug>.txt` + 100% clean `out/output.srt` + `out/output.mp4.transcript.json`. |
+| **5. Prompts** | `prompts` | `backend/pipeline/step_prompts.py` | Parallel `ThreadPoolExecutor(max_workers=6)` generates 16:9 doodle prompts (batches of 20) + `[THUMB01]` & `[THUMB02]` **concurrently** with distilled Visual DNA & Flow safety sanitizer → `src/image_prompts_<slug>.txt`. |
+| **6. Images** | `images` | `backend/providers/h2dev_bridge.py` | Watches `Downloads/<flow_folder_name>/`, separates `[THUMBxx]` into `src/thumbnails/`, accepts both `001-[MMSS]` and `001_[MMSS]`. UI provides **missing-range detector**, **1-click Export Missing Prompts**, **1-click Merge Supplement Folder**, and **Thumbnail Gallery + Lightbox**. |
+| **7. Build** | `build` | `backend/pipeline/step_build.py` + `engine/` | 1) Thumbnails (`1280x720`, `<2MB`) → 2) `clean_watermarks.py` → 3) Gate 2 `check_images.py` + `build_video.py --lint` → 4) `build_video.py` 1080p `bt709` `-14 LUFS` MP4 (auto-fallback `h264_qsv` → `libx264`; **preserves Stage 4's clean `output.srt`**) → 5) `ffprobe` + `-vn` LUFS check. |
+| **8. Short** | `shorts` | `backend/pipeline/step_shorts.py` | **Runs IN PARALLEL with Stage 9** right after Stage 7. Selects best 35–55s hook/twist clip, renders 1080×1920 9:16 vertical Short with burned ASS captions. |
+| **9. QA & SEO** | `audit_meta` | `backend/pipeline/step_audit_meta.py` | **Runs IN PARALLEL with Stage 8.** Gate 4 Pacing (`analyze_video_pacing.py`) + Gate 5 **100-Point Rubric** (Hook `/25` + Script `/20` by AI; **Pacing `/20`, Audio `/15`, Tech & SRT `/20` computed deterministically in Python**) + Viral YouTube SEO metadata + `qa_report.md` + Channel Memory update. |
+| **10. YouTube** | `uploaded_to_youtube` | `App.tsx` / `PipelineStrip.tsx` | Toggleable `done` badge for tracking uploaded videos + 1-click `YT Studio` shortcut. |
+
+---
+
+## 3. Key Optimizations Already Implemented (Do Not Regress!)
+- **AI Token & Cost Optimization:** `token_optimizer.py` distills Master Prompts by stage (66–75% token reduction) + `diskcache` SQLite (`ai_cache.py`) + `channel_memory.py`.
+- **Stage 3 (Voice):** Edge-TTS Pro groups adjacent same-prosody sentences (≤380 chars), `Semaphore(8)`, trims dead lead/trail padding via FFmpeg `silenceremove` (prevents `≥1.2s` dead-air gaps), and writes `voice.edge_timings.json`. Gemini TTS uses `max_workers=4`.
+- **Stage 4 (Align):** Edge-TTS Pro uses **Zero-Whisper exact timing (`~0.05s`)**; non-Edge audio uses `tiny`/`tiny.en` on CPU with `batch_size=16` + live `%` progress.
+- **Stage 5 (Prompts):** `max_workers=6` + `[THUMB01]/[THUMB02]` generated in the same parallel pool.
+- **Stage 7 (Build):**
+  - `build_video.py` uses `1.1×` Lanczos canvas (`2112×1188`) for `zoompan` instead of wasteful 4K (`3840×2160`) — **3.3× fewer pixels**, identical 1080p sharpness.
+  - `clean_watermarks.py` uses `ThreadPoolExecutor` + mtime skip cache + outline-immune Gemini star detector (3-tier check: `diff/corr` + high-diff + core-vs-bg median).
+  - `verify_ffprobe_metadata()` uses **`-vn`** for `ebur128` LUFS (~4.7s instead of ~45s).
+  - Preserves Stage 4's clean ground-truth `out/output.srt` (does NOT pass `--srt` when valid `output.srt` already exists).
+  - Auto-fallback `--encoder auto` → `--encoder libx264` if Intel HD 5500 `h264_qsv` throws `Invalid FrameType:0`.
+- **Stage 8 + 9:** Run **concurrently** (`ThreadPoolExecutor(max_workers=2)`). Short background blur downscales to `270×480` → `boxblur=6:2` → upscales `1080×1920` (16× faster, identical bokeh). `analyze_video_pacing.py` uses **`-vn`** for `silencedetect` (~4.8s).
+- **Crash Safety & UX:** Atomic `pipeline_state.json` writes + auto-recovery from 0-byte state; `text_select=True` in `pywebview` + global `user-select: text`; live `%` + `mm:ss` timer + Web Audio completion chime; Sidebar search & status filters; inline `.srt` editor; custom `assets/app_icon.ico`.
+
+---
+
+## 4. Important Files & Directories Map
+- **Backend entry & API:** `backend/main.py`, `backend/models.py`, `backend/config.py`, `backend/engine_runner.py`
+- **Pipeline stages:** `backend/pipeline/orchestrator.py`, `step_topics.py`, `step_script.py`, `step_voice.py`, `step_align.py`, `step_prompts.py`, `step_build.py`, `step_shorts.py`, `step_audit_meta.py`
+- **Providers:** `backend/providers/ai_router.py`, `gemini_client.py`, `edge_tts_pro.py`, `vieneu_tts.py`, `h2dev_bridge.py`, `token_optimizer.py`, `ai_cache.py`, `channel_memory.py`
+- **Master Prompts (Default):** `data/default_master_prompt.md` (EN), `data/everyday_education_vi_master_prompt.md` (VI) — both enforce `1,800–2,150` words (hard floor `1,650`, ceiling `2,300`).
+- **Frontend:** `frontend/src/App.tsx`, `api.ts`, `types.ts`, `i18n.ts`, `index.css`, `components/{NewProjectView,PipelineStrip,ProjectWorkbench,SettingsView,OnboardingModal}.tsx`
+- **Tests:** `tests/test_studio.py` (**21 unit tests**).
+- **Packaging:** `StudioRenderVideoAI.spec`, `build_exe.bat`, `launcher.py`, `assets/app_icon.ico`.
+
+---
+
+## 5. Known Gotchas & Lessons Learned
+1. **PyInstaller `--windowed` (`console=False`):** `sys.stdout`/`sys.stderr` can be `None` — `backend/main.py` redirects them to `os.devnull` and passes `log_config=None` to `uvicorn`.
+2. **PyInstaller `frontend_dist` sync:** After `cmd /c build_exe.bat`, verify `dist\StudioRenderVideoAI\_internal\frontend_dist\assets\` has both `.js` and `.css` (or `Copy-Item frontend\dist\* ...\_internal\frontend_dist\ -Recurse -Force`) to prevent stale-hash misses.
+3. **`faster-whisper` + PyAV 19:** Always decode audio via FFmpeg 16kHz float32 PCM (`_decode_audio_16k_float32`) before calling `transcribe()`.
+4. **Hardware Machine Context:** Windows 10, 4-core CPU, Intel HD Graphics 5500 (`h264_qsv` works for Shorts/short clips; long static concat can hit `Invalid FrameType:0` → auto-falls back to `libx264`), NVIDIA GT 920M (no `h264_nvenc`).
+5. **QA Auditor Negative-Number Hallucination:** LLMs misread `-14.4 LUFS` vs `-16..-13`. Always keep Pacing, Audio, and Tech scores **deterministic in Python** (`step_audit_meta.py`).
+6. **File Naming Compatibility:** Both `001-[MMSS]` (new hyphenated `h2dev_flow`) and `001_[MMSS]` (legacy) are supported across `h2dev_bridge.py`, `build_video.py`, and `analyze_video_pacing.py`.
+
+---
+
+## 6. Standard Dev, Test & Build Commands (PowerShell)
+```powershell
+# 1. Run full unit test suite (21 tests)
+cd D:\youtube-claude\History-Unpacked\studio-app
+.\.venv\Scripts\python.exe -m pytest tests/test_studio.py -q
+
+# 2. Build React frontend
+cd D:\youtube-claude\History-Unpacked\studio-app\frontend
+npm run build
+
+# 3. Build standalone StudioRenderVideoAI.exe + Desktop shortcut
+cd D:\youtube-claude\History-Unpacked\studio-app
+cmd /c build_exe.bat
+```
