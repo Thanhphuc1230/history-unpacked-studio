@@ -96,7 +96,7 @@ SELECTED VIDEO TITLE: {title}
 
 Write the COMPLETE narration script now in the exact language specified by the Channel Master Prompt (English or Vietnamese).
 STRICT RULES:
-1. Length: 1,650–2,200 words (tight 9–12 minute video — NEVER bloat past 2,350 words). Do NOT write a short summary.
+1. Length: **1,800–2,150 words** (tight 9–11 minute video). **HARD FLOOR: NEVER write fewer than 1,650 words; HARD CEILING: NEVER exceed 2,300 words.** Do NOT write a short summary — fully develop every evidence stack, concrete reconstructed scene, and modern mirror.
 2. Pure spoken narration ONLY — ZERO headings, ZERO bullet points, ZERO brackets, ZERO asterisks/italics (*...*), ZERO stage directions, ZERO title line.
 3. Strict 2nd-person voice ("you", "your ancestors", "your body" / or "bạn", "não bộ của bạn", "cơ thể bạn") — ZERO 1st-person pronouns ("we", "our", "us", "I" / "chúng ta", "tôi").
 4. Conversational, friendly Grade 7–8 clarity: explain complex ideas like a smart friend talking over coffee. Avoid heavy textbook/academic jargon walls; decode any scientific term immediately in simple everyday words.
@@ -122,7 +122,7 @@ PROBLEMS TO FIX STRICTLY:
 2. SIMPLIFY TEXTBOOK JARGON: Replace stiff academic/essay phrasing with warm, vivid, everyday spoken language that a curious 15-year-old understands effortlessly on the first listen.
 3. FIX VOICE & PRONOUNS: Convert EVERY stray 1st-person pronoun ("we", "our", "us", "I" / "chúng ta", "tôi") into direct 2nd-person ("you", "your" / "bạn", "của bạn").
 4. ENGAGEMENT & PACING: Plant a natural, curiosity-sparking question every 5–7 sentences. Break any bloated 28+ word sentence into crisp spoken beats (<= 18 words average) so visual slides change every 4–6 seconds instead of dragging for 10+ seconds.
-5. TIGHT WORD COUNT: Keep the final script strictly between 1,650 and 2,250 words (trim any repetitive filler).
+5. TIGHT WORD COUNT (QA HARD RANGE): Keep the final script strictly between **1,750 and 2,200 words** — **NEVER cut below 1,620 words** and **NEVER bloat above 2,300 words**. If the draft is under 1,700 words, enrich the concrete scene reconstruction or add one vivid real-world example rather than trimming.
 6. Keep ALL real named researchers, studies, and archaeological sites intact.
 7. Output PURE plain-text narration ONLY (ZERO markdown, ZERO asterisks, ZERO headings, ZERO brackets, ZERO commentary).
 
@@ -133,6 +133,32 @@ PROBLEMS TO FIX STRICTLY:
     polished = _clean_plain_narration(
         client.generate_text(pass2_prompt, system_instruction=system_dna, temperature=0.7, high_quality=True)
     )
+    polished_wc = len(polished.split())
+
+    # Automatic QA Floor Guard: if Pass 2 still lands under 1,580 words, expand cleanly so QA never deducts points!
+    if polished_wc < 1580:
+        needed = max(250, 1850 - polished_wc)
+        if on_progress:
+            on_progress(72, f"Expanding script ({polished_wc}w -> ~1,850w to hit QA 1,500–2,400 target)...")
+        if log:
+            log(f"[Stage 2] Script landed at {polished_wc} words (< 1,580 floor). Running targeted +{needed}-word depth expansion...")
+        expand_prompt = f"""The narration script below is currently {polished_wc} words — slightly under our 1,500–2,400 word YouTube QA target.
+Expand it naturally by roughly {needed} words so the final script lands cleanly between **1,800 and 2,100 words** (NEVER below 1,650 words and NEVER above 2,300 words).
+
+RULES:
+- Keep the exact same language, 2nd-person voice, opening hook, and closing callback.
+- Add concrete sensory storytelling details and 1 vivid real-world example or real researcher insight in the middle sections (zero fluff, zero repetition).
+- Output PURE plain-text narration ONLY (no markdown, no headings, no brackets, no commentary).
+
+=== CURRENT SCRIPT ({polished_wc} words) ===
+{polished}
+=== END ==="""
+        expanded = _clean_plain_narration(
+            client.generate_text(expand_prompt, system_instruction=system_dna, temperature=0.7, high_quality=True)
+        )
+        if len(expanded.split()) > polished_wc:
+            polished = expanded
+
     script_path.write_text(polished + "\n", encoding="utf-8")
 
     if on_progress:

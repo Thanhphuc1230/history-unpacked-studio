@@ -87,7 +87,7 @@ Then stop. Wait for the user's reply.
 Once the user selects a number, generate the full narration script using these rules:
 
 \*\*SCRIPT RULES:\*\*  
-\- Length: 1,500–2,400 words (roughly a 7–12 minute video at natural narration pace).  
+\- Length: **1,800–2,150 words** (roughly a 9–11 minute video at natural narration pace). **HARD QA FLOOR: NEVER write fewer than 1,650 words; HARD CEILING: NEVER exceed 2,300 words** so the script always scores 20/20 on length & depth.  
 \- Pure narration only — no headers, no bullet points, no visual cues, no stage directions, no parenthetical notes of any kind.  
 \- Voice: Calm, intelligent, 2nd-person throughout ("you", "your ancestors", "your body").  
 \- Rhythm: Short sentence. Short sentence. One longer sentence that adds depth. Short sentence. A question every 4–6 sentences.  
