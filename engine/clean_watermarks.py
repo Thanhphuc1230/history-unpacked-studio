@@ -33,13 +33,29 @@ def pearson_corr(a: np.ndarray, b: np.ndarray) -> float:
 
 
 def detect_gemini_star(luma_roi: np.ndarray, alpha_mask: np.ndarray) -> bool:
-    """Return True if the bright 4-pointed Gemini star watermark is present in luma_roi."""
+    """Return True if the bright 4-pointed Gemini star watermark is present in luma_roi.
+
+    Uses both full-ROI Pearson correlation and a core-vs-background check so thick black
+    cartoon outlines crossing the corner of the 64x64 ROI cannot hide the watermark.
+    """
     star_bin = alpha_mask > 0.08
     if not np.any(star_bin) or np.all(star_bin):
         return False
     diff = float(luma_roi[star_bin].mean() - luma_roi[~star_bin].mean())
     corr = pearson_corr(luma_roi, alpha_mask)
-    return diff > 4.0 and corr > 0.45
+    if diff > 4.0 and corr > 0.35:
+        return True
+    # Strong brightness lift even when dark doodle outlines lower global Pearson correlation
+    if diff > 10.0 and corr > 0.10:
+        return True
+    # Core-vs-surrounding-median check (immune to dark lines at the outer edges of the ROI)
+    core_bin = alpha_mask > 0.25
+    bg_bin = alpha_mask < 0.02
+    if np.any(core_bin) and np.any(bg_bin):
+        core_diff = float(np.median(luma_roi[core_bin]) - np.median(luma_roi[bg_bin]))
+        if core_diff > 8.0 and corr > 0.08:
+            return True
+    return False
 
 
 def detect_ai_pill(luma: np.ndarray, y0: int, y1: int, x0: int, x1: int) -> bool:

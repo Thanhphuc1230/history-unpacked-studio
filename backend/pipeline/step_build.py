@@ -222,6 +222,11 @@ def run_build_pipeline(
     if log:
         log("[Stage 7] Step 3/4: Rendering final video with full YouTube optimization flags...")
 
+    # Preserve Stage 4's ground-truth-script output.srt (100% accurate spelling!) instead of
+    # letting build_video.py overwrite it with raw Whisper phonetic transcription.
+    existing_srt = out_dir / "output.srt"
+    has_clean_srt = existing_srt.is_file() and existing_srt.stat().st_size >= 50
+
     build_args = [
         "--images",
         str(clean_images_dir),
@@ -229,7 +234,7 @@ def run_build_pipeline(
         str(audio_path),
         "--output",
         str(out_video),
-        "--srt",
+        *([] if has_clean_srt else ["--srt"]),
         "--language",
         language,
         "--merge-duplicates",
@@ -244,7 +249,12 @@ def run_build_pipeline(
     if prompts_path:
         build_args.extend(["--prompts", str(prompts_path)])
 
-    build_rc, _ = run_engine_script(BUILD_VIDEO_SCRIPT, build_args, log=log)
+    build_rc, build_out = run_engine_script(BUILD_VIDEO_SCRIPT, build_args, log=log)
+    if build_rc != 0:
+        if log:
+            log("[Stage 7] Hardware encoder failed; auto-retrying cleanly with reliable libx264...")
+        fb_args = [a if a != "auto" else "libx264" for a in build_args]
+        build_rc, _ = run_engine_script(BUILD_VIDEO_SCRIPT, fb_args, log=log)
     if build_rc != 0 or not out_video.exists():
         raise RuntimeError(f"build_video.py failed (exit {build_rc}).")
 
