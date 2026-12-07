@@ -29,6 +29,45 @@ export default function App() {
   const [reloadingProjects, setReloadingProjects] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState<"all" | "waiting_flow" | "not_uploaded" | "uploaded" | "running">("all");
+  const [sidebarWidth, setSidebarWidth] = useState<number>(() => {
+    try {
+      const saved = Number(localStorage.getItem("studio_sidebar_width"));
+      if (Number.isFinite(saved) && saved >= 220 && saved <= 540) return saved;
+    } catch {
+      // ignore storage errors
+    }
+    return 300;
+  });
+  const [resizingSidebar, setResizingSidebar] = useState(false);
+
+  useEffect(() => {
+    if (!resizingSidebar) return;
+    const onMove = (e: MouseEvent) => {
+      const next = Math.max(220, Math.min(540, Math.round(e.clientX)));
+      setSidebarWidth(next);
+    };
+    const onUp = () => {
+      setResizingSidebar(false);
+    };
+    document.body.style.cursor = "col-resize";
+    document.body.style.userSelect = "none";
+    window.addEventListener("mousemove", onMove);
+    window.addEventListener("mouseup", onUp);
+    return () => {
+      document.body.style.cursor = "";
+      document.body.style.userSelect = "";
+      window.removeEventListener("mousemove", onMove);
+      window.removeEventListener("mouseup", onUp);
+    };
+  }, [resizingSidebar]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem("studio_sidebar_width", String(sidebarWidth));
+    } catch {
+      // ignore storage errors
+    }
+  }, [sidebarWidth]);
 
   const lang: Lang = settings?.language === "en" ? "en" : "vi";
   const t = dict[lang];
@@ -149,8 +188,28 @@ export default function App() {
         />
       )}
 
-      {/* Sidebar */}
-      <aside className="w-64 shrink-0 border-r border-line dark:border-graphite-line bg-surface dark:bg-graphite-surface flex flex-col">
+      {/* Resizable Sidebar */}
+      <aside
+        style={{ width: `${sidebarWidth}px` }}
+        className="relative shrink-0 border-r border-line dark:border-graphite-line bg-surface dark:bg-graphite-surface flex flex-col"
+      >
+        <div
+          onMouseDown={(e) => {
+            e.preventDefault();
+            setResizingSidebar(true);
+          }}
+          onDoubleClick={() => setSidebarWidth(300)}
+          title={
+            lang === "vi"
+              ? "Kéo trái/phải để chỉnh độ rộng thanh bên (nháy đúp để đặt lại)"
+              : "Drag left/right to resize sidebar (double-click to reset)"
+          }
+          className={`absolute top-0 right-0 bottom-0 w-1.5 z-20 cursor-col-resize transition-colors ${
+            resizingSidebar
+              ? "bg-accent/70"
+              : "hover:bg-accent/40 bg-transparent"
+          }`}
+        />
         <div className="px-4 py-4 border-b border-line dark:border-graphite-line flex items-center justify-between">
           <div className="flex items-center gap-2">
             <div className="w-6 h-6 rounded bg-ink dark:bg-stone-100 text-white dark:text-ink flex items-center justify-center">
@@ -264,6 +323,7 @@ export default function App() {
             return (
               <button
                 key={p.slug}
+                title={p.title}
                 onClick={() => {
                   setActiveSlug(p.slug);
                   setView("project");
