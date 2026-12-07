@@ -66,6 +66,7 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     # AI Provider Routing
     "ai_provider": "gemini",  # "gemini" | "openai_compat" | "anthropic" | "cli_agent"
     "gemini_api_key": "",
+    "gemini_api_keys": [],  # Multi-key pool for Free-Tier auto-rotation & 429 failover
     "text_model": "gemini-3.8-flash",
     "fast_model": "gemini-2.5-flash",
     "gemini_thinking": True,
@@ -134,6 +135,20 @@ def load_settings() -> dict[str, Any]:
             pass
     if not settings.get("gemini_api_key"):
         settings["gemini_api_key"] = os.environ.get("GEMINI_API_KEY", "")
+    # Keep gemini_api_keys list and primary gemini_api_key in sync
+    raw_keys = settings.get("gemini_api_keys")
+    cleaned_keys: list[str] = []
+    if isinstance(raw_keys, list):
+        for k in raw_keys:
+            s = str(k or "").strip()
+            if s and s not in cleaned_keys:
+                cleaned_keys.append(s)
+    primary = str(settings.get("gemini_api_key") or "").strip()
+    if primary and primary not in cleaned_keys:
+        cleaned_keys.insert(0, primary)
+    settings["gemini_api_keys"] = cleaned_keys
+    if cleaned_keys and not primary:
+        settings["gemini_api_key"] = cleaned_keys[0]
     pdir_str = str(settings.get("projects_dir", ""))
     migrated = False
     if (
@@ -172,12 +187,47 @@ def get_projects_dir() -> Path:
     return p
 
 
+def get_gemini_api_keys(settings: dict[str, Any] | None = None) -> list[str]:
+    """Return deduplicated list of configured Gemini API keys (multi-key pool + primary + env)."""
+    cfg = settings if settings is not None else load_settings()
+    keys: list[str] = []
+    raw_list = cfg.get("gemini_api_keys")
+    if isinstance(raw_list, list):
+        for k in raw_list:
+            s = str(k or "").strip()
+            if s and s not in keys:
+                keys.append(s)
+    primary = str(cfg.get("gemini_api_key") or "").strip()
+    if primary and primary not in keys:
+        keys.insert(0, primary)
+    env_k = os.environ.get("GEMINI_API_KEY", "").strip()
+    if env_k and env_k not in keys:
+        keys.append(env_k)
+    return keys
+
+
 def save_settings(updates: dict[str, Any]) -> dict[str, Any]:
     ensure_data_dirs()
     current = load_settings()
     for k, v in updates.items():
         if k in DEFAULT_SETTINGS:
             current[k] = v
+    # Normalize gemini_api_keys <-> gemini_api_key
+    if "gemini_api_keys" in updates and isinstance(updates["gemini_api_keys"], list):
+        cleaned: list[str] = []
+        for item in updates["gemini_api_keys"]:
+            s = str(item or "").strip()
+            if s and s not in cleaned:
+                cleaned.append(s)
+        current["gemini_api_keys"] = cleaned
+        current["gemini_api_key"] = cleaned[0] if cleaned else ""
+    elif "gemini_api_key" in updates:
+        primary = str(updates["gemini_api_key"] or "").strip()
+        existing = [str(x).strip() for x in (current.get("gemini_api_keys") or []) if str(x).strip()]
+        if primary:
+            existing = [primary] + [x for x in existing if x != primary]
+        current["gemini_api_key"] = primary
+        current["gemini_api_keys"] = existing
     SETTINGS_PATH.write_text(json.dumps(current, indent=2, ensure_ascii=False), encoding="utf-8")
     return current
 

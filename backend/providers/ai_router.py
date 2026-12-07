@@ -11,8 +11,14 @@ from typing import Any
 
 import httpx
 
+from backend.config import get_gemini_api_keys
 from backend.providers.ai_cache import ai_cache
-from backend.providers.gemini_client import GeminiClient, GeminiClientError
+from backend.providers.gemini_client import (
+    GeminiClient,
+    GeminiClientError,
+    gemini_key_pool,
+    is_rate_limit_error,
+)
 from backend.providers.token_optimizer import estimate_tokens
 
 GEMINI_FALLBACK_MODELS = ("gemini-3.8-flash", "gemini-2.5-flash", "gemini-3-flash-preview")
@@ -160,7 +166,7 @@ class AITextClient:
     ) -> str:
         from google.genai import types
 
-        client = GeminiClient(self.settings.get("gemini_api_key", ""))
+        client = GeminiClient(get_gemini_api_keys(self.settings))
         model = self._active_model_name(high_quality)
         cfg_kwargs: dict[str, Any] = {"temperature": temperature}
         if system_instruction:
@@ -179,29 +185,44 @@ class AITextClient:
         res = None
 
         for m in models_to_try:
-            for attempt in range(3):
-                cfg_try = dict(cfg_kwargs)
-                if m == "gemini-2.5-flash":
-                    cfg_try.pop("thinking_config", None)
-                try:
-                    res = client.client.models.generate_content(
-                        model=m,
-                        contents=prompt,
-                        config=types.GenerateContentConfig(**cfg_try),
-                    )
-                    break
-                except Exception as exc:
-                    last_err = exc
-                    err_s = str(exc)
-                    if "thinking" in err_s.lower() and "thinking_config" in cfg_try:
-                        cfg_kwargs.pop("thinking_config", None)
-                        continue
-                    if "503" in err_s or "429" in err_s or "UNAVAILABLE" in err_s or "RESOURCE_EXHAUSTED" in err_s:
-                        time.sleep(2.5 * (attempt + 1))
-                        continue
-                    if "404" in err_s or "NOT_FOUND" in err_s:
+            keys_order = gemini_key_pool.ordered_keys(client.api_keys)
+            for key in keys_order:
+                sdk_client = client.get_client(key)
+                max_attempts = 2 if len(keys_order) > 1 else 3
+                for attempt in range(max_attempts):
+                    cfg_try = dict(cfg_kwargs)
+                    if m == "gemini-2.5-flash":
+                        cfg_try.pop("thinking_config", None)
+                    try:
+                        res = sdk_client.models.generate_content(
+                            model=m,
+                            contents=prompt,
+                            config=types.GenerateContentConfig(**cfg_try),
+                        )
                         break
-                    raise
+                    except Exception as exc:
+                        last_err = exc
+                        err_s = str(exc)
+                        if "thinking" in err_s.lower() and "thinking_config" in cfg_try:
+                            cfg_kwargs.pop("thinking_config", None)
+                            continue
+                        if is_rate_limit_error(err_s):
+                            gemini_key_pool.mark_rate_limited(key, cooldown_sec=65.0)
+                            if len(keys_order) > 1:
+                                # Instantly switch to next healthy API key with zero delay!
+                                break
+                            time.sleep(2.5 * (attempt + 1))
+                            continue
+                        if "503" in err_s or "UNAVAILABLE" in err_s or "500" in err_s:
+                            time.sleep(2.0 * (attempt + 1))
+                            continue
+                        if "404" in err_s or "NOT_FOUND" in err_s:
+                            break
+                        raise
+                if res is not None:
+                    break
+                if last_err and ("404" in str(last_err) or "NOT_FOUND" in str(last_err)):
+                    break
             if res is not None:
                 break
 

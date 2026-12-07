@@ -443,6 +443,34 @@ def test_missing_images_export_and_supplement_merge(tmp_path: Path):
     assert (thumb_dir / "thumbnail_01.png").exists()
 
 
+def test_gemini_multi_key_pool_rotation_and_failover():
+    from backend.config import get_gemini_api_keys
+    from backend.providers.gemini_client import GeminiKeyPool, is_rate_limit_error
+
+    keys = get_gemini_api_keys({
+        "gemini_api_key": "key_primary",
+        "gemini_api_keys": ["key_primary", "key_backup_1", "key_backup_2", "key_primary", ""],
+    })
+    assert keys == ["key_primary", "key_backup_1", "key_backup_2"]
+
+    pool = GeminiKeyPool()
+    # Round-robin distributes starting key across parallel calls
+    order1 = pool.ordered_keys(keys)
+    order2 = pool.ordered_keys(keys)
+    assert order1[0] == "key_primary"
+    assert order2[0] == "key_backup_1"
+
+    # Rate-limiting key_primary pushes it to the back immediately
+    pool.mark_rate_limited("key_primary", cooldown_sec=60.0)
+    order3 = pool.ordered_keys(keys)
+    assert order3[-1] == "key_primary"
+    assert order3[0] in ("key_backup_1", "key_backup_2")
+
+    assert is_rate_limit_error("429 RESOURCE_EXHAUSTED: Quota exceeded")
+    assert not is_rate_limit_error("404 model not found")
+
+
+
 def test_vietnamese_prompt_normalization_locks_no_english_text():
     from backend.pipeline.step_prompts import _normalize_prompt_line
 

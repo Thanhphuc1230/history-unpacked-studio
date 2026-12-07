@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { Check, Loader2, Save, Volume2 } from "lucide-react";
+import { Check, Eye, EyeOff, Loader2, Plus, Save, Trash2, Volume2 } from "lucide-react";
 import { api } from "../api";
 import { dict, type Lang } from "../i18n";
 import type { StudioSettings } from "../types";
@@ -38,7 +38,15 @@ const EDGE_VOICES = [
 ];
 
 export const SettingsView: React.FC<Props> = ({ lang, settings, onSaved }) => {
-  const [form, setForm] = useState<StudioSettings>(settings);
+  const initialKeys: string[] =
+    settings.gemini_api_keys && settings.gemini_api_keys.length > 0
+      ? [...settings.gemini_api_keys]
+      : [settings.gemini_api_key || ""];
+  const [form, setForm] = useState<StudioSettings>({
+    ...settings,
+    gemini_api_keys: initialKeys,
+  });
+  const [revealedKeys, setRevealedKeys] = useState<Record<number, boolean>>({});
   const [saving, setSaving] = useState(false);
   const [savedOk, setSavedOk] = useState(false);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
@@ -209,15 +217,92 @@ export const SettingsView: React.FC<Props> = ({ lang, settings, onSaved }) => {
 
         {(form.ai_provider || "gemini") === "gemini" && (
           <>
-            <div className="space-y-1">
-              <label className="text-xs font-medium text-ink dark:text-stone-200">{t.apiKeyLabel}</label>
-              <input
-                type="password"
-                value={form.gemini_api_key}
-                onChange={(e) => setForm({ ...form, gemini_api_key: e.target.value })}
-                placeholder="AIzaSy..."
-                className="w-full px-3 py-2 text-sm font-mono rounded-md border border-line dark:border-graphite-line bg-paper dark:bg-graphite"
-              />
+            <div className="space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <label className="text-xs font-medium text-ink dark:text-stone-200">
+                    {t.apiKeyLabel} ({(form.gemini_api_keys || [""]).filter((k) => k.trim()).length}{" "}
+                    {activeLang === "vi" ? "key đang hoạt động" : "active key(s)"})
+                  </label>
+                  <p className="text-[11px] text-muted mt-0.5">
+                    {activeLang === "vi"
+                      ? "Gắn 2–5 API Key miễn phí: app tự chia tải song song và tự chuyển sang key kế tiếp ngay khi 1 key bị giới hạn (429 / Quota)."
+                      : "Add 2–5 free API keys: Studio load-balances across them and auto-switches immediately on 429 / Quota limits."}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const next = [...(form.gemini_api_keys || [form.gemini_api_key || ""]), ""];
+                    setForm({ ...form, gemini_api_keys: next });
+                  }}
+                  className="shrink-0 whitespace-nowrap inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md border border-line dark:border-graphite-line bg-paper dark:bg-graphite text-xs font-medium text-ink dark:text-stone-100 hover:bg-stone-100 dark:hover:bg-stone-800"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  {activeLang === "vi" ? "Thêm API Key" : "Add API Key"}
+                </button>
+              </div>
+
+              <div className="space-y-2">
+                {(form.gemini_api_keys && form.gemini_api_keys.length > 0
+                  ? form.gemini_api_keys
+                  : [form.gemini_api_key || ""]
+                ).map((keyVal, idx, arr) => (
+                  <div key={idx} className="flex items-center gap-2">
+                    <span className="shrink-0 w-16 font-mono text-[11px] text-muted">
+                      Key #{idx + 1}
+                    </span>
+                    <input
+                      type={revealedKeys[idx] ? "text" : "password"}
+                      value={keyVal}
+                      onChange={(e) => {
+                        const next = [...arr];
+                        next[idx] = e.target.value;
+                        const firstNonEmpty = next.find((x) => x.trim()) || "";
+                        setForm({
+                          ...form,
+                          gemini_api_keys: next,
+                          gemini_api_key: firstNonEmpty,
+                        });
+                      }}
+                      placeholder="AIzaSy..."
+                      className="flex-1 px-3 py-1.5 text-sm font-mono rounded-md border border-line dark:border-graphite-line bg-paper dark:bg-graphite text-ink dark:text-stone-100"
+                    />
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setRevealedKeys((prev) => ({ ...prev, [idx]: !prev[idx] }))
+                      }
+                      title={revealedKeys[idx] ? "Ẩn key" : "Hiện key"}
+                      className="p-1.5 rounded-md border border-line dark:border-graphite-line text-muted hover:text-ink dark:hover:text-white"
+                    >
+                      {revealedKeys[idx] ? (
+                        <EyeOff className="w-3.5 h-3.5" />
+                      ) : (
+                        <Eye className="w-3.5 h-3.5" />
+                      )}
+                    </button>
+                    {arr.length > 1 && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const next = arr.filter((_, i) => i !== idx);
+                          const firstNonEmpty = next.find((x) => x.trim()) || "";
+                          setForm({
+                            ...form,
+                            gemini_api_keys: next,
+                            gemini_api_key: firstNonEmpty,
+                          });
+                        }}
+                        title={activeLang === "vi" ? "Xóa key này" : "Remove key"}
+                        className="p-1.5 rounded-md border border-line dark:border-graphite-line text-muted hover:text-red-600 hover:border-red-300"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                  </div>
+                ))}
+              </div>
             </div>
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-1">

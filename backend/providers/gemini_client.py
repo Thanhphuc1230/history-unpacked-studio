@@ -7,6 +7,7 @@ import json
 import re
 import subprocess
 import tempfile
+import threading
 import time
 import wave
 from concurrent.futures import ThreadPoolExecutor, as_completed
@@ -18,22 +19,82 @@ class GeminiClientError(RuntimeError):
     """Raised when Gemini API calls fail or API key is missing."""
 
 
-class GeminiClient:
-    """Thin, reliable wrapper over the official google-genai SDK."""
+class GeminiKeyPool:
+    """Thread-safe round-robin & cooldown pool for automatic multi-key Gemini API failover."""
 
-    def __init__(self, api_key: str) -> None:
-        if not api_key or not api_key.strip():
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+        self._cooldown_until: dict[str, float] = {}
+        self._rr_index = 0
+
+    def ordered_keys(self, keys: list[str]) -> list[str]:
+        """Return healthy keys first (round-robin shifted), then cooled-down keys as fallback."""
+        unique = [k.strip() for k in keys if k and k.strip()]
+        if len(unique) <= 1:
+            return unique
+        now = time.monotonic()
+        with self._lock:
+            healthy = [k for k in unique if self._cooldown_until.get(k, 0.0) <= now]
+            cooling = sorted(
+                [k for k in unique if self._cooldown_until.get(k, 0.0) > now],
+                key=lambda k: self._cooldown_until.get(k, 0.0),
+            )
+            if healthy:
+                shift = self._rr_index % len(healthy)
+                self._rr_index += 1
+                healthy = healthy[shift:] + healthy[:shift]
+            return healthy + cooling
+
+    def mark_rate_limited(self, key: str, cooldown_sec: float = 65.0) -> None:
+        with self._lock:
+            self._cooldown_until[key] = time.monotonic() + cooldown_sec
+
+    def reset(self) -> None:
+        with self._lock:
+            self._cooldown_until.clear()
+            self._rr_index = 0
+
+
+gemini_key_pool = GeminiKeyPool()
+
+
+def is_rate_limit_error(err_text: str) -> bool:
+    s = err_text.lower()
+    return any(
+        tok in s
+        for tok in ("429", "resource_exhausted", "quota", "rate limit", "too many requests", "exhausted")
+    )
+
+
+class GeminiClient:
+    """Thin, reliable wrapper over the official google-genai SDK with multi-key auto-failover."""
+
+    def __init__(self, api_key: str | list[str]) -> None:
+        raw_list = api_key if isinstance(api_key, list) else [api_key]
+        cleaned: list[str] = []
+        for k in raw_list:
+            s = str(k or "").strip()
+            if s and s not in cleaned:
+                cleaned.append(s)
+        if not cleaned:
             raise GeminiClientError(
                 "Gemini API Key chưa được cấu hình. Vào Settings và dán API Key từ Google AI Studio."
             )
         from google import genai  # lazy import so app boots even before key is set
 
         self._genai = genai
-        self.api_key = api_key.strip()
-        self.client = genai.Client(
-            api_key=self.api_key,
-            http_options={"timeout": 90_000},
-        )
+        self.api_keys = cleaned
+        self.api_key = cleaned[0]
+        self._clients: dict[str, Any] = {}
+        self.client = self.get_client(self.api_key)
+
+    def get_client(self, key: str) -> Any:
+        if key not in self._clients:
+            self._clients[key] = self._genai.Client(
+                api_key=key,
+                http_options={"timeout": 90_000},
+            )
+        return self._clients[key]
 
     def generate_text(
         self,
@@ -49,21 +110,36 @@ class GeminiClient:
             temperature=temperature,
             system_instruction=system_instruction,
         )
-        try:
-            response = self.client.models.generate_content(
-                model=model,
-                contents=prompt,
-                config=cfg,
-            )
-        except Exception as exc:
-            if "404" in str(exc) and model != "gemini-3.8-flash":
-                response = self.client.models.generate_content(
-                    model="gemini-3.8-flash",
-                    contents=prompt,
-                    config=cfg,
-                )
-            else:
-                raise
+        models_to_try = [model]
+        for fb in ("gemini-3.8-flash", "gemini-2.5-flash"):
+            if fb not in models_to_try:
+                models_to_try.append(fb)
+
+        response = None
+        last_exc: Exception | None = None
+        for m in models_to_try:
+            for attempt in range(2):
+                try:
+                    response = self.client.models.generate_content(
+                        model=m,
+                        contents=prompt,
+                        config=cfg,
+                    )
+                    last_exc = None
+                    break
+                except Exception as exc:
+                    last_exc = exc
+                    err_s = str(exc).lower()
+                    if "404" in err_s or "not found" in err_s:
+                        break
+                    if any(k in err_s for k in ("504", "503", "500", "deadline_exceeded", "unavailable", "timed out", "timeout")):
+                        time.sleep(1.5 * (attempt + 1))
+                        continue
+                    raise
+            if response is not None:
+                break
+        if response is None:
+            raise last_exc or GeminiClientError(f"Gemini ({model}) failed.")
         text = (response.text or "").strip()
         if not text:
             raise GeminiClientError(f"Gemini ({model}) returned an empty response.")
@@ -84,21 +160,36 @@ class GeminiClient:
             system_instruction=system_instruction,
             response_mime_type="application/json",
         )
-        try:
-            response = self.client.models.generate_content(
-                model=model,
-                contents=prompt,
-                config=cfg,
-            )
-        except Exception as exc:
-            if "404" in str(exc) and model != "gemini-3.8-flash":
-                response = self.client.models.generate_content(
-                    model="gemini-3.8-flash",
-                    contents=prompt,
-                    config=cfg,
-                )
-            else:
-                raise
+        models_to_try = [model]
+        for fb in ("gemini-3.8-flash", "gemini-2.5-flash"):
+            if fb not in models_to_try:
+                models_to_try.append(fb)
+
+        response = None
+        last_exc: Exception | None = None
+        for m in models_to_try:
+            for attempt in range(2):
+                try:
+                    response = self.client.models.generate_content(
+                        model=m,
+                        contents=prompt,
+                        config=cfg,
+                    )
+                    last_exc = None
+                    break
+                except Exception as exc:
+                    last_exc = exc
+                    err_s = str(exc).lower()
+                    if "404" in err_s or "not found" in err_s:
+                        break
+                    if any(k in err_s for k in ("504", "503", "500", "deadline_exceeded", "unavailable", "timed out", "timeout")):
+                        time.sleep(1.5 * (attempt + 1))
+                        continue
+                    raise
+            if response is not None:
+                break
+        if response is None:
+            raise last_exc or GeminiClientError(f"Gemini ({model}) failed.")
         raw = (response.text or "").strip()
         # Strip accidental markdown fences if present
         raw = re.sub(r"^```(?:json)?\s*", "", raw)
@@ -138,10 +229,6 @@ class GeminiClient:
                 models_to_try.append(fallback_m)
 
         url = "https://generativelanguage.googleapis.com/v1beta/interactions"
-        headers = {
-            "x-goog-api-key": self.api_key,
-            "Content-Type": "application/json",
-        }
 
         last_err: Exception | None = None
         for m in models_to_try:
@@ -153,35 +240,50 @@ class GeminiClient:
                     "speech_config": [{"voice": voice_name}],
                 },
             }
-            for attempt in range(2):
-                try:
-                    with httpx.Client(timeout=httpx.Timeout(40.0, connect=10.0)) as http:
-                        resp = http.post(url, headers=headers, json=payload)
-                    if resp.status_code == 404:
-                        last_err = GeminiClientError(f"404 model {m}")
-                        break
-                    if resp.status_code in (429, 500, 502, 503, 504):
-                        last_err = GeminiClientError(f"HTTP {resp.status_code}: {resp.text[:200]}")
-                        time.sleep(2.0 * (attempt + 1))
+            keys_order = gemini_key_pool.ordered_keys(self.api_keys)
+            for key in keys_order:
+                headers = {
+                    "x-goog-api-key": key,
+                    "Content-Type": "application/json",
+                }
+                for attempt in range(2):
+                    try:
+                        with httpx.Client(timeout=httpx.Timeout(40.0, connect=10.0)) as http:
+                            resp = http.post(url, headers=headers, json=payload)
+                        if resp.status_code == 404:
+                            last_err = GeminiClientError(f"404 model {m}")
+                            break
+                        if resp.status_code == 429:
+                            gemini_key_pool.mark_rate_limited(key, cooldown_sec=65.0)
+                            last_err = GeminiClientError(f"HTTP 429: {resp.text[:200]}")
+                            if len(keys_order) > 1:
+                                break  # Instantly switch to next key!
+                            time.sleep(2.0 * (attempt + 1))
+                            continue
+                        if resp.status_code in (500, 502, 503, 504):
+                            last_err = GeminiClientError(f"HTTP {resp.status_code}: {resp.text[:200]}")
+                            time.sleep(2.0 * (attempt + 1))
+                            continue
+                        if resp.status_code >= 400:
+                            raise GeminiClientError(f"Gemini TTS HTTP {resp.status_code}: {resp.text[:300]}")
+                        data = resp.json()
+                        # Extract audio base64 from steps[].content[].data
+                        for step in reversed(data.get("steps") or []):
+                            if step.get("type") == "model_output":
+                                for part in reversed(step.get("content") or []):
+                                    if part.get("type") == "audio" and part.get("data"):
+                                        return base64.b64decode(part["data"])
+                        raise GeminiClientError(f"Gemini TTS ({m}) returned no audio block.")
+                    except httpx.TimeoutException as exc:
+                        last_err = GeminiClientError(f"timeout after 40s on {m}: {exc}")
                         continue
-                    if resp.status_code >= 400:
-                        raise GeminiClientError(f"Gemini TTS HTTP {resp.status_code}: {resp.text[:300]}")
-                    data = resp.json()
-                    # Extract audio base64 from steps[].content[].data
-                    for step in reversed(data.get("steps") or []):
-                        if step.get("type") == "model_output":
-                            for part in reversed(step.get("content") or []):
-                                if part.get("type") == "audio" and part.get("data"):
-                                    return base64.b64decode(part["data"])
-                    raise GeminiClientError(f"Gemini TTS ({m}) returned no audio block.")
-                except httpx.TimeoutException as exc:
-                    last_err = GeminiClientError(f"timeout after 40s on {m}: {exc}")
-                    continue
-                except GeminiClientError:
-                    raise
-                except Exception as exc:
-                    last_err = exc
-                    time.sleep(2.0)
+                    except GeminiClientError:
+                        raise
+                    except Exception as exc:
+                        last_err = exc
+                        time.sleep(2.0)
+                if last_err and "404 model" in str(last_err):
+                    break
         raise GeminiClientError(f"Gemini TTS failed (timeout/quota): {last_err}")
 
     def synthesize_long_script_mp3(

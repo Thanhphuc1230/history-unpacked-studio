@@ -23,6 +23,7 @@ from fastapi.staticfiles import StaticFiles
 
 from backend.config import (
     APP_ROOT,
+    get_gemini_api_keys,
     get_projects_dir,
     list_prompt_profiles,
     load_completed_topics,
@@ -441,7 +442,7 @@ def api_preview_voice(req: PreviewVoiceRequest) -> FileResponse:
                 emotion=settings.get("vieneu_tts_emotion", "storytelling"),
             )
         elif engine == "gemini_tts":
-            client = GeminiClient(settings.get("gemini_api_key", ""))
+            client = GeminiClient(get_gemini_api_keys(settings))
             client.synthesize_long_script_mp3(
                 sample_text,
                 out_file,

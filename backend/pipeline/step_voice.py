@@ -6,6 +6,7 @@ import subprocess
 from pathlib import Path
 from typing import Any, Callable
 
+from backend.config import get_gemini_api_keys
 from backend.providers.edge_tts_pro import synthesize_dynamic_edge_tts
 from backend.providers.gemini_client import GeminiClient
 from backend.providers.vieneu_tts import DEFAULT_VIENEU_VOICE, synthesize_vieneu_tts
@@ -67,7 +68,7 @@ def generate_voiceover(
             on_progress=_prog,
         )
     elif engine == "gemini_tts":
-        api_key = settings.get("gemini_api_key", "")
+        api_keys = get_gemini_api_keys(settings)
         model = settings.get("gemini_tts_model", "gemini-3.8-flash-tts")
         voice = voice_override or settings.get("gemini_tts_voice", "Charon")
         style = settings.get("gemini_tts_style", "")
@@ -77,9 +78,9 @@ def generate_voiceover(
                 "and subtle curiosity pauses."
             )
         if log:
-            log(f"[Stage 3] Generating expressive voice ({language.upper()}) with Gemini TTS ({voice}, {model})...")
+            log(f"[Stage 3] Generating expressive voice ({language.upper()}) with Gemini TTS ({voice}, {model}, {len(api_keys)} key(s))...")
         try:
-            client = GeminiClient(api_key)
+            client = GeminiClient(api_keys)
             client.synthesize_long_script_mp3(
                 script_text,
                 output_mp3,
