@@ -24,9 +24,17 @@ STYLE_LOCK = (
 )
 STYLE_LOCK_VI = (
     "chalk-white paper circular heads, minimalist stick-figure doodle proportions, thin black ink stick limbs, "
-    "no English text, no English words, no gradients, no drop shadows, no photographic textures, no photorealism, "
-    "no 3D render, no realistic faces, no anime, 16:9 widescreen, simple educational YouTube explainer doodle style."
+    "only the specified Vietnamese text appears, all other signs blank, no English text, no English words, "
+    "no gradients, no drop shadows, no photographic textures, no photorealism, no 3D render, "
+    "no realistic faces, no anime, 16:9 widescreen, simple educational YouTube explainer doodle style."
 )
+STYLE_LOCK_VI_TEXTLESS = (
+    "chalk-white paper circular heads, minimalist stick-figure doodle proportions, thin black ink stick limbs, "
+    "textless illustration, zero words, blank signs, no text labels, no English text, no English words, "
+    "no gradients, no drop shadows, no photographic textures, no photorealism, no 3D render, "
+    "no realistic faces, no anime, 16:9 widescreen, simple educational YouTube explainer doodle style."
+)
+_EXPLICIT_TEXT_RE = re.compile(r'(?:reading|text|label|banner|sign|written)\s+["\']|reading\s+[A-ZÀ-Ỹ]{2,}', re.IGNORECASE)
 TS_LINE_RE = re.compile(r"^\[(\d{2}:\d{2})\]\s*(.+)$")
 
 
@@ -54,9 +62,13 @@ def _sanitize_for_flow_safety(text: str) -> str:
 
 def _normalize_prompt_line(ts: str, raw_desc: str, *, language: str = "en") -> str:
     """Guarantee exact `[MM:SS] <anchor> <scene>, <lock>` format and Flow safety compliance."""
-    lock = STYLE_LOCK_VI if language == "vi" else STYLE_LOCK
     desc = _sanitize_for_flow_safety(raw_desc.strip())
     desc = re.sub(r"^\[\d{2}:\d{2}\]\s*", "", desc).strip()
+    has_explicit_text = bool(_EXPLICIT_TEXT_RE.search(desc))
+    if language == "vi":
+        lock = STYLE_LOCK_VI if has_explicit_text else STYLE_LOCK_VI_TEXTLESS
+    else:
+        lock = STYLE_LOCK
     if not desc.lower().startswith("hand-drawn 2d doodle"):
         desc = f"{STYLE_ANCHOR} {desc}"
     if "simple educational youtube explainer doodle style" not in desc.lower():
@@ -64,7 +76,12 @@ def _normalize_prompt_line(ts: str, raw_desc: str, *, language: str = "en") -> s
     elif "chalk-white paper circular heads" not in desc.lower():
         desc = re.sub(r"no gradients,.*", lock, desc, flags=re.IGNORECASE)
     elif language == "vi" and "no english text" not in desc.lower():
-        desc = re.sub(r"no gradients,", "no English text, no English words, no gradients,", desc, count=1, flags=re.IGNORECASE)
+        inject = (
+            "only the specified Vietnamese text appears, all other signs blank, no English text, no English words, no gradients,"
+            if has_explicit_text
+            else "textless illustration, zero words, blank signs, no text labels, no English text, no English words, no gradients,"
+        )
+        desc = re.sub(r"no gradients,", inject, desc, count=1, flags=re.IGNORECASE)
     return f"[{ts}] {desc}"
 
 
@@ -121,10 +138,19 @@ def generate_all_image_prompts(
         eff_lock = STYLE_LOCK_VI if language == "vi" else STYLE_LOCK
         vi_text_rule = (
             '\n- STRICT VIETNAMESE ON-SCREEN TEXT RULE (MANDATORY): This is a VIETNAMESE video. '
-            'EVERY visible word, label, sign, banner, price tag, or bold hand-lettered text drawn inside the image '
-            'MUST be in natural VIETNAMESE WITH ACCENTS (e.g., "QUÁ TẢI", "GIẢM GIÁ", "CẠM BẪY", "BẤM MUA NGAY"). '
-            'NEVER write ANY English words on screen (FORBIDDEN: "OVERLOAD", "SALE", "FREE", "BUY", "STOP", "TRAP"). '
+            'EVERY visible word, label, sign, banner, price tag, phone screen, or bold hand-lettered text drawn inside the image '
+            'MUST be in natural VIETNAMESE WITH ACCENTS (e.g., "ĐÃ XEM", "ỦA?", "CẠM BẪY", "THAO TÚNG", "SỦI LUÔN!", "VÔ LÝ!", "BỚT DIỄN!"). '
+            'NEVER write ANY English words on screen (FORBIDDEN: "OVERLOAD", "SALE", "FREE", "BUY", "STOP", "TRAP", "SEEN", "LOVE"). '
             'For background signs, boxes, or tags without explicit Vietnamese text, describe them as blank/icon-only with no English text.'
+            '\n- COMEDY COMIC-PANEL VISUAL GAG RULE (VIETNAMESE — ZERO ACADEMIC/TEXTBOOK BOREDOM): '
+            'Every single frame MUST feel like a hilarious, punchy viral stick-figure comedy comic panel (like Vui Ve / Casually Explained) — NEVER an academic lecture! '
+            'FORBIDDEN boring filler shots: NO professors in lab coats, NO bar charts, NO whiteboards with graphs, NO generic "standing thoughtfully under a lightbulb". '
+            'INSTEAD, illustrate the LITERAL ABSURD VISUAL PUN of every joke/metaphor on clean bright flat backgrounds (mostly pure white or soft cream so the gag pops): '
+            'e.g. a sneaky stick figure literally picking up a soccer goal and running away while the red-haired stick figure chases it sweating bullets; '
+            'a stick figure frozen inside a giant solid ice cube / stone statue while the main character pokes it with a stick saying "ALÔ?"; '
+            'a giant cartoon pink heart bomb with a sparking fuse; puppet strings pulled by a smirking troll; a stick figure turning into a floating white sheet ghost leaving a phone saying "ĐÃ XEM"; '
+            'exaggerated meme faces (wide O-eyes, huge sweat drop, deadpan flat-line eyes, evil troll grin, dramatic fountain tears, giant red X stamp). '
+            'Keep every visual playful, clean, and 100% safe for image generation filters.'
             if language == "vi"
             else ""
         )
@@ -150,7 +176,7 @@ TIMESTAMPS TO ILLUSTRATE:
         raw_out = client.generate_text(
             prompt,
             system_instruction=system_instruction,
-            temperature=0.55,
+            temperature=0.68 if language == "vi" else 0.55,
             high_quality=False,  # Fast model + prefix cache = 3-4x faster & cleaner!
             use_cache=True,
         )

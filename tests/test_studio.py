@@ -474,9 +474,12 @@ def test_gemini_multi_key_pool_rotation_and_failover():
 def test_vietnamese_prompt_normalization_locks_no_english_text():
     from backend.pipeline.step_prompts import _normalize_prompt_line
 
-    vi_line = _normalize_prompt_line("00:03", "stick figure pushing cart with red text reading \"QUÁ TẢI\"", language="vi")
+    vi_with_text = _normalize_prompt_line("00:03", 'stick figure pushing cart with red text reading "QUÁ TẢI"', language="vi")
+    vi_textless = _normalize_prompt_line("00:00", "stick figure walking inside a supermarket aisle", language="vi")
     en_line = _normalize_prompt_line("00:03", "stick figure pushing cart", language="en")
-    assert "no English text, no English words" in vi_line
+    assert "only the specified Vietnamese text appears" in vi_with_text
+    assert "no English text, no English words" in vi_with_text
+    assert "textless illustration, zero words, blank signs" in vi_textless
     assert "no English text" not in en_line
 
 
