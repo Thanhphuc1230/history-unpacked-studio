@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from "react";
-import { BookOpen, Film, Monitor, Moon, Plus, Settings, Sun } from "lucide-react";
+import { BookOpen, Film, Monitor, Moon, Plus, RefreshCw, Settings, Sun } from "lucide-react";
 import { api, connectWs } from "./api";
 import { NewProjectView } from "./components/NewProjectView";
 import { OnboardingModal } from "./components/OnboardingModal";
@@ -26,6 +26,7 @@ export default function App() {
   const [artifacts, setArtifacts] = useState<ProjectArtifacts | null>(null);
   const [themeMode, setThemeMode] = useState<"light" | "dark" | "system">("system");
   const [showGuide, setShowGuide] = useState(false);
+  const [reloadingProjects, setReloadingProjects] = useState(false);
 
   const lang: Lang = settings?.language === "en" ? "en" : "vi";
   const t = dict[lang];
@@ -111,6 +112,19 @@ export default function App() {
     setSettings(updated);
   };
 
+  const handleReloadProjects = async () => {
+    setReloadingProjects(true);
+    try {
+      const projs = await api.listProjects();
+      setProjects(projs);
+      if (view === "project" && activeSlug) {
+        await loadProject(activeSlug);
+      }
+    } finally {
+      setTimeout(() => setReloadingProjects(false), 300);
+    }
+  };
+
   const handleCloseGuide = async (dontShowAgain: boolean, goToSettings = false) => {
     setShowGuide(false);
     if (dontShowAgain) {
@@ -178,8 +192,19 @@ export default function App() {
           </button>
         </div>
 
-        <div className="px-3 pb-1 text-[10px] font-semibold uppercase tracking-wider text-muted">
-          {t.projects} ({projects.length})
+        <div className="px-3 pb-1 flex items-center justify-between">
+          <span className="text-[10px] font-semibold uppercase tracking-wider text-muted">
+            {t.projects} ({projects.length})
+          </span>
+          <button
+            type="button"
+            onClick={handleReloadProjects}
+            disabled={reloadingProjects}
+            title={lang === "vi" ? "Tải lại danh sách dự án từ ổ đĩa" : "Reload projects from disk"}
+            className="p-1 rounded text-muted hover:text-ink dark:hover:text-white hover:bg-stone-100 dark:hover:bg-stone-800 disabled:opacity-50"
+          >
+            <RefreshCw className={`w-3 h-3 ${reloadingProjects ? "animate-spin" : ""}`} />
+          </button>
         </div>
 
         <div className="flex-1 overflow-y-auto px-2 space-y-0.5">

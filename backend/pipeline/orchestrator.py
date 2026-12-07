@@ -99,10 +99,17 @@ class PipelineOrchestrator:
             steps["align"].status = StepStatus.PASSED
         if list(src.glob("image_prompts*.txt")):
             steps["prompts"].status = StepStatus.PASSED
+        prompts_files = list(src.glob("image_prompts*.txt"))
+        expected = len(parse_prompt_file(prompts_files[0])) if prompts_files else 0
         img_dir = src / "image"
-        if img_dir.is_dir() and len(scan_flow_folder(img_dir)) > 0:
+        img_count = len(scan_flow_folder(img_dir)) if img_dir.is_dir() else 0
+        if img_count > 0 and (expected == 0 or img_count >= expected):
             steps["images"].status = StepStatus.PASSED
-            steps["images"].metrics = {"image_count": len(scan_flow_folder(img_dir))}
+            steps["images"].metrics = {"image_count": img_count, "expected": expected or img_count}
+        elif steps["prompts"].status == StepStatus.PASSED:
+            steps["images"].status = StepStatus.WAITING_FLOW
+            steps["images"].message = f"Waiting for Google Flow ({img_count}/{expected or '?'} images)"
+            steps["images"].metrics = {"image_count": img_count, "expected": expected}
         if (out / "output.mp4").exists():
             steps["build"].status = StepStatus.PASSED
         if (out / "short_promo.mp4").exists():
@@ -110,7 +117,17 @@ class PipelineOrchestrator:
         if (out / "youtube_metadata.json").exists():
             steps["audit_meta"].status = StepStatus.PASSED
 
-        default_mp = (
+        # Auto-detect Vietnamese vs English from script content
+        detected_lang = "en"
+        script_files = list(src.glob("script*.txt"))
+        if script_files:
+            sample_txt = script_files[0].read_text(encoding="utf-8", errors="ignore")[:1500]
+            if any(ch in sample_txt for ch in "ăâđêôơưĂÂĐÊÔƠƯ"):
+                detected_lang = "vi"
+
+        mp_id = "everyday_education_vi_default" if detected_lang == "vi" else "ancient_humans_default"
+        matched_mp = next((p.get("content", "") for p in list_prompt_profiles() if p.get("id") == mp_id), "")
+        default_mp = matched_mp or (
             DEFAULT_MASTER_PROMPT_PATH.read_text(encoding="utf-8")
             if DEFAULT_MASTER_PROMPT_PATH.exists()
             else ""
@@ -119,8 +136,9 @@ class PipelineOrchestrator:
         state = ProjectState(
             slug=slug,
             title=title,
-            master_prompt_id="ancient_humans_default",
+            master_prompt_id=mp_id,
             master_prompt_text=default_mp,
+            language=detected_lang,
             flow_folder_name=slug,
             created_at=now,
             updated_at=now,
