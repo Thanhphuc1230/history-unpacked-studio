@@ -89,9 +89,11 @@ Sau khi cài xong, chạy lại `.\setup_and_run.bat` là hoàn tất.
       S7 --> S8["8. Auto Promo<br/>Short (9:16)"]
       S8 --> S9["9. YT Auditor<br/>+ SEO Pack"]
   ```
-- **Hỗ trợ đa ngôn ngữ (Tiếng Anh & Tiếng Việt) riêng cho từng dự án:** Chọn ngôn ngữ (`EN` / `VI`), công cụ giọng đọc (`Gemini 3.8 Flash TTS` hoặc `Dynamic Edge-TTS Pro` với giọng `vi-VN-NamMinhNeural` / `vi-VN-HoaiMyNeural`) và **Nghe thử** ngay lúc tạo dự án mới. Tự động phát hiện khi dán Master Prompt tiếng Việt.
-- **2-Pass Retention Script Engine (Chống lặp khuôn AI):** Tự động cấm các câu sáo rỗng, hạ cấp độ từ vựng thân thiện dễ hiểu, giữ chặt ngôi thứ 2, xóa sạch markdown `*...*` và kiểm tra Gate 1 bằng `analyze_script.py`.
-- **Local `faster-whisper` tối ưu tốc độ (`BatchedInferencePipeline`):** Chạy 100% cục bộ, tự giữ nguyên dấu tiếng Việt khi force-align, tự động tách slide tĩnh > 7.5 giây (chống buồn ngủ), và **chia sẻ cache `output.mp4.transcript.json`** sang Giai đoạn 7 (tiết kiệm 5–6 phút mỗi video).
+- **Hỗ trợ đa ngôn ngữ (Tiếng Anh & Tiếng Việt) riêng cho từng dự án:** Chọn ngôn ngữ (`EN` / `VI`), công cụ giọng đọc (`Dynamic Edge-TTS Pro`, `Gemini 3.8 Flash TTS`, hoặc `VieNeu v4`) và **Nghe thử** ngay lúc tạo dự án mới. Tự động phát hiện khi dán Master Prompt tiếng Việt.
+- **2-Pass Witty Spoken Script Engine (Văn nói dí dỏm EN & VI):** Viết 100% văn nói tự nhiên (mở lạnh không sáo rỗng, bẻ lái hài hước *bait-and-switch*, tự chèn dấu `?`/`!`/`...` điều hướng nhịp đọc, và **tự động cân độ dài theo số phút trong tiêu đề** như *"trong 6 phút"* / *"in 6 minutes"*).
+- **Expressive Dynamic Edge-TTS Pro (Nhấn nhá có hồn cho cả EN & VI):** Tự động tách dấu `...` để dừng nhịp hài `0.30s` rồi lật tông giọng ở vế punchline (`-5Hz` deadpan / `+6–7Hz` câu hỏi & cảm thán), micro-batch thông minh + `Semaphore(4)` chống lỗi rate-limit `1006`, EQ sáng giọng `3.2kHz`, và xuất `voice.edge_timings.json` giúp Stage 4 bỏ qua Whisper (`0.1s`, không lệch phụ đề).
+- **Comedy Comic-Panel Image Prompts (Truyện tranh meme, không học thuật):** Chuyển lời thoại thành cảnh chơi chữ nghĩa đen hài hước trên nền sáng sạch, khóa nhất quán nhân vật & chữ IN HOA bản địa (100% tiếng Việt có dấu cho video VI, tiếng Anh cho video EN).
+- **Local `faster-whisper` tối ưu tốc độ (`BatchedInferencePipeline`):** Chạy 100% cục bộ cho file voice ngoài Edge-TTS, giữ nguyên dấu tiếng Việt khi force-align, tự động tách slide tĩnh > 7.5 giây, và **chia sẻ cache `output.mp4.transcript.json`** sang Giai đoạn 7.
 - **Build 1080p chuẩn YouTube chạy ngầm hoàn toàn (không nháy CMD):** Tự xóa watermark Gemini (`clean_watermarks.py`), kiểm tra Gate 2 (`check_images.py` + `build_video.py --lint`), render GPU (`h264_qsv` / `h264_nvenc` / `libx264`) chuẩn `1920x1080`, `bt709`, `-14 LUFS`, và tự cắt **Promo Short 9:16** (`short_promo.mp4`).
 - **3 giao diện (Sáng / Tối / Theo hệ thống) & Song ngữ Việt/Anh**, kèm phím tắt tạo Shortcut Desktop (`build_exe.bat`).
 
@@ -103,7 +105,7 @@ Sau khi cài xong, chạy lại `.\setup_and_run.bat` là hoàn tất.
 # Đóng gói StudioRenderVideoAI.exe + tự tạo Shortcut ngoài Desktop
 .\build_exe.bat
 
-# Chạy bộ kiểm thử tự động (14 unit tests)
+# Chạy bộ kiểm thử tự động (23 unit tests)
 .\.venv\Scripts\python.exe -m pytest -v tests/test_studio.py
 ```
 

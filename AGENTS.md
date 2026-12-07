@@ -24,10 +24,10 @@ Managed by `backend/pipeline/orchestrator.py` (`PipelineOrchestrator`), persiste
 | Stage | ID | File | What it does |
 |---|---|---|---|
 | **1. Topic** | `topics` | `backend/pipeline/step_topics.py` | Generates 5 viral EN/VI topic ideas (with ALL-CAPS power words), excludes `completed_topics.json`, creates kebab-case ASCII slug + `001-` sequential prefix. |
-| **2. Script** | `script` | `backend/pipeline/step_script.py` | **Option 1:** 2-Pass AI Script (Draft → Anti-Cliché & Retention Polish) + **Auto-Expansion QA Guard** (if `<1,580` words, auto-expands to `1,800–2,100` words) + Gate 1 QA. Optional **Pause after Stage 2** for manual review. **Option 2:** User imports script (paste or `.txt`) → skips AI, jumps straight to Stage 3. |
-| **3. Voice** | `voice` | `backend/pipeline/step_voice.py` | Multi-engine TTS: **Dynamic Edge-TTS Pro** (`edge_tts_pro.py`), **Gemini 3.8 Interactions TTS** (`gemini-3.8-flash-tts`, `gemini_client.py`), **VieNeu v4** (`vieneu_tts.py`), with auto-fallback on 429/503/timeout. |
+| **2. Script** | `script` | `backend/pipeline/step_script.py` | **Option 1:** 2-Pass **Witty Spoken Storytelling** AI Script (EN *Casually Explained* & VI *Vui Vẻ* cold-open, bait-and-switch comedy, `?`/`!`/`...` prosody cues, auto duration-to-word calibration: VI `~245–280 w/min`, EN `~170–195 w/min`) + Auto-Expansion QA Guard + Gate 1 QA. Optional **Pause after Stage 2**. **Option 2:** User imports script (paste or `.txt`) → skips AI, jumps straight to Stage 3. |
+| **3. Voice** | `voice` | `backend/pipeline/step_voice.py` | Multi-engine TTS: **Dynamic Edge-TTS Pro** (`edge_tts_pro.py` — expressive EN & VI comedic prosody with `...` punchline splitting, pitch/rate contrast, deadpan markers, anti-`1006` `Semaphore(4)`), **Gemini 3.8 Interactions TTS** (`gemini-3.8-flash-tts`, `gemini_client.py`), **VieNeu v4** (`vieneu_tts.py`), with auto-fallback on 429/503/timeout. |
 | **4. Align** | `align` | `backend/pipeline/step_align.py` | **Zero-Whisper Fast Path (0.05s)** when `voice.edge_timings.json` exists from Edge-TTS Pro; otherwise local `faster-whisper` (`tiny`/`tiny.en` on CPU, `batch_size=16`, FFmpeg 16kHz PCM decode) force-aligned to ground-truth script → `src/timestamped_script_<slug>.txt` + 100% clean `out/output.srt` + `out/output.mp4.transcript.json`. |
-| **5. Prompts** | `prompts` | `backend/pipeline/step_prompts.py` | Parallel `ThreadPoolExecutor(max_workers=6)` generates 16:9 doodle prompts (batches of 20) + `[THUMB01]` & `[THUMB02]` **concurrently** with distilled Visual DNA & Flow safety sanitizer → `src/image_prompts_<slug>.txt`. |
+| **5. Prompts** | `prompts` | `backend/pipeline/step_prompts.py` | Parallel `ThreadPoolExecutor(max_workers=6)` generates 16:9 **Comedy Comic-Panel** doodle prompts (batches of 20, `temp=0.68`, literal visual puns, meme expressions, zero academic/chart filler) + `[THUMB01]` & `[THUMB02]` **concurrently** with distilled Visual DNA & Flow safety sanitizer → `src/image_prompts_<slug>.txt`. |
 | **6. Images** | `images` | `backend/providers/h2dev_bridge.py` | Watches `Downloads/<flow_folder_name>/`, separates `[THUMBxx]` into `src/thumbnails/`, accepts both `001-[MMSS]` and `001_[MMSS]`. UI provides **missing-range detector**, **1-click Export Missing Prompts**, **1-click Merge Supplement Folder**, and **Thumbnail Gallery + Lightbox**. |
 | **7. Build** | `build` | `backend/pipeline/step_build.py` + `engine/` | 1) Thumbnails (`1280x720`, `<2MB`) → 2) `clean_watermarks.py` → 3) Gate 2 `check_images.py` + `build_video.py --lint` → 4) `build_video.py` 1080p `bt709` `-14 LUFS` MP4 (auto-fallback `h264_qsv` → `libx264`; **preserves Stage 4's clean `output.srt`**) → 5) `ffprobe` + `-vn` LUFS check. |
 | **8. Short** | `shorts` | `backend/pipeline/step_shorts.py` | **Runs IN PARALLEL with Stage 9** right after Stage 7. Selects best 35–55s hook/twist clip, renders 1080×1920 9:16 vertical Short with burned ASS captions. |
@@ -37,8 +37,8 @@ Managed by `backend/pipeline/orchestrator.py` (`PipelineOrchestrator`), persiste
 ---
 
 ## 3. Key Optimizations Already Implemented (Do Not Regress!)
-- **AI Token & Cost Optimization:** `token_optimizer.py` distills Master Prompts by stage (66–75% token reduction) + `diskcache` SQLite (`ai_cache.py`) + `channel_memory.py`.
-- **Stage 3 (Voice):** Edge-TTS Pro groups adjacent same-prosody sentences (≤380 chars), `Semaphore(8)`, trims dead lead/trail padding via FFmpeg `silenceremove` (prevents `≥1.2s` dead-air gaps), and writes `voice.edge_timings.json`. Gemini TTS uses `max_workers=4`.
+- **AI Token, Cost & Resilience Optimization:** `token_optimizer.py` distills both EN & VI Master Prompts by stage (66–75% token reduction) + `diskcache` SQLite (`ai_cache.py`) + `channel_memory.py`. `ai_router.py` auto-retries `504 DEADLINE_EXCEEDED` (dropping `thinking_config` on retry) and falls back across live Gemini 3.x models (`gemini-3.8-flash` → `gemini-3.7-flash` → `gemini-3.5-flash` → `gemini-3.5-flash-lite` → `gemini-2.5-flash`).
+- **Stage 3 (Voice — Expressive Edge-TTS Pro):** Both EN & VI split mid-sentence `...` into setup + `0.30s` comedic pause + tonal flip (`-5Hz` deadpan / `+6–7Hz` question/exclamation), apply alternating cadence + deadpan markers, micro-batch neutral beats (`<=240–260` chars), use `Semaphore(4)` + `0.08s` stagger (prevents Microsoft `1006` rate limits), trim dead lead/trail padding (`0.025s`/`0.045s`) + bright `3.2kHz` vocal presence EQ, and write `voice.edge_timings.json`. Gemini TTS uses `max_workers=4`.
 - **Stage 4 (Align):** Edge-TTS Pro uses **Zero-Whisper exact timing (`~0.05s`)**; non-Edge audio uses `tiny`/`tiny.en` on CPU with `batch_size=16` + live `%` progress.
 - **Stage 5 (Prompts):** `max_workers=6` + `[THUMB01]/[THUMB02]` generated in the same parallel pool.
 - **Stage 7 (Build):**
@@ -56,9 +56,9 @@ Managed by `backend/pipeline/orchestrator.py` (`PipelineOrchestrator`), persiste
 - **Backend entry & API:** `backend/main.py`, `backend/models.py`, `backend/config.py`, `backend/engine_runner.py`
 - **Pipeline stages:** `backend/pipeline/orchestrator.py`, `step_topics.py`, `step_script.py`, `step_voice.py`, `step_align.py`, `step_prompts.py`, `step_build.py`, `step_shorts.py`, `step_audit_meta.py`
 - **Providers:** `backend/providers/ai_router.py`, `gemini_client.py`, `edge_tts_pro.py`, `vieneu_tts.py`, `h2dev_bridge.py`, `token_optimizer.py`, `ai_cache.py`, `channel_memory.py`
-- **Master Prompts (Default):** `data/default_master_prompt.md` (EN), `data/everyday_education_vi_master_prompt.md` (VI) — both enforce `1,800–2,150` words (hard floor `1,650`, ceiling `2,300`).
+- **Master Prompts (Default):** `data/default_master_prompt.md` (EN — witty spoken comedy + comic-panel visual gags), `data/everyday_education_vi_master_prompt.md` (VI — văn nói dí dỏm kiểu Vui Vẻ + truyện tranh meme). Both auto-calibrate word count when the title specifies a duration (e.g. `"in 6 minutes"` / `"trong 6 phút"`).
 - **Frontend:** `frontend/src/App.tsx`, `api.ts`, `types.ts`, `i18n.ts`, `index.css`, `components/{NewProjectView,PipelineStrip,ProjectWorkbench,SettingsView,OnboardingModal}.tsx`
-- **Tests:** `tests/test_studio.py` (**21 unit tests**).
+- **Tests:** `tests/test_studio.py` (**23 unit tests**).
 - **Packaging:** `StudioRenderVideoAI.spec`, `build_exe.bat`, `launcher.py`, `assets/app_icon.ico`.
 
 ---

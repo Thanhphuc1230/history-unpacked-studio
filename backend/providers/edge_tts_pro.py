@@ -134,29 +134,85 @@ def _apply_prosody_offset(rate: str, pitch: str, rate_delta: int, pitch_delta: i
     return (f"{r_val:+d}%", f"{p_val:+d}Hz")
 
 
-def _classify_sentence_prosody(sentence: str, idx: int) -> tuple[str, str, float]:
-    """Return (rate, pitch, pause_after_sec) tuned for engaging documentary pacing."""
+_EN_DEADPAN_MARKERS = (
+    "wait a second",
+    "turns out",
+    "plot twist",
+    "not quite",
+    "except",
+    "spoiler",
+    "basically",
+    "honestly",
+    "yeah",
+    "oh wait",
+    "funny enough",
+    "nope",
+    "wrong",
+    "in other words",
+    "sound familiar",
+    "classic",
+    "surprise",
+    "actually",
+    "meanwhile",
+    "apparently",
+)
+
+
+def _classify_en_prosody(sentence: str, idx: int, *, is_punchline: bool = False) -> tuple[str, str, float]:
+    """Return expressive (rate, pitch, pause_after_sec) for lively, dry-wit English narration.
+
+    Tuned for en-US-AndrewNeural / en-US-BrianNeural: brisk conversational cadence (~180 WPM)
+    with audible pitch contrast, comedic pauses before/after punchlines, and micro-variation.
+    """
     s = sentence.strip()
+    low = s.lower().lstrip("\"'“‘-— ")
     word_count = len(s.split())
 
-    # Opening hook lines: slightly crisp, engaging tone
+    # Opening cold-open hook beats: bright, engaging, crisp
     if idx < 4:
-        return ("+3%", "+1Hz", 0.24)
+        if s.endswith("?"):
+            return ("+9%", "+6Hz", 0.34)
+        if s.endswith("!"):
+            return ("+12%", "+5Hz", 0.30)
+        return ("+10%", "+4Hz" if idx % 2 == 0 else "+1Hz", 0.22)
 
-    # Questions: subtle lift in pitch & slightly longer rhetorical pause
+    # Post-ellipsis punchline / bait-and-switch reversal: distinct deadpan or energetic flip!
+    if is_punchline:
+        if s.endswith("!"):
+            return ("+12%", "+6Hz", 0.34)
+        if s.endswith("?"):
+            return ("+9%", "+6Hz", 0.36)
+        return ("+4%", "-5Hz", 0.34)
+
+    # Questions: clear teasing upward pitch lift + rhetorical pause
     if s.endswith("?"):
-        return ("+2%", "+2Hz", 0.38)
+        return ("+9%", "+6Hz", 0.36)
 
-    # Short punchy reveal / contrast sentences ("Not even close.", "Agriculture was a trap.")
+    # Exclamations / punchy callouts
+    if s.endswith("!"):
+        return ("+13%", "+5Hz", 0.30)
+
+    # Deadpan / sarcastic conversational asides ("Wait a second...", "Plot twist...", "Spoiler...")
+    if any(low.startswith(m) for m in _EN_DEADPAN_MARKERS):
+        return ("+5%", "-4Hz", 0.28)
+
+    # Short punchy reveal / contrast line (<= 7 words)
     if word_count <= 7:
-        return ("-3%", "-1Hz", 0.30)
+        return ("+4%", "-4Hz", 0.30)
 
-    # Longer descriptive sentences: steady, slightly brisk flow so it doesn't drag
-    if word_count >= 22:
-        return ("+4%", "+0Hz", 0.20)
+    # Longer brisk explanation / rapid escalation (>= 18 words)
+    if word_count >= 18:
+        return ("+13%", "+2Hz", 0.17)
 
-    # Default calm storytelling cadence
-    return ("+1%", "+0Hz", 0.20)
+    # Default brisk conversational cadence with subtle alternating inflection
+    if (idx // 2) % 2 == 0:
+        return ("+11%", "+2Hz", 0.19)
+    return ("+9%", "+0Hz", 0.18)
+
+
+def _classify_sentence_prosody(sentence: str, idx: int) -> tuple[str, str, float]:
+    """Return expressive (rate, pitch, pause_after_sec) for English narration."""
+    return _classify_en_prosody(sentence, idx, is_punchline=False)
 
 
 async def _render_sentence(text: str, voice: str, rate: str, pitch: str, out_mp3: Path) -> None:
@@ -179,82 +235,51 @@ def synthesize_dynamic_edge_tts(
 
     sent_idx = 0
     for p_i, para in enumerate(paragraphs):
-        if is_vi:
-            beats = _split_vi_expressive_beats(para)
-            buf_text = ""
-            buf_rate = ""
-            buf_pitch = ""
-            buf_pause = 0.22
-            for b_i, (beat_text, is_punch) in enumerate(beats):
-                # Strip trailing '...' and stray quotes; skip punctuation-only fragments
-                clean_beat = re.sub(r"(?:\.\.\.|…)+$", "", beat_text).strip(" \"'“”‘’—-")
-                if not clean_beat or not re.search(r"[\w\u00C0-\u1EF9]", clean_beat):
-                    continue
-                rate, pitch, pause = _classify_vi_prosody(clean_beat, sent_idx, is_punchline=is_punch)
-                next_is_punch = b_i + 1 < len(beats) and beats[b_i + 1][1]
-                if next_is_punch:
-                    pause = max(pause, 0.30)
-                if rate_delta or pitch_delta:
-                    rate, pitch = _apply_prosody_offset(rate, pitch, rate_delta, pitch_delta)
-                is_para_end = b_i == len(beats) - 1 and p_i < len(paragraphs) - 1
-                if is_para_end:
-                    pause = max(pause, 0.38)
-
-                # Micro-batch adjacent neutral beats with identical (rate, pitch) up to 240 chars
-                # while NEVER merging across questions, exclamations, punchlines, or opening hook!
-                can_merge = (
-                    bool(buf_text)
-                    and rate == buf_rate
-                    and pitch == buf_pitch
-                    and len(buf_text) + 1 + len(clean_beat) <= 240
-                    and not is_punch
-                    and not next_is_punch
-                    and not buf_text.endswith(("?", "!"))
-                    and not clean_beat.endswith(("?", "!"))
-                    and sent_idx >= 4
-                )
-                if can_merge:
-                    buf_text = f"{buf_text} {clean_beat}"
-                    buf_pause = pause
-                else:
-                    if buf_text:
-                        items.append((buf_text, buf_rate, buf_pitch, buf_pause))
-                    buf_text, buf_rate, buf_pitch, buf_pause = clean_beat, rate, pitch, pause
-                sent_idx += 1
-            if buf_text:
-                items.append((buf_text, buf_rate, buf_pitch, buf_pause))
-            continue
-
-        sentences = [s.strip() for s in re.split(r"(?<=[.!?])\s+", para) if s.strip()]
-        # Smart micro-batching: merge adjacent sentences with identical (rate, pitch)
-        # up to ~380 chars to cut WebSocket round-trips by 3-4x while preserving dynamic prosody!
+        beats = _split_vi_expressive_beats(para)
         buf_text = ""
         buf_rate = ""
         buf_pitch = ""
-        buf_pause = 0.26
-        for s_i, sent in enumerate(sentences):
-            rate, pitch, pause = _classify_sentence_prosody(sent, sent_idx)
+        buf_pause = 0.22
+        max_merge = 240 if is_vi else 260
+        for b_i, (beat_text, is_punch) in enumerate(beats):
+            # Strip trailing '...' and stray quotes; skip punctuation-only fragments
+            clean_beat = re.sub(r"(?:\.\.\.|…)+$", "", beat_text).strip(" \"'“”‘’—-")
+            if not clean_beat or not re.search(r"[\w\u00C0-\u1EF9]", clean_beat):
+                continue
+            rate, pitch, pause = (
+                _classify_vi_prosody(clean_beat, sent_idx, is_punchline=is_punch)
+                if is_vi
+                else _classify_en_prosody(clean_beat, sent_idx, is_punchline=is_punch)
+            )
+            next_is_punch = b_i + 1 < len(beats) and beats[b_i + 1][1]
+            if next_is_punch:
+                pause = max(pause, 0.30)
             if rate_delta or pitch_delta:
                 rate, pitch = _apply_prosody_offset(rate, pitch, rate_delta, pitch_delta)
-            is_para_end = s_i == len(sentences) - 1 and p_i < len(paragraphs) - 1
+            is_para_end = b_i == len(beats) - 1 and p_i < len(paragraphs) - 1
             if is_para_end:
-                pause = max(pause, 0.42)
+                pause = max(pause, 0.38)
 
+            # Micro-batch adjacent neutral beats with identical (rate, pitch)
+            # while NEVER merging across questions, exclamations, punchlines, or opening hook!
             can_merge = (
                 bool(buf_text)
                 and rate == buf_rate
                 and pitch == buf_pitch
-                and len(buf_text) + 1 + len(sent) <= 380
-                and not buf_text.endswith("?")
+                and len(buf_text) + 1 + len(clean_beat) <= max_merge
+                and not is_punch
+                and not next_is_punch
+                and not buf_text.endswith(("?", "!"))
+                and not clean_beat.endswith(("?", "!"))
                 and sent_idx >= 4
             )
             if can_merge:
-                buf_text = f"{buf_text} {sent}"
+                buf_text = f"{buf_text} {clean_beat}"
                 buf_pause = pause
             else:
                 if buf_text:
                     items.append((buf_text, buf_rate, buf_pitch, buf_pause))
-                buf_text, buf_rate, buf_pitch, buf_pause = sent, rate, pitch, pause
+                buf_text, buf_rate, buf_pitch, buf_pause = clean_beat, rate, pitch, pause
             sent_idx += 1
         if buf_text:
             items.append((buf_text, buf_rate, buf_pitch, buf_pause))
@@ -265,7 +290,7 @@ def synthesize_dynamic_edge_tts(
     output_mp3.parent.mkdir(parents=True, exist_ok=True)
 
     async def _run_all(tmp_dir: Path) -> list[tuple[Path, float]]:
-        sem = asyncio.Semaphore(4 if is_vi else 8)
+        sem = asyncio.Semaphore(4)
         results: list[tuple[Path, float] | None] = [None] * len(items)
         done_count = 0
 
@@ -276,7 +301,7 @@ def synthesize_dynamic_edge_tts(
                 last_err: Exception | None = None
                 for attempt in range(6):
                     try:
-                        if is_vi and attempt == 0 and i > 0:
+                        if attempt == 0 and i > 0:
                             await asyncio.sleep(0.08)
                         await _render_sentence(text, real_voice, rate, pitch, out_file)
                         last_err = None
@@ -306,8 +331,8 @@ def synthesize_dynamic_edge_tts(
 
         # Parallelize MP3 -> uniform 48kHz mono WAV + trim excess digital lead/trail padding
         # so Edge-TTS chunks never stack into >1.2s dead-air silence gaps.
-        start_sil = "0.025" if is_vi else "0.04"
-        end_sil = "0.045" if is_vi else "0.08"
+        start_sil = "0.025"
+        end_sil = "0.045"
 
         def _to_wav(item: tuple[int, Path]) -> tuple[int, Path]:
             idx, mp3_path = item
@@ -365,8 +390,6 @@ def synthesize_dynamic_edge_tts(
         eq_filter = (
             "highpass=f=85,equalizer=f=220:t=q:w=1.2:g=1.2,equalizer=f=3200:t=q:w=1.2:g=1.8,"
             "acompressor=threshold=-20dB:ratio=2.8:attack=12:release=150,loudnorm=I=-16:TP=-1.5:LRA=11"
-            if is_vi
-            else "highpass=f=80,equalizer=f=220:t=q:w=1.2:g=1.5,acompressor=threshold=-20dB:ratio=2.5:attack=15:release=180,loudnorm=I=-16:TP=-1.5:LRA=11"
         )
         subprocess.run(
             [

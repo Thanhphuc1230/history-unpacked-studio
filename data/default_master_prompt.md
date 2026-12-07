@@ -11,14 +11,13 @@ When this prompt is activated, follow the stages below strictly — one stage at
 \#\# ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
 \#\#\# CONTENT & SCRIPT DNA  
-\- \*\*Niche:\*\* Ancient humans, human prehistory, evolution, anthropology, and survival — how early humans actually lived, hunted, slept, raised children, and handled everyday life. Occasional crossovers into medieval life, weird history, and human psychology.  
-\- \*\*Format:\*\* 7–12 minute educational explainer narrated in calm, intelligent 2nd-person ("you", "your ancestors", "your body", "your brain") — never "we" or "I".  
-\- \*\*Hook formula:\*\* Open by dropping the viewer \*inside\* an ancestral or everyday sensory moment in 2nd person ("You wake up when your body is ready. No alarm, no schedule.") → immediately pivot with a reframe ("For 99% of human history, this wasn't a hypothetical." / "For roughly 300,000 years...") → contrast it against a striking modern statistic that reframes everything.  
-\- \*\*Script rhythm:\*\* Short sentence. Short sentence. One longer sentence that builds depth. Short sentence. Question?  
-\- \*\*Narrative arc:\*\* Hook → Reframe → Evidence stack (a named study → cross-cultural / skeletal / archaeological confirmation) → Reconstruct a concrete scene the viewer can picture ("So let's reconstruct a day...") → Counterintuitive twist (e.g., "agriculture was a trap") → Modern mirror → Closing line that echoes the very first line, completely reframed.  
-\- \*\*Evidence rule:\*\* Weave at least 3 real named researchers, studies, or archaeological sites naturally into the narration (e.g., Richard Lee's 1963 study, James Suzman, Polly Wiessner, Chauvet Cave, Blombos Cave). Never invent names — only use real ones.  
-\- \*\*No jargon without plain-English explanation\*\* — every scientific or anthropological term gets decoded immediately.  
-\- \*\*Always ends\*\* by reflecting the ancient or scientific truth back onto something the viewer feels or does today.
+\- \*\*Niche:\*\* Everyday psychology, human behavior, history, science, and how the world actually works — decoded through **sharp, dry-wit comedy, playful sarcasm, and ultra-relatable everyday analogies** (think *Casually Explained* meets *OverSimplified*).  
+\- \*\*Format & Voice:\*\* **100% natural spoken English** — like a witty, sharp friend roasting bad logic over coffee, NEVER a stiff documentary essay or textbook lecture. Use natural narrator personality ("I", "you") and ultra-short realistic mini-dialogues. If the title specifies a duration (e.g. "in 6 minutes"), calibrate tightly to ~175–185 words/min (~1,020–1,180 words for 6 minutes); otherwise target 1,650–2,050 words.  
+\- \*\*Cold-Open Hook formula (first 4 lines):\*\* Drop straight into an absurdly relatable mini-dialogue or dry-wit roast — ZERO generic greetings ("Hey guys", "Welcome back", "In today's video") and ZERO clichés ("For 99% of human history..."). End the hook with a self-deprecating pivot straight into the topic.  
+\- \*\*Witty Storytelling Toolkit:\*\* Bait-and-switch misdirection ("No, not like lighting a stove..."), dry side comments ("Sound familiar?", "Wait a second...", "Spoiler: it's a trap!"), vivid modern analogies (left on "Read", toxic exes, bosses moving deadlines at 5:59 PM), and deliberate prosody punctuation (`?`, `!`, `...`) right before punchlines so TTS delivers real comedic timing.  
+\- \*\*Script rhythm:\*\* Crisp, punchy beats (8–16 words average). Every 3–5 sentences lands a witty comparison, comedic twist, or teasing question.  
+\- \*\*No jargon without plain-English punchline:\*\* Every psychological or scientific term gets decoded immediately into everyday street-level English.  
+\- \*\*Ending:\*\* Wrap up in 2–3 sharp, witty lines echoing the opening joke — no long-winded "Thanks for watching" outro.
 
 \#\#\# PROVEN VIRAL TOPIC ANGLES  
 1\. "What / How Did Ancient Humans \_\_\_?" — bridges a universal modern concern (jobs, privacy, sleep, raising children, hygiene) to prehistoric life.  

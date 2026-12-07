@@ -152,7 +152,16 @@ def generate_all_image_prompts(
             'exaggerated meme faces (wide O-eyes, huge sweat drop, deadpan flat-line eyes, evil troll grin, dramatic fountain tears, giant red X stamp). '
             'Keep every visual playful, clean, and 100% safe for image generation filters.'
             if language == "vi"
-            else ""
+            else '\n- COMEDY COMIC-PANEL VISUAL GAG RULE (ENGLISH — ZERO ACADEMIC/TEXTBOOK BOREDOM): '
+            'Every single frame MUST feel like a hilarious, punchy viral stick-figure comedy comic panel (Casually Explained / OverSimplified vibe) — NEVER a dull lecture! '
+            'FORBIDDEN boring filler shots: NO professors in lab coats, NO bar charts, NO whiteboards with graphs, NO generic "standing thoughtfully under a lightbulb". '
+            'INSTEAD, illustrate the LITERAL ABSURD VISUAL PUN of every joke/metaphor on clean bright flat backgrounds (mostly pure white or soft cream so the gag pops) '
+            'with bold red ALL-CAPS English meme stamps when appropriate (e.g. "READ", "WAIT A SECOND", "IT\'S A TRAP!", "GHOSTED!", "MOVING THE GOALPOST"): '
+            'e.g. a sneaky stick figure literally picking up a soccer goalpost and sprinting away while the red-haired stick figure chases it sweating bullets; '
+            'a stick figure frozen inside a giant solid gray stone statue while the main character pokes it with a stick; '
+            'a giant cartoon pink heart bomb with a sparking fuse; puppet strings pulled by a smirking troll; a stick figure turning into a floating white sheet ghost leaving a phone saying "READ"; '
+            'exaggerated meme faces (wide shocked O-eyes, huge sweat drop, deadpan flat-line eyes, smug troll grin, dramatic fountain tears, giant red X stamp). '
+            'Keep every visual playful, clean, and 100% safe for image generation filters.'
         )
 
         prompt = f"""PRECEDING NARRATION (for visual continuity):
@@ -176,7 +185,7 @@ TIMESTAMPS TO ILLUSTRATE:
         raw_out = client.generate_text(
             prompt,
             system_instruction=system_instruction,
-            temperature=0.68 if language == "vi" else 0.55,
+            temperature=0.68,
             high_quality=False,  # Fast model + prefix cache = 3-4x faster & cleaner!
             use_cache=True,
         )
