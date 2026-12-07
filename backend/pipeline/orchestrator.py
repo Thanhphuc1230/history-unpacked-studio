@@ -214,6 +214,24 @@ class PipelineOrchestrator:
                 m = re.match(r"^(\d+)[-_]", st.slug)
                 seq_num = int(m.group(1)) if m else None
                 img_step = st.steps.get("images")
+                is_waiting_flow = bool(img_step and img_step.status == StepStatus.WAITING_FLOW)
+                has_failed = any(s.status == StepStatus.FAILED for s in st.steps.values())
+                eff_status = (st.project_status or "").strip()
+                if not eff_status:
+                    if st.uploaded_to_youtube:
+                        eff_status = "approved"
+                    elif has_failed:
+                        eff_status = "cancelled"
+                    elif st.is_running:
+                        eff_status = "in_progress"
+                    elif is_waiting_flow:
+                        eff_status = "pending"
+                    elif passed >= len(PIPELINE_STEPS):
+                        eff_status = "in_review"
+                    elif passed > 1:
+                        eff_status = "in_progress"
+                    else:
+                        eff_status = "not_started"
                 items.append(
                     {
                         "slug": st.slug,
@@ -222,9 +240,10 @@ class PipelineOrchestrator:
                         "number_label": f"#{seq_num:03d}" if seq_num is not None else "",
                         "updated_at": st.updated_at,
                         "is_running": st.is_running,
-                        "waiting_flow": bool(img_step and img_step.status == StepStatus.WAITING_FLOW),
+                        "waiting_flow": is_waiting_flow,
                         "current_step": st.current_step,
                         "uploaded_to_youtube": st.uploaded_to_youtube,
+                        "project_status": eff_status,
                         "passed_steps": passed,
                         "total_steps": len(PIPELINE_STEPS),
                     }
@@ -460,6 +479,7 @@ class PipelineOrchestrator:
                     state.master_prompt_text,
                     pdir,
                     settings=settings,
+                    language=state.language,
                     log=log_fn,
                     on_progress=prog_fn,
                 )

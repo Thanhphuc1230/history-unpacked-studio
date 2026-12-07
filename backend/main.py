@@ -43,6 +43,7 @@ from backend.models import (
     RunPipelineRequest,
     SaveProfileRequest,
     SaveScriptRequest,
+    SetProjectStatusRequest,
     SetUploadedRequest,
     StepStatus,
 )
@@ -255,6 +256,31 @@ def api_set_uploaded(slug: str, req: SetUploadedRequest) -> dict[str, Any]:
 
     state.uploaded_to_youtube = bool(req.uploaded)
     state.uploaded_at = datetime.now(timezone.utc).isoformat() if req.uploaded else None
+    if req.uploaded:
+        state.project_status = "approved"
+    elif state.project_status == "approved":
+        state.project_status = "in_review"
+    orchestrator.save_state(state)
+    return state.model_dump()
+
+
+VALID_PROJECT_STATUSES = {"not_started", "pending", "in_progress", "in_review", "approved", "cancelled"}
+
+
+@app.post("/api/projects/{slug}/status")
+def api_set_project_status(slug: str, req: SetProjectStatusRequest) -> dict[str, Any]:
+    val = (req.status or "").strip().lower()
+    if val not in VALID_PROJECT_STATUSES:
+        raise HTTPException(status_code=400, detail=f"Invalid status '{val}'. Allowed: {sorted(VALID_PROJECT_STATUSES)}")
+    try:
+        state = orchestrator.load_state(slug)
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    from datetime import datetime, timezone
+
+    state.project_status = val
+    state.uploaded_to_youtube = val == "approved"
+    state.uploaded_at = datetime.now(timezone.utc).isoformat() if val == "approved" else None
     orchestrator.save_state(state)
     return state.model_dump()
 

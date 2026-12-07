@@ -25,6 +25,14 @@ export interface StepState {
   metrics: Record<string, any>;
 }
 
+export type ProjectStatusKey =
+  | "not_started"
+  | "pending"
+  | "in_progress"
+  | "in_review"
+  | "approved"
+  | "cancelled";
+
 export interface ProjectState {
   slug: string;
   title: string;
@@ -40,6 +48,7 @@ export interface ProjectState {
   current_step?: string | null;
   uploaded_to_youtube?: boolean;
   uploaded_at?: string | null;
+  project_status?: ProjectStatusKey | "";
   steps: Record<string, StepState>;
   logs: string[];
 }
@@ -54,6 +63,7 @@ export interface ProjectSummary {
   waiting_flow?: boolean;
   current_step?: string | null;
   uploaded_to_youtube?: boolean;
+  project_status?: ProjectStatusKey;
   passed_steps: number;
   total_steps: number;
 }

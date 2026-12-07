@@ -21,6 +21,7 @@ import { api } from "../api";
 import { dict, type Lang } from "../i18n";
 import type { ImagesStatus, ProjectArtifacts, ProjectState, StepDefinition } from "../types";
 import { PipelineStrip } from "./PipelineStrip";
+import { StatusPicker } from "./StatusBadge";
 
 function playChime() {
   try {
@@ -271,11 +272,22 @@ export const ProjectWorkbench: React.FC<Props> = ({
             <h1 className="text-base font-semibold text-ink dark:text-stone-100 truncate">
               {liveState.title}
             </h1>
-            {liveState.uploaded_to_youtube && (
-              <span className="shrink-0 px-2 py-0.5 rounded bg-emerald-600 text-white text-[10px] font-semibold uppercase tracking-wide">
-                done
-              </span>
-            )}
+            <StatusPicker
+              status={
+                liveState.project_status ||
+                (liveState.uploaded_to_youtube
+                  ? "approved"
+                  : liveState.is_running
+                  ? "in_progress"
+                  : isWaitingFlow
+                  ? "pending"
+                  : "in_review")
+              }
+              lang={lang}
+              onChange={(nextStatus) =>
+                api.setProjectStatus(slug, nextStatus).then(onRefresh)
+              }
+            />
             <span className="font-mono text-[11px] px-2 py-0.5 rounded bg-stone-100 dark:bg-stone-800 text-muted border border-line dark:border-graphite-line">
               project/{liveState.slug}
             </span>

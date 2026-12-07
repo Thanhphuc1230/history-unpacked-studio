@@ -57,6 +57,7 @@ class ProjectState(BaseModel):
     current_step: str | None = None
     uploaded_to_youtube: bool = False
     uploaded_at: str | None = None
+    project_status: str = ""  # "not_started" | "pending" | "in_progress" | "in_review" | "approved" | "cancelled"
     steps: dict[str, StepState] = Field(default_factory=dict)
     logs: list[str] = Field(default_factory=list)
 
@@ -112,3 +113,7 @@ class ImportFlowImagesRequest(BaseModel):
 
 class MergeSupplementRequest(BaseModel):
     supplement_dir: str
+
+
+class SetProjectStatusRequest(BaseModel):
+    status: str

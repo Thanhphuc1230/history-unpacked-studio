@@ -5,10 +5,12 @@ import { NewProjectView } from "./components/NewProjectView";
 import { OnboardingModal } from "./components/OnboardingModal";
 import { ProjectWorkbench } from "./components/ProjectWorkbench";
 import { SettingsView } from "./components/SettingsView";
+import { PROJECT_STATUS_LIST, StatusPill } from "./components/StatusBadge";
 import { dict, type Lang } from "./i18n";
 import type {
   ProjectArtifacts,
   ProjectState,
+  ProjectStatusKey,
   ProjectSummary,
   PromptProfile,
   StepDefinition,
@@ -28,7 +30,7 @@ export default function App() {
   const [showGuide, setShowGuide] = useState(false);
   const [reloadingProjects, setReloadingProjects] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
-  const [statusFilter, setStatusFilter] = useState<"all" | "waiting_flow" | "not_uploaded" | "uploaded" | "running">("all");
+  const [statusFilter, setStatusFilter] = useState<"all" | ProjectStatusKey>("all");
   const [sidebarWidth, setSidebarWidth] = useState<number>(() => {
     try {
       const saved = Number(localStorage.getItem("studio_sidebar_width"));
@@ -276,38 +278,43 @@ export default function App() {
             className="w-full px-2.5 py-1 text-[11px] rounded border border-line dark:border-graphite-line bg-paper dark:bg-graphite text-ink dark:text-stone-100 focus:outline-none focus:ring-1 focus:ring-ink/30"
           />
           <div className="flex flex-wrap gap-1">
-            {(
-              [
-                { id: "all", vi: "Tất cả", en: "All" },
-                { id: "waiting_flow", vi: "Chờ Flow", en: "Flow" },
-                { id: "not_uploaded", vi: "Chưa up", en: "To Up" },
-                { id: "uploaded", vi: "Đã up", en: "Done" },
-                { id: "running", vi: "Đang chạy", en: "Run" },
-              ] as const
-            ).map((f) => (
-              <button
-                key={f.id}
-                type="button"
-                onClick={() => setStatusFilter(f.id)}
-                className={`px-1.5 py-0.5 rounded text-[10px] font-medium transition-colors ${
-                  statusFilter === f.id
-                    ? "bg-ink dark:bg-stone-100 text-white dark:text-ink"
-                    : "bg-stone-100 dark:bg-stone-800 text-muted hover:text-ink dark:hover:text-stone-100"
-                }`}
-              >
-                {lang === "vi" ? f.vi : f.en}
-              </button>
-            ))}
+            <button
+              type="button"
+              onClick={() => setStatusFilter("all")}
+              className={`px-2 py-0.5 rounded-full text-[10px] font-medium border transition-colors ${
+                statusFilter === "all"
+                  ? "bg-ink dark:bg-stone-100 text-white dark:text-ink border-transparent"
+                  : "bg-stone-100 dark:bg-stone-800 text-muted border-transparent hover:text-ink dark:hover:text-stone-100"
+              }`}
+            >
+              {lang === "vi" ? "Tất cả" : "All"}
+            </button>
+            {PROJECT_STATUS_LIST.map((st) => {
+              const Icon = st.Icon;
+              const active = statusFilter === st.key;
+              return (
+                <button
+                  key={st.key}
+                  type="button"
+                  onClick={() => setStatusFilter(active ? "all" : st.key)}
+                  className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-medium border transition-all ${
+                    active
+                      ? `${st.pillClass} ring-1 ring-ink/40 dark:ring-stone-200/50`
+                      : "bg-stone-100/80 dark:bg-stone-800/80 text-muted border-transparent hover:text-ink dark:hover:text-stone-100"
+                  }`}
+                >
+                  <Icon className={`w-2.5 h-2.5 ${active ? st.iconClass : ""}`} />
+                  <span>{lang === "vi" ? st.labelVi : st.labelEn}</span>
+                </button>
+              );
+            })}
           </div>
         </div>
 
         <div className="flex-1 overflow-y-auto px-2 space-y-0.5">
           {projects
             .filter((p) => {
-              if (statusFilter === "waiting_flow" && !p.waiting_flow) return false;
-              if (statusFilter === "uploaded" && !p.uploaded_to_youtube) return false;
-              if (statusFilter === "not_uploaded" && p.uploaded_to_youtube) return false;
-              if (statusFilter === "running" && !p.is_running) return false;
+              if (statusFilter !== "all" && p.project_status !== statusFilter) return false;
               const q = searchQuery.trim().toLowerCase();
               if (!q) return true;
               return (
@@ -317,49 +324,45 @@ export default function App() {
               );
             })
             .map((p, idx) => {
-            const active = view === "project" && activeSlug === p.slug;
-            const sttLabel =
-              p.number_label || `#${String(projects.length - idx).padStart(3, "0")}`;
-            return (
-              <button
-                key={p.slug}
-                title={p.title}
-                onClick={() => {
-                  setActiveSlug(p.slug);
-                  setView("project");
-                }}
-                className={`w-full text-left px-2.5 py-2 rounded-md transition-colors ${
-                  active
-                    ? "bg-stone-100 dark:bg-stone-800 text-ink dark:text-white"
-                    : "hover:bg-stone-50 dark:hover:bg-stone-800/50 text-stone-700 dark:text-stone-300"
-                }`}
-              >
-                <div className="flex items-center justify-between gap-1.5">
-                  <div className="flex items-center gap-1.5 min-w-0">
-                    <span className="shrink-0 font-mono text-[10px] font-semibold px-1 py-0.5 rounded bg-stone-200/80 dark:bg-stone-700/80 text-ink dark:text-stone-200">
-                      {sttLabel}
-                    </span>
-                    <span className="text-xs font-medium truncate">{p.title}</span>
-                  </div>
-                  <div className="flex items-center gap-1 shrink-0">
-                    {p.uploaded_to_youtube && (
-                      <span className="px-1.5 py-0.5 rounded bg-emerald-600 text-white text-[9px] font-bold uppercase leading-none">
-                        done
+              const active = view === "project" && activeSlug === p.slug;
+              const sttLabel =
+                p.number_label || `#${String(projects.length - idx).padStart(3, "0")}`;
+              return (
+                <button
+                  key={p.slug}
+                  title={p.title}
+                  onClick={() => {
+                    setActiveSlug(p.slug);
+                    setView("project");
+                  }}
+                  className={`w-full text-left px-2.5 py-2 rounded-md transition-colors ${
+                    active
+                      ? "bg-stone-100 dark:bg-stone-800 text-ink dark:text-white"
+                      : "hover:bg-stone-50 dark:hover:bg-stone-800/50 text-stone-700 dark:text-stone-300"
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-1.5">
+                    <div className="flex items-center gap-1.5 min-w-0">
+                      <span className="shrink-0 font-mono text-[10px] font-semibold px-1 py-0.5 rounded bg-stone-200/80 dark:bg-stone-700/80 text-ink dark:text-stone-200">
+                        {sttLabel}
                       </span>
-                    )}
+                      <span className="text-xs font-medium truncate">{p.title}</span>
+                    </div>
                     <span
-                      className={`font-mono text-[10px] ${
+                      className={`shrink-0 font-mono text-[10px] ${
                         p.is_running ? "text-amber-600 font-semibold" : "text-muted"
                       }`}
                     >
                       {p.is_running ? "RUN" : `${p.passed_steps}/${p.total_steps}`}
                     </span>
                   </div>
-                </div>
-                <div className="text-[10px] font-mono text-muted truncate mt-0.5">{p.slug}</div>
-              </button>
-            );
-          })}
+                  <div className="flex items-center justify-between gap-2 mt-1">
+                    <div className="text-[10px] font-mono text-muted truncate">{p.slug}</div>
+                    <StatusPill status={p.project_status} lang={lang} compact />
+                  </div>
+                </button>
+              );
+            })}
         </div>
 
         <div className="p-2 border-t border-line dark:border-graphite-line space-y-0.5">
