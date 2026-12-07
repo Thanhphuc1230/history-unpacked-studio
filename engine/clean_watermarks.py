@@ -76,7 +76,7 @@ def detect_ai_pill(luma: np.ndarray, y0: int, y1: int, x0: int, x1: int) -> bool
     inner_std = float(inner.std())
     p85_diff = float(np.percentile(inner, 85)) - border_med
     mean_diff = abs(float(inner.mean()) - border_med)
-    return p85_diff > 16.0 or (inner_std > 14.0 and mean_diff > 10.0)
+    return p85_diff > 11.0 or (inner_std > 11.0 and mean_diff > 7.0)
 
 
 def inpaint_box(arr: np.ndarray, y0: int, y1: int, x0: int, x1: int) -> None:
