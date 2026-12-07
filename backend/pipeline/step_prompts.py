@@ -22,6 +22,11 @@ STYLE_LOCK = (
     "no gradients, no drop shadows, no photographic textures, no photorealism, no 3D render, "
     "no realistic faces, no anime, 16:9 widescreen, simple educational YouTube explainer doodle style."
 )
+STYLE_LOCK_VI = (
+    "chalk-white paper circular heads, minimalist stick-figure doodle proportions, thin black ink stick limbs, "
+    "no English text, no English words, no gradients, no drop shadows, no photographic textures, no photorealism, "
+    "no 3D render, no realistic faces, no anime, 16:9 widescreen, simple educational YouTube explainer doodle style."
+)
 TS_LINE_RE = re.compile(r"^\[(\d{2}:\d{2})\]\s*(.+)$")
 
 
@@ -47,16 +52,19 @@ def _sanitize_for_flow_safety(text: str) -> str:
     return out.strip(" ,")
 
 
-def _normalize_prompt_line(ts: str, raw_desc: str) -> str:
+def _normalize_prompt_line(ts: str, raw_desc: str, *, language: str = "en") -> str:
     """Guarantee exact `[MM:SS] <anchor> <scene>, <lock>` format and Flow safety compliance."""
+    lock = STYLE_LOCK_VI if language == "vi" else STYLE_LOCK
     desc = _sanitize_for_flow_safety(raw_desc.strip())
     desc = re.sub(r"^\[\d{2}:\d{2}\]\s*", "", desc).strip()
     if not desc.lower().startswith("hand-drawn 2d doodle"):
         desc = f"{STYLE_ANCHOR} {desc}"
     if "simple educational youtube explainer doodle style" not in desc.lower():
-        desc = desc.rstrip("., ") + f", {STYLE_LOCK}"
+        desc = desc.rstrip("., ") + f", {lock}"
     elif "chalk-white paper circular heads" not in desc.lower():
-        desc = re.sub(r"no gradients,.*", STYLE_LOCK, desc, flags=re.IGNORECASE)
+        desc = re.sub(r"no gradients,.*", lock, desc, flags=re.IGNORECASE)
+    elif language == "vi" and "no english text" not in desc.lower():
+        desc = re.sub(r"no gradients,", "no English text, no English words, no gradients,", desc, count=1, flags=re.IGNORECASE)
     return f"[{ts}] {desc}"
 
 
@@ -67,6 +75,7 @@ def generate_all_image_prompts(
     out_flow_queue_path: Path | None = None,
     *,
     settings: dict[str, Any],
+    language: str = "en",
     batch_size: int = 20,
     log: Callable[[str], None] | None = None,
     on_progress: Callable[[int, str], None] | None = None,
@@ -109,6 +118,17 @@ def generate_all_image_prompts(
         )
         batch_input = "\n".join(f"[{ts}] {txt}" for ts, txt in batch)
 
+        eff_lock = STYLE_LOCK_VI if language == "vi" else STYLE_LOCK
+        vi_text_rule = (
+            '\n- STRICT VIETNAMESE ON-SCREEN TEXT RULE (MANDATORY): This is a VIETNAMESE video. '
+            'EVERY visible word, label, sign, banner, price tag, or bold hand-lettered text drawn inside the image '
+            'MUST be in natural VIETNAMESE WITH ACCENTS (e.g., "QUÁ TẢI", "GIẢM GIÁ", "CẠM BẪY", "BẤM MUA NGAY"). '
+            'NEVER write ANY English words on screen (FORBIDDEN: "OVERLOAD", "SALE", "FREE", "BUY", "STOP", "TRAP"). '
+            'For background signs, boxes, or tags without explicit Vietnamese text, describe them as blank/icon-only with no English text.'
+            if language == "vi"
+            else ""
+        )
+
         prompt = f"""PRECEDING NARRATION (for visual continuity):
 {prev_narr}
 
@@ -116,12 +136,12 @@ Generate EXACTLY {len(batch)} image prompts—one for EVERY timestamp below, in 
 STRICT OUTPUT RULES:
 - Return ONLY the {len(batch)} prompt lines (no markdown fences, no intro, no batch header, no commentary).
 - Every line MUST start with its exact `[MM:SS]` timestamp followed by `{STYLE_ANCHOR}`
-- Every line MUST end with `{STYLE_LOCK}`
+- Every line MUST end with `{eff_lock}`
 - STRICT CHARACTER LOCK (COPY VERBATIM whenever a character appears — NEVER shorten to "a stick figure", and NEVER use words like "no pants" or "bare" which trigger image safety filters):
   * Main character ("you" / narrator — matches channel avatar): "a minimalist whiteboard stick-figure doodle with a large circular pure chalk-white (#FFFFFF) paper head, small white C-shaped ears, blank white circle face without a nose, chunky spiky bright red hair swept upward, oversized round black-rimmed glasses with small vertical black oval pupils inside the lenses, thin expressive black eyebrows above the glasses, a simple single-line mouth, wearing a plain flat white boxy short-sleeve t-shirt with thin black single-line ink stick arms ending in simple white cartoon hands and thin black single-line ink stick legs"
   * Ancient / prehistoric human: "a minimalist whiteboard stick-figure doodle with a large circular pure chalk-white (#FFFFFF) paper head, blank white circle face without a nose, shaggy messy brown hair, simple oval white eyes with black dot pupils, wearing a simple flat brown tunic with thin black single-line ink stick arms and stick legs"
   * Secondary neutral figure: "a minimalist bald whiteboard stick-figure doodle with a large circular pure chalk-white (#FFFFFF) paper head, blank white circle face without a nose, simple oval eyes, and thin black single-line ink stick body and limbs"
-- Describe exact expression, objects, flat background color, and bold hand-lettered text when appropriate.
+- Describe exact expression, objects, flat background color, and bold hand-lettered text when appropriate.{vi_text_rule}
 - Hold scenes across consecutive timestamps describing the same moment (adjust expression or add 1 element).
 
 TIMESTAMPS TO ILLUSTRATE:
@@ -145,7 +165,7 @@ TIMESTAMPS TO ILLUSTRATE:
                 continue
             m = TS_LINE_RE.match(s)
             if m:
-                parsed_by_ts[m.group(1)] = _normalize_prompt_line(m.group(1), m.group(2))
+                parsed_by_ts[m.group(1)] = _normalize_prompt_line(m.group(1), m.group(2), language=language)
             elif len(s) > 40:
                 fallback_list.append(s)
 
@@ -154,14 +174,14 @@ TIMESTAMPS TO ILLUSTRATE:
             if ts in parsed_by_ts:
                 batch_results.append(parsed_by_ts[ts])
             elif idx_in_batch < len(fallback_list):
-                batch_results.append(_normalize_prompt_line(ts, fallback_list[idx_in_batch]))
+                batch_results.append(_normalize_prompt_line(ts, fallback_list[idx_in_batch], language=language))
             else:
                 safe_scene = (
                     f"a round white-headed stick figure with spiky red hair, round black-rimmed glasses, "
                     f"and a plain white t-shirt looking thoughtful on a clean cream background, "
                     f"illustrating: {narr[:120]}"
                 )
-                batch_results.append(_normalize_prompt_line(ts, safe_scene))
+                batch_results.append(_normalize_prompt_line(ts, safe_scene, language=language))
         return b_idx, batch_results
 
     results_by_batch: dict[int, list[str]] = {}
@@ -181,6 +201,7 @@ TIMESTAMPS TO ILLUSTRATE:
             client=client,
             system_instruction=system_instruction,
             opening_context=opening_context,
+            language=language,
             log=log,
         )
         all_futures = dict(batch_futures)
@@ -235,20 +256,29 @@ def _generate_thumbnail_prompts(
     client: AITextClient,
     system_instruction: str,
     opening_context: str,
+    language: str = "en",
     log: Callable[[str], None] | None = None,
 ) -> list[str]:
     """Generate 2 high-CTR A/B YouTube Thumbnail prompts prefixed [THUMB01] and [THUMB02]."""
     if log:
         log("[Stage 5] Generating 2 high-CTR YouTube Thumbnail prompts ([THUMB01], [THUMB02])...")
 
+    eff_lock = STYLE_LOCK_VI if language == "vi" else STYLE_LOCK
+    vi_thumb_rule = (
+        '\n- STRICT VIETNAMESE THUMBNAIL TEXT: All visible text on both thumbnails MUST be in VIETNAMESE WITH ACCENTS '
+        '(e.g., "BẪY TÂM LÝ", "BỊ MÓC TÚI?", "SỰ THẬT SỐC!") — NEVER use English words!'
+        if language == "vi"
+        else ""
+    )
+
     thumb_prompt = f"""Based on this video's opening hook, write EXACTLY 2 ultra-high-CTR YouTube Thumbnail prompts for Google Flow (Nano Banana 2.1), modeled on 2.6M-view viral educational doodle thumbnails:
-- Line 1 MUST start with `[THUMB01] ` — Concept A (Cutaway / Stark Visual Contrast, 2.6M-view style): A striking hand-drawn cross-section or before/after visual contrast (e.g., freezing blue danger outside vs warm glowing orange campfire shelter inside, or dramatic visual comparison) with GIANT BOLD BRIGHT-YELLOW (#FFD700) ALL-CAPS numbers or 2–3 explosive words with THICK BLACK OUTLINE (e.g., "-40°" vs "+20°", "0% CHANCE", "TOXIC vs SAFE") placed cleanly in opposite corners for instant mobile readability.
-- Line 2 MUST start with `[THUMB02] ` — Concept B (Giant Top-Banner Curiosity Hook, 276K-view style): Dramatic high-contrast scene featuring our chalk-white stick figure(s) reacting in shock/wonder to the video's core mystery/method, with a MASSIVE BOLD BRIGHT-YELLOW (#FFD700) ALL-CAPS 3–4 WORD HOOK BANNER spanning the top (e.g., "THEY LIVED IN THIS", "THEY ATE THIS", "NOBODY SURVIVED", "DON'T DO THIS") with THICK BLACK MARKER OUTLINE.
+- Line 1 MUST start with `[THUMB01] ` — Concept A (Cutaway / Stark Visual Contrast, 2.6M-view style): A striking hand-drawn cross-section or before/after visual contrast (e.g., freezing blue danger outside vs warm glowing orange campfire shelter inside, or dramatic visual comparison) with GIANT BOLD BRIGHT-YELLOW (#FFD700) ALL-CAPS numbers or 2–3 explosive words with THICK BLACK OUTLINE placed cleanly in opposite corners for instant mobile readability.
+- Line 2 MUST start with `[THUMB02] ` — Concept B (Giant Top-Banner Curiosity Hook, 276K-view style): Dramatic high-contrast scene featuring our chalk-white stick figure(s) reacting in shock/wonder to the video's core mystery/method, with a MASSIVE BOLD BRIGHT-YELLOW (#FFD700) ALL-CAPS 3–4 WORD HOOK BANNER spanning the top with THICK BLACK MARKER OUTLINE.
 
 RULES:
-- Every line MUST include `{STYLE_ANCHOR}` right after `[THUMB01]` / `[THUMB02]` and end with `{STYLE_LOCK}`
+- Every line MUST include `{STYLE_ANCHOR}` right after `[THUMB01]` / `[THUMB02]` and end with `{eff_lock}`
 - Copy the exact chalk-white circular head + spiky bright red hair + oversized round black-rimmed glasses + plain white t-shirt character lock when showing "you", or messy brown hair + brown tunic for ancient humans.
-- Keep on-thumbnail text strictly 2–4 MASSIVE ALL-CAPS words (or stark numbers) in BRIGHT YELLOW with thick black outline — NEVER long sentences or tiny text.
+- Keep on-thumbnail text strictly 2–4 MASSIVE ALL-CAPS words (or stark numbers) in BRIGHT YELLOW with thick black outline — NEVER long sentences or tiny text.{vi_thumb_rule}
 - Output ONLY the 2 lines, no markdown fences, no commentary.
 
 VIDEO OPENING HOOK:
@@ -275,7 +305,9 @@ VIDEO OPENING HOOK:
                 if not body.lower().startswith("hand-drawn 2d doodle"):
                     body = f"{STYLE_ANCHOR} {body}"
                 if "simple educational youtube explainer doodle style" not in body.lower():
-                    body = body.rstrip("., ") + f", {STYLE_LOCK}"
+                    body = body.rstrip("., ") + f", {eff_lock}"
+                elif language == "vi" and "no english text" not in body.lower():
+                    body = re.sub(r"no gradients,", "no English text, no English words, no gradients,", body, count=1, flags=re.IGNORECASE)
                 out.append(f"[{tag}] {body}")
         if len(out) == 2:
             return out
@@ -283,7 +315,9 @@ VIDEO OPENING HOOK:
         pass
 
     # Deterministic fallback so 2 thumbnail prompts are always produced
+    t1_txt = "BẠN CÓ BIẾT?" if language == "vi" else "HOW DID THEY SURVIVE?"
+    t2_txt = "SỰ THẬT BẤT NGỜ" if language == "vi" else "THE REAL TRUTH"
     return [
-        f"[THUMB01] {STYLE_ANCHOR} dramatic close-up YouTube thumbnail composition, a minimalist whiteboard stick-figure doodle with a large circular pure chalk-white (#FFFFFF) paper head, small white C-shaped ears, blank white circle face without a nose, chunky spiky bright red hair swept upward, oversized round black-rimmed glasses with small vertical black oval pupils inside the lenses, thin expressive black eyebrows raised high in shock, wide open mouth, wearing a plain flat white boxy short-sleeve t-shirt with thin black single-line ink stick arms holding head in disbelief on a bold flat orange background with huge bold white hand-lettered text \"HOW DID THEY SURVIVE?\" centered at the top, {STYLE_LOCK}",
-        f"[THUMB02] {STYLE_ANCHOR} high-contrast split-screen YouTube thumbnail, left side dark navy night with an ancient prehistoric human (shaggy messy brown hair, flat brown tunic) facing danger beside a bold red arrow, right side cream background with our spiky bright red-haired stick figure in round black-rimmed glasses and white t-shirt looking amazed, huge bold red hand-lettered text \"THE REAL TRUTH\" across the top, {STYLE_LOCK}",
+        f"[THUMB01] {STYLE_ANCHOR} dramatic close-up YouTube thumbnail composition, a minimalist whiteboard stick-figure doodle with a large circular pure chalk-white (#FFFFFF) paper head, small white C-shaped ears, blank white circle face without a nose, chunky spiky bright red hair swept upward, oversized round black-rimmed glasses with small vertical black oval pupils inside the lenses, thin expressive black eyebrows raised high in shock, wide open mouth, wearing a plain flat white boxy short-sleeve t-shirt with thin black single-line ink stick arms holding head in disbelief on a bold flat orange background with huge bold yellow hand-lettered text with thick black outline \"{t1_txt}\" centered at the top, {eff_lock}",
+        f"[THUMB02] {STYLE_ANCHOR} high-contrast split-screen YouTube thumbnail, left side dark navy night with a shocked stick figure beside a bold red arrow, right side cream background with our spiky bright red-haired stick figure in round black-rimmed glasses and white t-shirt looking amazed, huge bold yellow hand-lettered text with thick black outline \"{t2_txt}\" across the top, {eff_lock}",
     ]

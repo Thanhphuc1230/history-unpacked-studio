@@ -443,6 +443,16 @@ def test_missing_images_export_and_supplement_merge(tmp_path: Path):
     assert (thumb_dir / "thumbnail_01.png").exists()
 
 
+def test_vietnamese_prompt_normalization_locks_no_english_text():
+    from backend.pipeline.step_prompts import _normalize_prompt_line
+
+    vi_line = _normalize_prompt_line("00:03", "stick figure pushing cart with red text reading \"QUÁ TẢI\"", language="vi")
+    en_line = _normalize_prompt_line("00:03", "stick figure pushing cart", language="en")
+    assert "no English text, no English words" in vi_line
+    assert "no English text" not in en_line
+
+
+
 
 
 

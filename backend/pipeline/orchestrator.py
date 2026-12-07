@@ -520,6 +520,7 @@ class PipelineOrchestrator:
                     state.master_prompt_text,
                     src / f"image_prompts_{state.slug}.txt",
                     settings=settings,
+                    language=state.language,
                     log=log_fn,
                     on_progress=prog_fn,
                 )
