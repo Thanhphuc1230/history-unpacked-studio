@@ -135,9 +135,22 @@ export const ProjectWorkbench: React.FC<Props> = ({
       <div className="px-6 py-4 border-b border-line dark:border-graphite-line bg-surface dark:bg-graphite-surface flex flex-wrap items-center justify-between gap-3">
         <div className="min-w-0">
           <div className="flex items-center gap-2.5">
+            {(() => {
+              const m = liveState.slug.match(/^(\d+)[-_]/);
+              return m ? (
+                <span className="shrink-0 font-mono text-xs font-bold px-2 py-0.5 rounded bg-ink dark:bg-stone-100 text-white dark:text-ink">
+                  #{m[1]}
+                </span>
+              ) : null;
+            })()}
             <h1 className="text-base font-semibold text-ink dark:text-stone-100 truncate">
               {liveState.title}
             </h1>
+            {liveState.uploaded_to_youtube && (
+              <span className="shrink-0 px-2 py-0.5 rounded bg-emerald-600 text-white text-[10px] font-semibold uppercase tracking-wide">
+                done
+              </span>
+            )}
             <span className="font-mono text-[11px] px-2 py-0.5 rounded bg-stone-100 dark:bg-stone-800 text-muted border border-line dark:border-graphite-line">
               project/{liveState.slug}
             </span>
@@ -188,6 +201,10 @@ export const ProjectWorkbench: React.FC<Props> = ({
           onSelectStep={setSelectedStep}
           onRerunFrom={(stepId) => api.runProject(slug, { from_step: stepId }).then(onRefresh)}
           isRunning={liveState.is_running}
+          uploadedToYoutube={Boolean(liveState.uploaded_to_youtube)}
+          onToggleUploaded={() =>
+            api.setUploaded(slug, !liveState.uploaded_to_youtube).then(onRefresh)
+          }
         />
 
         {/* Google Flow (h2dev_flow) Live Sync Card */}

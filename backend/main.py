@@ -41,6 +41,7 @@ from backend.models import (
     RunPipelineRequest,
     SaveProfileRequest,
     SaveScriptRequest,
+    SetUploadedRequest,
     StepStatus,
 )
 from backend.pipeline.orchestrator import orchestrator
@@ -231,6 +232,20 @@ def api_run_project(slug: str, req: RunPipelineRequest) -> dict[str, Any]:
 @app.post("/api/projects/{slug}/stop")
 def api_stop_project(slug: str) -> dict[str, Any]:
     return orchestrator.stop_pipeline(slug).model_dump()
+
+
+@app.post("/api/projects/{slug}/uploaded")
+def api_set_uploaded(slug: str, req: SetUploadedRequest) -> dict[str, Any]:
+    try:
+        state = orchestrator.load_state(slug)
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    from datetime import datetime, timezone
+
+    state.uploaded_to_youtube = bool(req.uploaded)
+    state.uploaded_at = datetime.now(timezone.utc).isoformat() if req.uploaded else None
+    orchestrator.save_state(state)
+    return state.model_dump()
 
 
 @app.put("/api/projects/{slug}/script")

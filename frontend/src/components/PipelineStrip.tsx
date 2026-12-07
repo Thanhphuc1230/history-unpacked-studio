@@ -16,6 +16,8 @@ interface Props {
   onSelectStep: (id: string) => void;
   onRerunFrom: (id: string) => void;
   isRunning: boolean;
+  uploadedToYoutube?: boolean;
+  onToggleUploaded?: () => void;
 }
 
 export const PipelineStrip: React.FC<Props> = ({
@@ -25,6 +27,8 @@ export const PipelineStrip: React.FC<Props> = ({
   onSelectStep,
   onRerunFrom,
   isRunning,
+  uploadedToYoutube = false,
+  onToggleUploaded,
 }) => {
   const runningSteps = definitions
     .map((d) => ({ def: d, st: steps[d.id] }))
@@ -122,6 +126,49 @@ export const PipelineStrip: React.FC<Props> = ({
             </React.Fragment>
           );
         })}
+        {onToggleUploaded && (
+          <>
+            <div
+              className={`w-4 h-[1.5px] shrink-0 ${
+                uploadedToYoutube
+                  ? "bg-emerald-500/70"
+                  : "bg-line dark:bg-graphite-line"
+              }`}
+            />
+            <button
+              type="button"
+              onClick={onToggleUploaded}
+              title={
+                uploadedToYoutube
+                  ? "Đã upload lên YouTube (bấm để bỏ đánh dấu)"
+                  : "Đánh dấu video này đã upload lên YouTube"
+              }
+              className={`flex items-center gap-2 px-3 py-2 rounded-md border cursor-pointer transition-colors shrink-0 ${
+                uploadedToYoutube
+                  ? "border-emerald-500 bg-emerald-600 text-white shadow-sm hover:bg-emerald-700"
+                  : "border-dashed border-line dark:border-graphite-line hover:border-emerald-500 hover:bg-emerald-50/40 dark:hover:bg-emerald-950/20 text-ink dark:text-stone-200"
+              }`}
+            >
+              {uploadedToYoutube ? (
+                <CheckCircle2 className="w-4 h-4 text-white shrink-0" />
+              ) : (
+                <Circle className="w-4 h-4 text-muted shrink-0" />
+              )}
+              <div className="leading-tight text-left">
+                <div className="text-xs font-semibold whitespace-nowrap">
+                  10. YouTube
+                </div>
+                <div
+                  className={`text-[11px] font-mono whitespace-nowrap ${
+                    uploadedToYoutube ? "text-emerald-100" : "text-muted"
+                  }`}
+                >
+                  {uploadedToYoutube ? "done" : "chưa up"}
+                </div>
+              </div>
+            </button>
+          </>
+        )}
       </div>
 
       {runningSteps.length > 0 && (

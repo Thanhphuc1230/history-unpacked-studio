@@ -52,6 +52,11 @@ export const api = {
     req<ProjectState>(`/api/projects/${slug}/run`, { method: "POST", body: JSON.stringify(opts) }),
   stopProject: (slug: string) =>
     req<ProjectState>(`/api/projects/${slug}/stop`, { method: "POST" }),
+  setUploaded: (slug: string, uploaded: boolean) =>
+    req<ProjectState>(`/api/projects/${slug}/uploaded`, {
+      method: "POST",
+      body: JSON.stringify({ uploaded }),
+    }),
   saveScript: (slug: string, content: string) =>
     req<{ saved: string; word_count: number }>(`/api/projects/${slug}/script`, {
       method: "PUT",

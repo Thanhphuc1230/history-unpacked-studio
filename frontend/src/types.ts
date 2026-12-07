@@ -38,6 +38,8 @@ export interface ProjectState {
   updated_at: string;
   is_running: boolean;
   current_step?: string | null;
+  uploaded_to_youtube?: boolean;
+  uploaded_at?: string | null;
   steps: Record<string, StepState>;
   logs: string[];
 }
@@ -50,6 +52,7 @@ export interface ProjectSummary {
   updated_at: string;
   is_running: boolean;
   current_step?: string | null;
+  uploaded_to_youtube?: boolean;
   passed_steps: number;
   total_steps: number;
 }

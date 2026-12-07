@@ -55,6 +55,8 @@ class ProjectState(BaseModel):
     updated_at: str
     is_running: bool = False
     current_step: str | None = None
+    uploaded_to_youtube: bool = False
+    uploaded_at: str | None = None
     steps: dict[str, StepState] = Field(default_factory=dict)
     logs: list[str] = Field(default_factory=list)
 
@@ -84,6 +86,10 @@ class RunPipelineRequest(BaseModel):
 
 class SaveScriptRequest(BaseModel):
     content: str
+
+
+class SetUploadedRequest(BaseModel):
+    uploaded: bool
 
 
 class PreviewVoiceRequest(BaseModel):

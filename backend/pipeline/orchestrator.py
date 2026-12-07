@@ -222,6 +222,7 @@ class PipelineOrchestrator:
                         "updated_at": st.updated_at,
                         "is_running": st.is_running,
                         "current_step": st.current_step,
+                        "uploaded_to_youtube": st.uploaded_to_youtube,
                         "passed_steps": passed,
                         "total_steps": len(PIPELINE_STEPS),
                     }

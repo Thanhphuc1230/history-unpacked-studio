@@ -208,8 +208,10 @@ export default function App() {
         </div>
 
         <div className="flex-1 overflow-y-auto px-2 space-y-0.5">
-          {projects.map((p) => {
+          {projects.map((p, idx) => {
             const active = view === "project" && activeSlug === p.slug;
+            const sttLabel =
+              p.number_label || `#${String(projects.length - idx).padStart(3, "0")}`;
             return (
               <button
                 key={p.slug}
@@ -223,22 +225,27 @@ export default function App() {
                     : "hover:bg-stone-50 dark:hover:bg-stone-800/50 text-stone-700 dark:text-stone-300"
                 }`}
               >
-                <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center justify-between gap-1.5">
                   <div className="flex items-center gap-1.5 min-w-0">
-                    {p.number_label && (
-                      <span className="shrink-0 font-mono text-[10px] font-semibold px-1 py-0.5 rounded bg-stone-200/80 dark:bg-stone-700/80 text-ink dark:text-stone-200">
-                        {p.number_label}
-                      </span>
-                    )}
+                    <span className="shrink-0 font-mono text-[10px] font-semibold px-1 py-0.5 rounded bg-stone-200/80 dark:bg-stone-700/80 text-ink dark:text-stone-200">
+                      {sttLabel}
+                    </span>
                     <span className="text-xs font-medium truncate">{p.title}</span>
                   </div>
-                  <span
-                    className={`shrink-0 font-mono text-[10px] ${
-                      p.is_running ? "text-amber-600 font-semibold" : "text-muted"
-                    }`}
-                  >
-                    {p.is_running ? "RUN" : `${p.passed_steps}/${p.total_steps}`}
-                  </span>
+                  <div className="flex items-center gap-1 shrink-0">
+                    {p.uploaded_to_youtube && (
+                      <span className="px-1.5 py-0.5 rounded bg-emerald-600 text-white text-[9px] font-bold uppercase leading-none">
+                        done
+                      </span>
+                    )}
+                    <span
+                      className={`font-mono text-[10px] ${
+                        p.is_running ? "text-amber-600 font-semibold" : "text-muted"
+                      }`}
+                    >
+                      {p.is_running ? "RUN" : `${p.passed_steps}/${p.total_steps}`}
+                    </span>
+                  </div>
                 </div>
                 <div className="text-[10px] font-mono text-muted truncate mt-0.5">{p.slug}</div>
               </button>
