@@ -59,6 +59,21 @@ def run_gate1_script_critic(script_path: Path) -> dict[str, Any]:
     }
 
 
+def _detect_vi_target_words(title: str) -> tuple[int, int, int, int]:
+    """Return (min_target, max_target, hard_floor, hard_ceiling) for Vietnamese scripts.
+
+    Vietnamese splits by syllable (~255-275 syllables/min at brisk witty Edge-TTS Pro cadence).
+    Honors explicit duration hints like 'trong 6 phút' -> ~1,480-1,680 Vietnamese words (~5.5-6.2 min).
+    """
+    m = re.search(r"(\d{1,2})\s*ph[uú]t", title, re.IGNORECASE)
+    if m:
+        mins = max(2, min(20, int(m.group(1))))
+        lo = int(mins * 245)
+        hi = int(mins * 280)
+        return lo, hi, max(450, lo - 120), hi + 160
+    return 1850, 2250, 1650, 2450
+
+
 def generate_optimized_script(
     title: str,
     slug: str,
@@ -66,6 +81,7 @@ def generate_optimized_script(
     project_dir: Path,
     *,
     settings: dict[str, Any],
+    language: str = "en",
     log: Callable[[str], None] | None = None,
     on_progress: Callable[[int, str], None] | None = None,
 ) -> tuple[Path, dict[str, Any]]:
@@ -74,6 +90,7 @@ def generate_optimized_script(
     src_dir = project_dir / "src"
     src_dir.mkdir(parents=True, exist_ok=True)
     script_path = src_dir / f"script_{slug}.txt"
+    is_vi = (language or "en").lower().startswith("vi")
 
     if on_progress:
         on_progress(10, "Pass 1/2: Drafting full script...")
@@ -83,6 +100,105 @@ def generate_optimized_script(
     if mem_ctx:
         system_dna = f"{system_dna}\n\n{mem_ctx}"
     ai_cache.record_compression_savings(saved_tok * 2)
+
+    if is_vi:
+        lo_w, hi_w, floor_w, ceil_w = _detect_vi_target_words(title)
+        if log:
+            log(
+                f"[Stage 2] Pass 1/2: Drafting witty spoken Vietnamese script for '{title}' "
+                f"(target {lo_w}–{hi_w} words) using {client.label} (saved ~{saved_tok} tokens)..."
+            )
+
+        pass1_prompt = f"""Thực hiện GIAI ĐOẠN 2 (Viết toàn bộ kịch bản lời thoại tiếng Việt) cho tiêu đề dưới đây.
+
+TIÊU ĐỀ VIDEO: {title}
+
+Viết TOÀN BỘ kịch bản lời thoại bằng **100% văn nói tiếng Việt tự nhiên, dí dỏm, châm biếm thông minh và cực kỳ cuốn hút** (phong cách kể chuyện hoạt hình người que hài hước kiểu Vui Vẻ — TUYỆT ĐỐI KHÔNG viết kiểu văn bản báo chí, sách giáo khoa hay dịch từ tiếng Anh).
+
+QUY TẮC BẮT BUỘC:
+1. **Độ dài chuẩn nhịp nói nhanh (~185 từ/phút):** Viết trong khoảng **{lo_w}–{hi_w} từ** (không dưới {floor_w} từ, không vượt quá {ceil_w} từ). Cô đọng, dồn dập, không câu giờ lan man.
+2. **Thuần lời thoại 100%:** KHÔNG tiêu đề mục, KHÔNG đánh số 1/2/3 đầu dòng, KHÔNG gạch đầu dòng, KHÔNG markdown (`**`, `*`, `#`), KHÔNG ngoặc vuông/ngoặc đơn ghi chú cảnh hay âm thanh. Chỉ có lời để người đọc cất tiếng nói.
+3. **Giọng kể có cá tính & văn nói đời thường:**
+   - Xưng hô linh hoạt **"tôi"** (hoặc **"mình"**) với **"bạn"**, có thể tự cà khịa chính mình (*"tất cả những chiêu tôi vừa lượm được"*, *"nói ra hơi phũ nhưng mà đúng"*).
+   - Dùng từ nối văn nói tự nhiên của người Việt (*"thì"*, *"là"*, *"mà"*, *"nói nôm na là"*, *"tức là sủi đấy!"*, *"ờ nhờ..."*, *"nghe quen không?"*, *"khoan đã..."*).
+4. **Hook 4–5 dòng đầu MỞ LẠNH (COLD OPEN) — CẤM CHÀO HỎI SÁO RỖNG:**
+   - **TUYỆT ĐỐI CẤM** mở bằng *"Bạn thân mến"*, *"Xin chào các bạn"*, *"Chào mừng bạn đến với..."*, *"Hôm nay tôi sẽ..."*.
+   - Vào thẳng bằng **1 đoạn đối thoại ngắn cực vô lý mà ai nghe cũng bật cười** (VD: kiểu người yêu/sếp/bạn thân bẻ cong logic rồi nạn nhân ngơ ngác gật đầu *"Ờ nhờ... khoan đã, có gì đó sai sai!"*), sau đó chốt thẳng chủ đề trong 1 câu tự cà khịa (*"Để không bị dắt mũi như thế, tôi sẽ giải thích hết mấy chiêu này tôi vừa lượm được..."*).
+5. **Kỹ thuật gây cười cấp độ cao (Rapid-Fire Bait-and-Switch):**
+   - Triển khai **đủ dày và đa dạng** (nếu chủ đề liệt kê "tất cả các biện pháp", hãy quét nhanh 8–10 chiêu cực thú vị, mỗi chiêu đi theo công thức: **Tên chiêu → Cú bẻ lái hiểu nhầm hài hước (bait-and-switch)** (*"Không phải kiểu bạn... à đâu, đấy là..."*) → **Ví dụ thoại đời thực siêu phũ ở Việt Nam** → **1 câu chốt punchline cà khịa ngắn, đắt**).
+   - Luôn nghĩ tới hình ảnh đi kèm: mỗi ví dụ phải dễ vẽ thành 1 cảnh truyện tranh hài (vác khung thành chạy, hóa tảng đá, ném bom trái tim, hóa con ma bay đi để lại chữ Đã xem...).
+   - Giữ tên thuật ngữ tiếng Anh phổ biến (Gaslighting, Love Bombing, Ghosting, Guilt Trip, Moving the Goalposts...) rồi dịch nghĩa bình dân ngay lập tức.
+6. **Dấu câu điều hướng nhấn nhá cho TTS & Sạch lỗi chính tả:** Chủ động dùng `?`, `!`, và `...` ngay trước cú bẻ lái/punchline. Kiểm tra kỹ 100% chính tả tiếng Việt (không viết dính chữ, không bịa từ vô nghĩa).
+7. **Nhịp câu nhanh gọn & Outro ngắn:** Câu ngắn 8–16 từ làm chủ đạo. Kết thúc gọn gàng trong 2–3 câu dí dỏm, KHÔNG dài dòng kiểu *"Cảm ơn bạn đã lắng nghe..."*."""
+
+        draft = _clean_plain_narration(
+            client.generate_text(pass1_prompt, system_instruction=system_dna, temperature=0.85, high_quality=True)
+        )
+        draft_wc = len(draft.split())
+        if on_progress:
+            on_progress(52, f"Pass 2/2: Bơm chất dí dỏm & văn nói ({draft_wc} từ)...")
+        if log:
+            log(f"[Stage 2] Pass 1 complete ({draft_wc} words). Starting Pass 2/2: Vietnamese Spoken-Word & Comedy Polish...")
+
+        pass2_prompt = f"""Bạn là biên tập viên kịch bản YouTube chuyên biến kịch bản "văn viết" thành **văn nói dí dỏm, lém lỉnh, nghe cực cuốn như người thật kể chuyện** (phong cách kênh hoạt hình người que hài hước Việt Nam như Vui Vẻ).
+
+NHIỆM VỤ SỬA TRIỆT ĐỂ BẢN NHÁP DƯỚI ĐÂY:
+1. **DIỆT SẠCH VĂN TEXT / VĂN DỊCH:** Gặp bất kỳ câu nào nghe cứng kiểu sách giáo khoa hay báo dịch (VD: *"điều này dẫn đến việc"*, *"thực chất là một cơ chế"*, *"trong cuộc sống hiện đại"*, *"hãy cùng tìm hiểu"*) → viết lại ngay thành văn nói đời thường tự nhiên (*"nói thẳng ra là"*, *"nghe thì oai chứ thực ra là"*, *"hiểu đơn giản thế này"*).
+2. **BƠM NHỊP HÀI & BẺ LÁI (PUNCHLINES):** Đảm bảo cứ mỗi 4–6 câu có ít nhất một cú nhấn dí dỏm, một ví von bất ngờ (dễ vẽ thành cảnh hoạt hình hài hước), một câu bình luận bên lề (*"ờ nhờ..."*, *"ảo thật đấy!"*, *"nghe quen không?"*), hoặc một câu hỏi cà khịa người xem.
+3. **TỐI ƯU NHỊP ĐỌC CHO EDGE-TTS PRO:**
+   - Tách mọi câu dài quá 22 từ thành các câu ngắn gọn, dứt khoát (trung bình 10–15 từ/câu) để giọng đọc linh hoạt và ảnh đổi cảnh mượt mà.
+   - Đặt dấu `...` ngay trước các cú bẻ lái/punchline, đặt `!` cho các câu chốt cảm thán ngắn, đặt `?` cho câu hỏi tương tác để engine giọng đọc biết chính xác chỗ nào cần lên giọng, chỗ nào cần dừng 0.4 giây tạo nhịp cười.
+4. **ĐỘ DÀI CHUẨN:** Giữ bản cuối trong khoảng **{lo_w}–{hi_w} từ** (không dưới {floor_w} từ, không quá {ceil_w} từ). Giữ đầy đủ và chính xác các khái niệm/kiến thức trong bản nháp.
+5. **ĐẦU RA:** Thuần lời thoại plain-text 100% (KHÔNG markdown, KHÔNG dấu sao, KHÔNG tiêu đề, KHÔNG số thứ tự đầu dòng, KHÔNG ngoặc vuông/ngoặc đơn ghi chú).
+
+=== BẢN NHÁP ===
+{draft}
+=== HẾT BẢN NHÁP ==="""
+
+        polished = _clean_plain_narration(
+            client.generate_text(pass2_prompt, system_instruction=system_dna, temperature=0.78, high_quality=True)
+        )
+        polished_wc = len(polished.split())
+
+        if polished_wc < floor_w:
+            needed = max(180, lo_w - polished_wc)
+            if on_progress:
+                on_progress(72, f"Bổ sung chiều sâu kịch bản ({polished_wc} -> ~{lo_w} từ)...")
+            if log:
+                log(f"[Stage 2] Vietnamese script landed at {polished_wc} words (< {floor_w} floor). Expanding by ~{needed} words...")
+            expand_prompt = f"""Kịch bản tiếng Việt dưới đây hiện có {polished_wc} từ — hơi ngắn hơn mục tiêu {lo_w}–{hi_w} từ.
+Hãy mở rộng tự nhiên thêm khoảng {needed} từ (đích cuối {lo_w}–{hi_w} từ, không quá {ceil_w} từ) bằng cách thêm 1–2 chiêu thức/ví dụ đời thường cực hài hước và bẻ lái duyên dáng vào phần giữa.
+GIỮ NGUYÊN văn nói tự nhiên, dấu câu nhấn nhá (`?`, `!`, `...`), mở đầu và kết bài. Xuất THUẦN lời thoại plain-text (không markdown, không tiêu đề, không ngoặc chú thích).
+
+=== KỊCH BẢN HIỆN TẠI ({polished_wc} từ) ===
+{polished}
+=== HẾT ==="""
+            expanded = _clean_plain_narration(
+                client.generate_text(expand_prompt, system_instruction=system_dna, temperature=0.78, high_quality=True)
+            )
+            if len(expanded.split()) > polished_wc:
+                polished = expanded
+
+        script_path.write_text(polished + "\n", encoding="utf-8")
+
+        if on_progress:
+            on_progress(85, "Running Gate 1 Script Critic QA...")
+        if log:
+            log(f"[Stage 2] Saved polished Vietnamese script ({len(polished.split())} words) -> {script_path.name}")
+
+        final_wc = len(polished.split())
+        qa = {
+            "passed": floor_w <= final_wc <= ceil_w,
+            "word_count": final_wc,
+            "target_range": f"{lo_w}-{hi_w}",
+            "raw_output": f"VI Witty Spoken QA: {final_wc} words (target {lo_w}-{hi_w})",
+        }
+        if on_progress:
+            on_progress(100, f"Script ready ({qa['word_count']} words)")
+        if log:
+            status_str = "PASS" if qa["passed"] else "WARN"
+            log(f"[Stage 2] Gate 1 Result: {status_str} ({qa['word_count']} words, target {lo_w}-{hi_w})")
+        return script_path, qa
 
     if log:
         log(

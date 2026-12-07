@@ -53,36 +53,36 @@ def distill_master_prompt(master_prompt: str, stage: StageName) -> tuple[str, in
     orig_tokens = estimate_tokens(master_prompt)
     cleaned = compress_markdown_noise(master_prompt)
 
-    # Extract reusable sections if this follows the structured Master Prompt format
+    # Extract reusable sections if this follows the structured Master Prompt format (EN or VI)
     content_dna = _extract_section(
         cleaned,
-        r"###\s*CONTENT\s*&\s*SCRIPT\s*DNA",
-        [r"###\s*PROVEN\s*VIRAL", r"###\s*VISUAL\s*STYLE", r"##\s*STAGE\s*1"],
+        r"###\s*(?:CONTENT\s*&\s*SCRIPT\s*DNA|DNA\s*NỘI\s*DUNG\s*&\s*KỊCH\s*BẢN)",
+        [r"###\s*(?:PROVEN\s*VIRAL|6\s*GÓC\s*CHỦ\s*ĐỀ)", r"###\s*(?:VISUAL\s*STYLE|DNA\s*PHONG\s*CÁCH)", r"##\s*(?:STAGE\s*1|GIAI\s*ĐOẠN\s*1)"],
     )
     viral_angles = _extract_section(
         cleaned,
-        r"###\s*PROVEN\s*VIRAL\s*TOPIC\s*ANGLES",
-        [r"###\s*VISUAL\s*STYLE", r"##\s*STAGE\s*1"],
+        r"###\s*(?:PROVEN\s*VIRAL\s*TOPIC\s*ANGLES|6\s*GÓC\s*CHỦ\s*ĐỀ)",
+        [r"###\s*(?:VISUAL\s*STYLE|DNA\s*PHONG\s*CÁCH)", r"##\s*(?:STAGE\s*1|GIAI\s*ĐOẠN\s*1)"],
     )
     visual_dna = _extract_section(
         cleaned,
-        r"###\s*VISUAL\s*STYLE\s*DNA",
-        [r"##\s*STAGE\s*1", r"##\s*STAGE\s*2"],
+        r"###\s*(?:VISUAL\s*STYLE\s*DNA|DNA\s*PHONG\s*CÁCH\s*HÌNH\s*ẢNH)",
+        [r"##\s*(?:STAGE\s*1|GIAI\s*ĐOẠN\s*1)", r"##\s*(?:STAGE\s*2|GIAI\s*ĐOẠN\s*2)"],
     )
     stage2_rules = _extract_section(
         cleaned,
-        r"\*\*SCRIPT RULES:\*\*",
-        [r"\*\*OUTPUT FORMAT:\*\*", r"##\s*STAGE\s*3"],
+        r"\*\*(?:SCRIPT\s*RULES|QUY\s*TẮC\s*KỊCH\s*BẢN):\*\*",
+        [r"\*\*(?:OUTPUT\s*FORMAT|ĐỊNH\s*DẠNG\s*ĐẦU\s*RA):\*\*", r"##\s*(?:STAGE\s*3|GIAI\s*ĐOẠN\s*3)"],
     )
     stage3_rules = _extract_section(
         cleaned,
-        r"\*\*IMAGE PROMPT RULES:\*\*",
-        [r"\*\*OUTPUT FORMAT", r"##\s*STAGE\s*4"],
+        r"\*\*(?:IMAGE\s*PROMPT\s*RULES|QUY\s*TẮC\s*VIẾT\s*IMAGE\s*PROMPT):\*\*",
+        [r"\*\*(?:OUTPUT\s*FORMAT|ĐỊNH\s*DẠNG\s*ĐẦU\s*RA)", r"##\s*(?:STAGE\s*4|GIAI\s*ĐOẠN\s*4)"],
     )
     stage4_rules = _extract_section(
         cleaned,
-        r"\*\*METADATA RULES:\*\*",
-        [r"\*\*OUTPUT FORMAT", r"##\s*OPERATOR RULES"],
+        r"\*\*(?:METADATA\s*RULES|QUY\s*TẮC\s*METADATA):\*\*",
+        [r"\*\*(?:OUTPUT\s*FORMAT|ĐỊNH\s*DẠNG\s*ĐẦU\s*RA)", r"##\s*(?:OPERATOR\s*RULES|QUY\s*TẮC\s*VẬN\s*HÀNH)"],
     )
 
     parts: list[str] = []
