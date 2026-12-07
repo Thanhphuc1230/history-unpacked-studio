@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 from concurrent.futures import ThreadPoolExecutor
 import json
+import re
 import threading
 import time
 from datetime import datetime
@@ -187,6 +188,20 @@ class PipelineOrchestrator:
             tmp.replace(sp)
         self._broadcast({"type": "state", "slug": state.slug, "state": state.model_dump()})
 
+    def _next_project_number(self) -> int:
+        """Return next sequential 1-based project number based on existing folders in projects_dir."""
+        projects_dir = get_projects_dir()
+        max_num = 0
+        dir_count = 0
+        for entry in projects_dir.iterdir():
+            if not entry.is_dir() or entry.name.startswith("."):
+                continue
+            dir_count += 1
+            m = re.match(r"^(\d+)[-_]", entry.name)
+            if m:
+                max_num = max(max_num, int(m.group(1)))
+        return max(max_num, dir_count) + 1
+
     def list_projects(self) -> list[dict[str, Any]]:
         projects_dir = get_projects_dir()
         items: list[dict[str, Any]] = []
@@ -196,10 +211,14 @@ class PipelineOrchestrator:
             try:
                 st = self.load_state(entry.name)
                 passed = sum(1 for s in st.steps.values() if s.status == StepStatus.PASSED)
+                m = re.match(r"^(\d+)[-_]", st.slug)
+                seq_num = int(m.group(1)) if m else None
                 items.append(
                     {
                         "slug": st.slug,
                         "title": st.title,
+                        "number": seq_num,
+                        "number_label": f"#{seq_num:03d}" if seq_num is not None else "",
                         "updated_at": st.updated_at,
                         "is_running": st.is_running,
                         "current_step": st.current_step,
@@ -209,7 +228,7 @@ class PipelineOrchestrator:
                 )
             except Exception:
                 continue
-        items.sort(key=lambda x: x["updated_at"], reverse=True)
+        items.sort(key=lambda x: (x["updated_at"], x["number"] or 0), reverse=True)
         return items
 
     def create_project(
@@ -224,7 +243,12 @@ class PipelineOrchestrator:
         voice_name: str | None = None,
         custom_script: str | None = None,
     ) -> ProjectState:
-        final_slug = slugify_topic(slug or title)
+        base_slug = slugify_topic(slug or title)
+        if re.match(r"^\d{2,}-", base_slug):
+            final_slug = base_slug
+        else:
+            next_num = self._next_project_number()
+            final_slug = f"{next_num:03d}-{base_slug}"
         pdir = self.project_dir(final_slug)
         (pdir / "src" / "image").mkdir(parents=True, exist_ok=True)
         (pdir / "out").mkdir(parents=True, exist_ok=True)

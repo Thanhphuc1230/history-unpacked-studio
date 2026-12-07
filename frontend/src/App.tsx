@@ -224,7 +224,14 @@ export default function App() {
                 }`}
               >
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-xs font-medium truncate">{p.title}</span>
+                  <div className="flex items-center gap-1.5 min-w-0">
+                    {p.number_label && (
+                      <span className="shrink-0 font-mono text-[10px] font-semibold px-1 py-0.5 rounded bg-stone-200/80 dark:bg-stone-700/80 text-ink dark:text-stone-200">
+                        {p.number_label}
+                      </span>
+                    )}
+                    <span className="text-xs font-medium truncate">{p.title}</span>
+                  </div>
                   <span
                     className={`shrink-0 font-mono text-[10px] ${
                       p.is_running ? "text-amber-600 font-semibold" : "text-muted"

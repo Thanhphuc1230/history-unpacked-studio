@@ -45,6 +45,8 @@ export interface ProjectState {
 export interface ProjectSummary {
   slug: string;
   title: string;
+  number?: number | null;
+  number_label?: string;
   updated_at: string;
   is_running: boolean;
   current_step?: string | null;

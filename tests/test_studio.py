@@ -337,18 +337,27 @@ def test_custom_script_import_and_atomic_recovery(tmp_path: Path, monkeypatch):
         language="en",
         custom_script=sample_script,
     )
+    assert state.slug == "001-customscripttest"
     assert state.steps["script"].status == StepStatus.PASSED
     assert state.steps["script"].progress == 100
     assert "Imported by user" in state.steps["script"].message
-    script_file = tmp_path / "customscripttest" / "src" / "script_customscripttest.txt"
+    script_file = tmp_path / "001-customscripttest" / "src" / "script_001-customscripttest.txt"
     assert script_file.exists()
     assert "You wake up before dawn." in script_file.read_text(encoding="utf-8")
 
     # Simulate truncated 0-byte pipeline_state.json -> must auto-recover instead of crashing
-    (tmp_path / "customscripttest" / "pipeline_state.json").write_text("", encoding="utf-8")
-    recovered = orch.load_state("customscripttest")
-    assert recovered.slug == "customscripttest"
+    (tmp_path / "001-customscripttest" / "pipeline_state.json").write_text("", encoding="utf-8")
+    recovered = orch.load_state("001-customscripttest")
+    assert recovered.slug == "001-customscripttest"
     assert recovered.steps["script"].status == StepStatus.PASSED
+
+    # Second project auto-increments to 002-
+    state2 = orch.create_project("Second Video Idea", language="en")
+    assert state2.slug == "002-second-video-idea"
+    listed = orch.list_projects()
+    labels = {p["slug"]: p["number_label"] for p in listed}
+    assert labels["001-customscripttest"] == "#001"
+    assert labels["002-second-video-idea"] == "#002"
 
 
 def test_parallel_stage8_and_stage9_execution(tmp_path: Path, monkeypatch):
@@ -359,7 +368,7 @@ def test_parallel_stage8_and_stage9_execution(tmp_path: Path, monkeypatch):
 
     monkeypatch.setattr("backend.pipeline.orchestrator.get_projects_dir", lambda: tmp_path)
     orch = PipelineOrchestrator()
-    orch.create_project("Parallel Test", slug="paralleltest", language="en")
+    st_par = orch.create_project("Parallel Test", slug="paralleltest", language="en")
 
     started: dict[str, float] = {}
     finished: dict[str, float] = {}
@@ -374,7 +383,7 @@ def test_parallel_stage8_and_stage9_execution(tmp_path: Path, monkeypatch):
 
     monkeypatch.setattr(PipelineOrchestrator, "_execute_step", fake_execute)
     t0 = time.monotonic()
-    orch._run_worker("paralleltest", from_step="shorts", only_step=None, stop_ev=threading.Event())
+    orch._run_worker(st_par.slug, from_step="shorts", only_step=None, stop_ev=threading.Event())
     elapsed = time.monotonic() - t0
 
     assert "shorts" in started and "audit_meta" in started
