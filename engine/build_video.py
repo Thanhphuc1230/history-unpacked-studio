@@ -749,6 +749,12 @@ def render_zoom_segments(
     seg_dir.mkdir(parents=True, exist_ok=True)
     enc_args = build_encoder_args(encoder, fps, preset, crf, stillimage=False)
 
+    # Use a crisp ~1.10x oversampled canvas (e.g. 2112x1188 for 1080p) instead of 4K 3840x2160:
+    # 3.3x fewer pixels for zoompan while preserving 100% sharp 1080p Lanczos output!
+    oversample = max(1.10, zoom_factor + 0.04)
+    zw = int(round(width * oversample / 2.0)) * 2
+    zh = int(round(height * oversample / 2.0)) * 2
+
     def render_one(item: tuple[int, Path, float]) -> Path:
         i, img_path, dur = item
         frames = max(1, int(round(dur * fps)))
@@ -759,8 +765,8 @@ def render_zoom_segments(
             z_expr = f"{zoom_factor:.6f}-({zoom_factor - 1.0:.6f})*on/{denom}"
 
         vf = (
-            f"scale=3840:2160:force_original_aspect_ratio=increase:flags=lanczos:out_color_matrix=bt709,"
-            f"crop=3840:2160,"
+            f"scale={zw}:{zh}:force_original_aspect_ratio=increase:flags=lanczos:out_color_matrix=bt709,"
+            f"crop={zw}:{zh},"
             f"zoompan=z='{z_expr}':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d={frames}:s={width}x{height}:fps={fps},"
             f"setsar=1,setparams=color_primaries=bt709:color_trc=bt709:colorspace=bt709,format=yuv420p"
         )

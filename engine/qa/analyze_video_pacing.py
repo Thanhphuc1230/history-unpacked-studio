@@ -10,7 +10,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-SLIDE_RE = re.compile(r"^(\d+)_\[(\d{2})(\d{2})\]")
+SLIDE_RE = re.compile(r"^(\d+)[_-]\[(\d{2})(\d{2})\]")
 IMAGE_EXTS = {".png", ".jpg", ".jpeg", ".webp"}
 
 
@@ -36,7 +36,8 @@ def probe_media(path: Path) -> dict:
 
 def detect_silences(audio_or_video: Path, min_dur: float = 1.2) -> list[tuple[float, float, float]]:
     cmd = [
-        "ffmpeg", "-i", str(audio_or_video),
+        "ffmpeg", "-v", "info", "-i", str(audio_or_video),
+        "-vn",
         "-af", f"silencedetect=noise=-35dB:d={min_dur}",
         "-f", "null", "-"
     ]

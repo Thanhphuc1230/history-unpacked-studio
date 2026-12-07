@@ -109,6 +109,12 @@ def process_image(
     dry_run: bool,
 ) -> tuple[bool, bool]:
     """Detect and remove watermarks in src_path, writing to dst_path. Returns (had_star, had_ai)."""
+    if not dry_run and dst_path != src_path and dst_path.is_file():
+        try:
+            if dst_path.stat().st_mtime >= src_path.stat().st_mtime and dst_path.stat().st_size > 0:
+                return False, False
+        except OSError:
+            pass
     with Image.open(src_path) as im:
         arr = np.asarray(im.convert("RGB"), dtype=np.float32).copy()
 

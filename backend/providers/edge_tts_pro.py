@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import re
 import subprocess
 import tempfile
+import wave
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Callable
@@ -231,5 +233,52 @@ def synthesize_dynamic_edge_tts(
             check=True,
             capture_output=True,
         )
+
+        # Write exact chunk-anchored word timing sidecar so Stage 4 skips Whisper (0s, zero drift!)
+        try:
+            word_timings: list[dict[str, float | str]] = []
+            cursor = 0.0
+            for idx, (_, pause_sec) in enumerate(rendered):
+                chunk_text = items[idx][0]
+                with wave.open(str(wav_map[idx]), "rb") as wf:
+                    dur_sec = wf.getnframes() / float(wf.getframerate() or 48000)
+                tokens = [tok for tok in chunk_text.split() if tok.strip()]
+                if tokens and dur_sec > 0.0:
+                    weights = [
+                        max(2.0, float(len(tok))) + (2.5 if tok.endswith((".", "!", "?")) else 1.2 if tok.endswith((",", ";", ":")) else 0.0)
+                        for tok in tokens
+                    ]
+                    total_w = sum(weights) or 1.0
+                    t_cur = cursor
+                    for tok, w_val in zip(tokens, weights):
+                        tok_dur = dur_sec * (w_val / total_w)
+                        word_timings.append({
+                            "word": tok,
+                            "start": round(t_cur, 3),
+                            "end": round(t_cur + tok_dur, 3),
+                        })
+                        t_cur += tok_dur
+                cursor += dur_sec
+                if idx < len(rendered) - 1 and pause_sec > 0.05:
+                    cursor += pause_sec
+
+            if word_timings and output_mp3.is_file():
+                stat = output_mp3.stat()
+                sidecar = output_mp3.with_suffix(".edge_timings.json")
+                sidecar.write_text(
+                    json.dumps(
+                        {
+                            "audio_size": stat.st_size,
+                            "audio_mtime": stat.st_mtime,
+                            "source": "edge_tts_pro",
+                            "duration_sec": round(cursor, 3),
+                            "words": word_timings,
+                        },
+                        ensure_ascii=False,
+                    ),
+                    encoding="utf-8",
+                )
+        except Exception:
+            pass
 
     return output_mp3

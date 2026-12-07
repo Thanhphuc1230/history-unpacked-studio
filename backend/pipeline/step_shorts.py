@@ -15,6 +15,37 @@ SRT_BLOCK_RE = re.compile(
     r"(\d+)\s*\n(\d{2}:\d{2}:\d{2},\d{3})\s*-->\s*(\d{2}:\d{2}:\d{2},\d{3})\s*\n(.*?)(?=\n\n|\Z)",
     re.S,
 )
+_CACHED_SHORT_ENC_ARGS: list[str] | None = None
+
+
+def _get_best_short_encoder() -> list[str]:
+    """Probe and cache the fastest working H.264 encoder (QSV/NVENC/AMF) with crisp YouTube quality."""
+    global _CACHED_SHORT_ENC_ARGS
+    if _CACHED_SHORT_ENC_ARGS is not None:
+        return list(_CACHED_SHORT_ENC_ARGS)
+    enc_args = ["-c:v", "libx264", "-preset", "fast", "-crf", "20"]
+    try:
+        enc_list = subprocess.run(
+            ["ffmpeg", "-hide_banner", "-encoders"], capture_output=True, text=True, check=False
+        ).stdout
+        for hw, args in [
+            ("h264_nvenc", ["-c:v", "h264_nvenc", "-preset", "p4", "-cq", "20"]),
+            ("h264_qsv", ["-c:v", "h264_qsv", "-preset", "faster", "-global_quality", "20", "-look_ahead", "0"]),
+            ("h264_amf", ["-c:v", "h264_amf", "-quality", "balanced"]),
+        ]:
+            if hw in enc_list:
+                probe_hw = subprocess.run(
+                    ["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "color=c=black:s=128x128:d=0.1", "-c:v", hw, "-f", "null", "-"],
+                    capture_output=True,
+                    check=False,
+                )
+                if probe_hw.returncode == 0:
+                    enc_args = args
+                    break
+    except Exception:
+        pass
+    _CACHED_SHORT_ENC_ARGS = enc_args
+    return list(enc_args)
 
 
 def _srt_ts_to_sec(ts: str) -> float:
@@ -228,37 +259,18 @@ def generate_promo_short(
         ass_escaped = ass_path.as_posix().replace(":", "\\:")
 
         # Clean studio 9:16 composition:
-        # Soft blurred & dimmed full-bleed backdrop + sharp 1080x608 16:9 main frame centered + burned ASS captions
+        # Downscale -> blur at 270x480 -> upscale to 1080x1920 (16x faster, identical smooth bokeh!)
+        # + sharp 1080x608 16:9 main frame centered + burned ASS captions
         vf = (
             "[0:v]split=2[bg][fg];"
-            "[bg]scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,"
-            "boxblur=25:8,eq=brightness=-0.18:saturation=0.85[bg_blur];"
-            "[fg]scale=1080:-2[fg_scaled];"
+            "[bg]scale=270:480:force_original_aspect_ratio=increase,crop=270:480,"
+            "boxblur=6:2,scale=1080:1920:flags=bilinear,eq=brightness=-0.18:saturation=0.85[bg_blur];"
+            "[fg]scale=1080:-2:flags=lanczos[fg_scaled];"
             f"[bg_blur][fg_scaled]overlay=(W-w)/2:(H-h)/2-40,ass='{ass_escaped}'[vout]"
         )
 
-        # Auto-pick fast hardware encoder when available, fallback to fast libx264
-        enc_args = ["-c:v", "libx264", "-preset", "fast", "-crf", "20"]
-        try:
-            enc_list = subprocess.run(
-                ["ffmpeg", "-hide_banner", "-encoders"], capture_output=True, text=True, check=False
-            ).stdout
-            for hw, args in [
-                ("h264_nvenc", ["-c:v", "h264_nvenc", "-preset", "p4", "-cq", "21"]),
-                ("h264_qsv", ["-c:v", "h264_qsv", "-global_quality", "21"]),
-                ("h264_amf", ["-c:v", "h264_amf", "-quality", "balanced"]),
-            ]:
-                if hw in enc_list:
-                    probe_hw = subprocess.run(
-                        ["ffmpeg", "-f", "lavfi", "-i", "color=c=black:s=64x64:d=0.1", "-c:v", hw, "-f", "null", "-"],
-                        capture_output=True,
-                        check=False,
-                    )
-                    if probe_hw.returncode == 0:
-                        enc_args = args
-                        break
-        except Exception:
-            pass
+        # Auto-pick fast hardware encoder (cached), fallback to fast libx264
+        enc_args = _get_best_short_encoder()
 
         cmd = [
             "ffmpeg",

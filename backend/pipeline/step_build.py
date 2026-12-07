@@ -41,6 +41,7 @@ def verify_ffprobe_metadata(video_path: Path) -> dict[str, Any]:
         "ffmpeg",
         "-i",
         str(video_path),
+        "-vn",
         "-af",
         "ebur128=framelog=quiet",
         "-f",

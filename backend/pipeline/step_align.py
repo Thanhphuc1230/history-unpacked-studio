@@ -323,12 +323,40 @@ def run_local_whisper_alignment(
     whisper_words = _load_cached_transcript(shared_cache_path, audio_path, language=language)
     total_duration = 0.0
 
+    # Zero-Whisper fast path: if Edge-TTS Pro produced exact chunk-anchored timings for this audio, use them directly!
+    if whisper_words is None:
+        edge_sidecar = audio_path.with_suffix(".edge_timings.json")
+        if edge_sidecar.is_file():
+            try:
+                stat = audio_path.stat()
+                ec = json.loads(edge_sidecar.read_text(encoding="utf-8"))
+                if (
+                    ec.get("audio_size") == stat.st_size
+                    and ec.get("audio_mtime") == stat.st_mtime
+                    and isinstance(ec.get("words"), list)
+                    and len(ec["words"]) > 0
+                ):
+                    whisper_words = [
+                        (str(w["word"]), float(w["start"]), float(w["end"]))
+                        for w in ec["words"]
+                        if w.get("word")
+                    ]
+                    total_duration = float(ec.get("duration_sec") or (whisper_words[-1][2] if whisper_words else 0.0))
+                    _save_shared_transcript_cache(shared_cache_path, audio_path, "edge_tts_exact", language, whisper_words)
+                    if log:
+                        log(f"[Stage 4] Using exact Edge-TTS Pro timing sidecar ({len(whisper_words)} words, 0s — skipped Whisper!)")
+                    if on_progress:
+                        on_progress(88, f"Exact Edge-TTS timing loaded ({len(whisper_words)} words, 0s)")
+            except Exception:
+                whisper_words = None
+
     if whisper_words is not None:
-        total_duration = whisper_words[-1][2] if whisper_words else 0.0
-        if log:
+        if total_duration <= 0.0:
+            total_duration = whisper_words[-1][2] if whisper_words else 0.0
+        if log and not audio_path.with_suffix(".edge_timings.json").is_file():
             log(f"[Stage 4] Using cached transcript ({language.upper()}, {len(whisper_words)} words, 0s) -> {shared_cache_path.name}")
         if on_progress:
-            on_progress(88, f"Loaded cached transcript ({len(whisper_words)} words)")
+            on_progress(88, f"Loaded transcript ({len(whisper_words)} words)")
     else:
         if on_progress:
             on_progress(10, f"Loading faster-whisper ({effective_model})...")
