@@ -21,7 +21,7 @@ from backend.providers.gemini_client import (
 )
 from backend.providers.token_optimizer import estimate_tokens
 
-GEMINI_FALLBACK_MODELS = ("gemini-3.8-flash", "gemini-2.5-flash", "gemini-2.5-flash-lite")
+GEMINI_FALLBACK_MODELS = ("gemini-3.8-flash", "gemini-3.5-flash-lite", "gemini-2.5-flash")
 
 
 def _parse_json_relaxed(raw: str) -> Any:
