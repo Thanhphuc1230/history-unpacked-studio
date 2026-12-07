@@ -21,7 +21,7 @@ from backend.providers.gemini_client import (
 )
 from backend.providers.token_optimizer import estimate_tokens
 
-GEMINI_FALLBACK_MODELS = ("gemini-3.8-flash", "gemini-2.5-flash", "gemini-3-flash-preview")
+GEMINI_FALLBACK_MODELS = ("gemini-3.8-flash", "gemini-2.5-flash", "gemini-2.5-flash-lite")
 
 
 def _parse_json_relaxed(raw: str) -> Any:
@@ -213,7 +213,9 @@ class AITextClient:
                                 break
                             time.sleep(2.5 * (attempt + 1))
                             continue
-                        if "503" in err_s or "UNAVAILABLE" in err_s or "500" in err_s:
+                        if any(k in err_s for k in ("503", "504", "500", "UNAVAILABLE", "DEADLINE_EXCEEDED", "timed out", "timeout")):
+                            if ("504" in err_s or "DEADLINE_EXCEEDED" in err_s) and "thinking_config" in cfg_try:
+                                cfg_kwargs.pop("thinking_config", None)
                             time.sleep(2.0 * (attempt + 1))
                             continue
                         if "404" in err_s or "NOT_FOUND" in err_s:
