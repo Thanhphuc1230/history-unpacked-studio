@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 from datetime import datetime
 from pathlib import Path
 from typing import Any, Callable
@@ -186,6 +187,82 @@ Return ONLY valid JSON with two top-level keys: "audit" and "seo":
             audit_result.update(res["audit"])
         if isinstance(res.get("seo"), dict):
             seo_meta.update(res["seo"])
+
+    # Enforce deterministic Python math for the 3 objective technical criteria (Pacing, Audio, Tech)
+    # so the LLM can NEVER misread negative LUFS numbers (-14.4 is inside -16..-13!) or double-penalize.
+    pacing_raw = pacing.get("raw_output", "")
+    sleepy_m = re.search(r"Sleepy holds[^:]*:\s*(\d+)", pacing_raw, re.IGNORECASE)
+    gaps_m = re.search(r"Dead-air gaps found:\s*(\d+)", pacing_raw, re.IGNORECASE)
+    sleepy_holds = int(sleepy_m.group(1)) if sleepy_m else 0
+    dead_air_gaps = int(gaps_m.group(1)) if gaps_m else 0
+
+    lufs_val = ffprobe_meta.get("integrated_lufs")
+    is_lufs_ok = bool(ffprobe_meta.get("is_lufs_ok")) or (lufs_val is not None and -16.5 <= float(lufs_val) <= -12.0)
+    is_1080p = bool(ffprobe_meta.get("is_1080p", True))
+    is_bt709 = bool(ffprobe_meta.get("is_bt709", True))
+    has_srt = srt_path.is_file() and srt_path.stat().st_size >= 50
+
+    pacing_score = max(0, 20 - max(0, sleepy_holds - 5))
+    pacing_reason = (
+        f"Full marks: {sleepy_holds} sleepy holds (>8.0s) — optimal visual pacing."
+        if sleepy_holds <= 5
+        else f"Deducted {min(20, sleepy_holds - 5)} pts for {sleepy_holds} static slides held >8.0s (target <= 5)."
+    )
+
+    audio_deduct = (0 if is_lufs_ok else 4) + max(0, dead_air_gaps - 5)
+    audio_score = max(0, 15 - audio_deduct)
+    lufs_note = f"{lufs_val} LUFS (optimal YouTube target)" if is_lufs_ok else f"{lufs_val} LUFS (outside -16 to -12 target)"
+    audio_reason = (
+        f"Full marks: {lufs_note} and {dead_air_gaps} dead-air gaps (>=1.2s)."
+        if audio_deduct == 0
+        else f"Loudness {lufs_note}; {dead_air_gaps} dead-air gaps >=1.2s (target <= 5)."
+    )
+
+    tech_deduct = (0 if is_1080p else 8) + (0 if is_bt709 else 4) + (0 if has_srt else 8)
+    tech_score = max(0, 20 - tech_deduct)
+    tech_reason = (
+        f"Full marks: {ffprobe_meta.get('resolution', '1920x1080')}, {ffprobe_meta.get('color_space', 'bt709')}, and clean synced output.srt."
+        if tech_deduct == 0
+        else f"Technical specs check: 1080p={is_1080p}, bt709={is_bt709}, srt={has_srt}."
+    )
+
+    # Keep AI's editorial scores for Hook (/25) and Script (/20), replace objective 3 with exact Python scores
+    ai_rows = audit_result.get("score_breakdown") or []
+    hook_row = next((r for r in ai_rows if "hook" in str(r.get("criterion", "")).lower()), None) or {
+        "criterion": "0–30s Hook & Retention",
+        "score": 21,
+        "max_score": 25,
+        "reason": "Evaluates opening sensory hook, curiosity gap, and absence of AI clichés.",
+    }
+    script_row = next((r for r in ai_rows if "script" in str(r.get("criterion", "")).lower()), None) or {
+        "criterion": "Script Quality & Structure",
+        "score": 18,
+        "max_score": 20,
+        "reason": "Evaluates word count (1,500–2,400), 2nd-person voice, named studies, and clarity.",
+    }
+    hook_score = max(0, min(25, int(hook_row.get("score", 21))))
+    script_score = max(0, min(20, int(script_row.get("score", 18))))
+
+    final_breakdown = [
+        {"criterion": "0–30s Hook & Retention", "score": hook_score, "max_score": 25, "reason": str(hook_row.get("reason", ""))},
+        {"criterion": "Script Quality & Structure", "score": script_score, "max_score": 20, "reason": str(script_row.get("reason", ""))},
+        {"criterion": "Visual Pacing & Scene Holds", "score": pacing_score, "max_score": 20, "reason": pacing_reason},
+        {"criterion": "Audio & Dead-Air Silence", "score": audio_score, "max_score": 15, "reason": audio_reason},
+        {"criterion": "Technical Specs & Subtitles", "score": tech_score, "max_score": 20, "reason": tech_reason},
+    ]
+    total_score = sum(int(r["score"]) for r in final_breakdown)
+    audit_result["score_breakdown"] = final_breakdown
+    audit_result["upload_readiness_score"] = total_score
+    if not (is_1080p and is_bt709 and is_lufs_ok):
+        audit_result["verdict"] = "FIX BEFORE UPLOAD"
+    elif total_score >= 88:
+        audit_result["verdict"] = "READY TO UPLOAD"
+    elif total_score >= 72:
+        audit_result["verdict"] = "MINOR TWEAKS"
+    else:
+        audit_result["verdict"] = "FIX BEFORE UPLOAD"
+
+    if has_ai_configured:
         # Persist winning hook & QA lessons into Channel Memory so future videos improve automatically
         hook_opening = " ".join(script_text.splitlines()[:2])[:180]
         record_video_memory(

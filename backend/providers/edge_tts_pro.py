@@ -48,22 +48,22 @@ def _classify_sentence_prosody(sentence: str, idx: int) -> tuple[str, str, float
 
     # Opening hook lines: slightly crisp, engaging tone
     if idx < 4:
-        return ("+3%", "+1Hz", 0.34)
+        return ("+3%", "+1Hz", 0.24)
 
     # Questions: subtle lift in pitch & slightly longer rhetorical pause
     if s.endswith("?"):
-        return ("+2%", "+2Hz", 0.45)
+        return ("+2%", "+2Hz", 0.38)
 
     # Short punchy reveal / contrast sentences ("Not even close.", "Agriculture was a trap.")
     if word_count <= 7:
-        return ("-3%", "-1Hz", 0.42)
+        return ("-3%", "-1Hz", 0.30)
 
     # Longer descriptive sentences: steady, slightly brisk flow so it doesn't drag
     if word_count >= 22:
-        return ("+4%", "+0Hz", 0.28)
+        return ("+4%", "+0Hz", 0.20)
 
     # Default calm storytelling cadence
-    return ("+1%", "+0Hz", 0.26)
+    return ("+1%", "+0Hz", 0.20)
 
 
 async def _render_sentence(text: str, voice: str, rate: str, pitch: str, out_mp3: Path) -> None:
@@ -98,7 +98,7 @@ def synthesize_dynamic_edge_tts(
                 rate, pitch = _apply_prosody_offset(rate, pitch, rate_delta, pitch_delta)
             is_para_end = s_i == len(sentences) - 1 and p_i < len(paragraphs) - 1
             if is_para_end:
-                pause = max(pause, 0.55)
+                pause = max(pause, 0.42)
 
             can_merge = (
                 bool(buf_text)
@@ -162,12 +162,19 @@ def synthesize_dynamic_edge_tts(
         if on_progress:
             on_progress(92, 100, "Mastering & stitching broadcast MP3...")
 
-        # Parallelize MP3 -> uniform 48kHz mono WAV conversion (8x faster on Windows)
+        # Parallelize MP3 -> uniform 48kHz mono WAV + trim excess digital lead/trail padding
+        # so Edge-TTS chunks never stack into >1.2s dead-air silence gaps.
         def _to_wav(item: tuple[int, Path]) -> tuple[int, Path]:
             idx, mp3_path = item
             wav_path = tmp_dir / f"w_{idx:04d}.wav"
+            trim_af = (
+                "silenceremove=start_periods=1:start_silence=0.04:start_threshold=-45dB,"
+                "areverse,"
+                "silenceremove=start_periods=1:start_silence=0.08:start_threshold=-45dB,"
+                "areverse"
+            )
             subprocess.run(
-                ["ffmpeg", "-y", "-i", str(mp3_path), "-ar", "48000", "-ac", "1", str(wav_path)],
+                ["ffmpeg", "-y", "-i", str(mp3_path), "-af", trim_af, "-ar", "48000", "-ac", "1", str(wav_path)],
                 check=True,
                 capture_output=True,
             )
