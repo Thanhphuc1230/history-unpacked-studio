@@ -82,14 +82,20 @@ def _escape_ass(text: str) -> str:
     return text.replace("\\", "\\\\").replace("{", "\\{").replace("}", "\\}")
 
 
+def _is_vietnamese_text(text: str) -> bool:
+    return bool(re.search(r"[àáạảãâầấậẩẫăằắặẳẵèéẹẻẽêềếệểễìíịỉĩòóọỏõôồốộổỗơờớợởỡùúụủũưừứựửữỳýỵỷỹđ]", text.lower()))
+
+
 def _build_short_ass(
     srt_items: list[tuple[float, float, str]],
     clip_start: float,
     clip_end: float,
     headline: str,
     out_ass: Path,
+    *,
+    is_vi: bool = False,
 ) -> None:
-    """Create crisp 1080x1920 ASS subtitle file with top curiosity banner, bold lower captions, and end CTA."""
+    """Create crisp 1080x1920 ASS subtitle file with top curiosity banner, safe-zone captions, and localized CTA."""
     clip_dur = clip_end - clip_start
     header = """[Script Info]
 ScriptType: v4.00+
@@ -100,8 +106,8 @@ WrapStyle: 2
 [V4+ Styles]
 Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
 Style: Headline,Arial,62,&H00FFFFFF,&H00FFFFFF,&H00141414,&H80000000,-1,0,0,0,100,100,0,0,1,4,0,8,70,70,220,1
-Style: Caption,Arial,58,&H00FFFFFF,&H0030C4F4,&H00121212,&H90000000,-1,0,0,0,100,100,0,0,1,5,1,2,65,65,360,1
-Style: CTA,Arial,46,&H0030C4F4,&H00FFFFFF,&H00121212,&H80000000,-1,0,0,0,100,100,0,0,1,4,0,2,60,60,180,1
+Style: Caption,Arial,54,&H00FFFFFF,&H0030C4F4,&H00121212,&H90000000,-1,0,0,0,100,100,0,0,1,5,1,2,65,65,460,1
+Style: CTA,Arial,44,&H0030C4F4,&H00FFFFFF,&H00121212,&H80000000,-1,0,0,0,100,100,0,0,1,4,0,2,60,60,320,1
 
 [Events]
 Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
@@ -111,7 +117,7 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
     events.append(
         f"Dialogue: 0,0:00:00.00,{_sec_to_ass_ts(clip_dur)},Headline,,0,0,0,,{_escape_ass(headline.upper())}"
     )
-    # Burned-in synced English captions
+    # Burned-in synced captions
     for st, en, txt in srt_items:
         if en <= clip_start or st >= clip_end:
             continue
@@ -123,10 +129,11 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
             f"Dialogue: 1,{_sec_to_ass_ts(rel_st)},{_sec_to_ass_ts(rel_en)},Caption,,0,0,0,,{_escape_ass(txt)}"
         )
 
-    # Ending CTA banner for last 4.5 seconds
+    # Ending CTA banner for last 4.5 seconds (localized + safe-zone above Shorts UI)
     cta_start = max(0.0, clip_dur - 4.5)
+    cta_text = "XEM BẢN ĐẦY ĐỦ TRÊN KÊNH NHÉ!" if is_vi else "WATCH THE FULL VIDEO ON OUR CHANNEL"
     events.append(
-        f"Dialogue: 2,{_sec_to_ass_ts(cta_start)},{_sec_to_ass_ts(clip_dur)},CTA,,0,0,0,,WATCH THE FULL VIDEO ON OUR CHANNEL"
+        f"Dialogue: 2,{_sec_to_ass_ts(cta_start)},{_sec_to_ass_ts(clip_dur)},CTA,,0,0,0,,{cta_text}"
     )
     out_ass.write_text(header + "\n".join(events) + "\n", encoding="utf-8")
 
@@ -200,6 +207,9 @@ def generate_promo_short(
     *,
     log: Callable[[str], None] | None = None,
     on_progress: Callable[[int, str], None] | None = None,
+    headline_override: str | None = None,
+    start_override: float | None = None,
+    end_override: float | None = None,
 ) -> dict[str, Any]:
     """Render a 1080x1920 vertical promo YouTube Short from out/output.mp4 + out/output.srt."""
     out_dir = project_dir / "out"
@@ -241,11 +251,19 @@ def generate_promo_short(
         settings=settings,
     )
 
+    if start_override is not None:
+        clip_info["start_sec"] = round(max(0.0, float(start_override)), 1)
+    if end_override is not None:
+        clip_info["end_sec"] = round(min(video_duration, float(end_override)), 1)
+    if headline_override:
+        clip_info["headline"] = headline_override.strip()[:55]
+
     st = clip_info["start_sec"]
     en = clip_info["end_sec"]
     dur = max(10.0, en - st)
     short_video = out_dir / "short_promo.mp4"
     short_meta_path = out_dir / "short_metadata.json"
+    is_vi = _is_vietnamese_text(title) or _is_vietnamese_text(" ".join(t for _, _, t in srt_items[:8]))
 
     if on_progress:
         on_progress(35, f"Rendering 9:16 Short ({st:.0f}s–{en:.0f}s)...")
@@ -254,19 +272,20 @@ def generate_promo_short(
 
     with tempfile.TemporaryDirectory(prefix="hu_short_") as tmp:
         ass_path = Path(tmp) / "short_captions.ass"
-        _build_short_ass(srt_items, st, en, clip_info["headline"], ass_path)
+        _build_short_ass(srt_items, st, en, clip_info["headline"], ass_path, is_vi=is_vi)
         # Escape Windows path for ffmpeg ass filter (forward slashes + escaped colon)
         ass_escaped = ass_path.as_posix().replace(":", "\\:")
 
         # Clean studio 9:16 composition:
         # Downscale -> blur at 270x480 -> upscale to 1080x1920 (16x faster, identical smooth bokeh!)
-        # + sharp 1080x608 16:9 main frame centered + burned ASS captions
+        # + dynamic 3s breathing zoom (1.00x -> 1.07x -> 1.00x) on centered 16:9 frame + burned ASS captions
         vf = (
             "[0:v]split=2[bg][fg];"
             "[bg]scale=270:480:force_original_aspect_ratio=increase,crop=270:480,"
             "boxblur=6:2,scale=1080:1920:flags=bilinear,eq=brightness=-0.18:saturation=0.85[bg_blur];"
-            "[fg]scale=1080:-2:flags=lanczos[fg_scaled];"
-            f"[bg_blur][fg_scaled]overlay=(W-w)/2:(H-h)/2-40,ass='{ass_escaped}'[vout]"
+            "[fg]scale=1200:675:flags=lanczos,"
+            "zoompan=z='1+0.07*abs(sin(PI*in/90))':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d=1:s=1080x608:fps=30[fg_scaled];"
+            f"[bg_blur][fg_scaled]overlay=(W-w)/2:(H-h)/2-70,ass='{ass_escaped}'[vout]"
         )
 
         # Auto-pick fast hardware encoder (cached), fallback to fast libx264
