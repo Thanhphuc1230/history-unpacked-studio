@@ -70,6 +70,22 @@ Managed by `backend/pipeline/orchestrator.py` (`PipelineOrchestrator`), persiste
 4. **Hardware Machine Context:** Windows 10, 4-core CPU, Intel HD Graphics 5500 (`h264_qsv` works for Shorts/short clips; long static concat can hit `Invalid FrameType:0` → auto-falls back to `libx264`), NVIDIA GT 920M (no `h264_nvenc`).
 5. **QA Auditor Negative-Number Hallucination:** LLMs misread `-14.4 LUFS` vs `-16..-13`. Always keep Pacing, Audio, and Tech scores **deterministic in Python** (`step_audit_meta.py`).
 6. **File Naming Compatibility:** Both `001-[MMSS]` (new hyphenated `h2dev_flow`) and `001_[MMSS]` (legacy) are supported across `h2dev_bridge.py`, `build_video.py`, and `analyze_video_pacing.py`.
+7. **Editorial & Educational Tone Guardrails (from `#013`):**
+   - Never overpromise (`"Tất cả"`, `"Trọn bộ"`) when covering a finite list — use exact counts (e.g. `"7 Chiêu ... Phổ Biến Nhất"`).
+   - Add nuance distinguishing normal human reactions vs repeated manipulation/control patterns; avoid mental-illness slurs/jokes (`tâm thần`, `khối u`, `lò sát sinh`, `ác ma`); always include a practical actionable takeaway at the end.
+   - For multi-item educational videos, include **1 Master Roadmap Board** early + **Chapter Pointer slides** (character pointing at the highlighted box `1..N`) before each section, and reuse the Master Board during the recap.
+8. **Google Flow / `h2dev_flow` Duplicate & Slot-Shift Guard (from `#013`):**
+   - Bulk Flow downloads can silently duplicate one image's exact bytes into another slot and shift subsequent images by ±1 slot.
+   - **Always verify before rendering:** check for **duplicate byte sizes** across `src/image/` AND generate a quick visual **contact sheet** (`PIL` grid) for new/reused batches to catch shifted slots, mismatched reused images, or Vietnamese diacritic typos (`7 CHIỀU` vs `7 CHIÊU`, `CẮT RĂNG` vs `CẮN RĂNG`) before running Stage 7.
+9. **Prompt Text & Opposite-Meaning Guard (from `#013`):**
+   - Avoid putting `no English text` on prompts that intentionally display English psychological terms (e.g., `GASLIGHTING`, `LOVE BOMBING`, `GUILT TRIP`) on a whiteboard.
+   - When a scene doesn't need text (e.g., unpaid debt, exhausted/anxious seeking therapy), explicitly specify `no text, no words, no letters, all signs blank` so Imagen never invents opposite-meaning Vietnamese signs like `"+500.000đ Đã nhận tiền!"` or `"KẾT QUẢ: SỨC KHỎE TỐT!"`.
+10. **Stale `src/image_clean/` & `Downloads` Archive Cleanup (from `#013`):**
+   - When upgrading/replacing images in an existing project, **always delete `src/image_clean/`** before Stage 7 (otherwise old v1 cleaned images linger and trigger `Non-increasing timestamp` / count-mismatch errors in `check_images.py` & `build_video.py --lint`), and archive old v1 files out of `Downloads/<slug>/` + `src/image_prompts*.txt` so `glob("image_prompts*.txt")` matches only the active file.
+11. **Subtle `"AI"` Pill Watermarks on Bright Backgrounds (from `#013`):**
+   - On cream/white backgrounds, the `"AI"` corner badge has a bright white pill (`p85_diff ≈ +9`) with dark gray text (`p10_dark ≈ 78`, `inner_std ≈ 35`), which cancel out in `mean_diff`. Fixed permanently in `engine/clean_watermarks.py` (`f9439df`).
+12. **Gemini API Model Availability & Multi-Key Pool (from `#013`):**
+   - New Google AI Studio keys return `404` for `gemini-3-flash-preview` / `gemini-2.5-flash-lite`; `GEMINI_FALLBACK_MODELS` is locked to `("gemini-3.8-flash", "gemini-3.5-flash-lite", "gemini-2.5-flash")` with round-robin + instant `429` failover across multiple keys.
 
 ---
 
