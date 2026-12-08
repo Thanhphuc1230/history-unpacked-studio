@@ -93,6 +93,7 @@ def generate_all_image_prompts(
     *,
     settings: dict[str, Any],
     language: str = "en",
+    title: str = "",
     batch_size: int = 20,
     log: Callable[[str], None] | None = None,
     on_progress: Callable[[int, str], None] | None = None,
@@ -225,9 +226,12 @@ TIMESTAMPS TO ILLUSTRATE:
     total_units = total_batches + 1  # all scene batches + 1 thumbnail job in parallel!
     max_workers = min(6, max(2, total_units))
     opening_context = "\n".join(f"[{ts}] {txt}" for ts, txt in entries[:6])
+    # Also sample core-topic beats across the middle of the script so thumbnails NEVER fixate only on a cold-open prop!
+    mid_step = max(1, len(entries) // 6)
+    topic_samples = "\n".join(f"[{ts}] {txt}" for ts, txt in entries[::mid_step][:8])
 
     if log:
-        log(f"[Stage 5] Running {total_batches} prompt batches + 2 thumbnails concurrently ({max_workers} workers)...")
+        log(f"[Stage 5] Running {total_batches} prompt batches + 4 thumbnails concurrently ({max_workers} workers)...")
 
     with ThreadPoolExecutor(max_workers=max_workers) as pool:
         batch_futures = {pool.submit(_run_batch, b_idx): ("batch", b_idx) for b_idx in range(total_batches)}
@@ -235,7 +239,8 @@ TIMESTAMPS TO ILLUSTRATE:
             _generate_thumbnail_prompts,
             client=client,
             system_instruction=system_instruction,
-            opening_context=opening_context,
+            opening_context=f"OPENING:\n{opening_context}\n\nCORE SCRIPT BEATS:\n{topic_samples}",
+            title=title,
             language=language,
             log=log,
         )
@@ -274,7 +279,7 @@ TIMESTAMPS TO ILLUSTRATE:
     if log:
         log(
             f"[Stage 5] Saved {len(all_prompts)} scene prompts + {len(thumb_prompts)} thumbnail prompts "
-            f"([THUMB01], [THUMB02]) -> {out_prompts_path.name}"
+            f"([THUMB01]–[THUMB04]) -> {out_prompts_path.name}"
         )
 
     return {
@@ -291,46 +296,56 @@ def _generate_thumbnail_prompts(
     client: AITextClient,
     system_instruction: str,
     opening_context: str,
+    title: str = "",
     language: str = "en",
     log: Callable[[str], None] | None = None,
 ) -> list[str]:
-    """Generate 2 high-CTR A/B YouTube Thumbnail prompts prefixed [THUMB01] and [THUMB02]."""
+    """Generate 4 distinct high-CTR YouTube Thumbnail options prefixed [THUMB01] through [THUMB04]."""
     if log:
-        log("[Stage 5] Generating 2 high-CTR YouTube Thumbnail prompts ([THUMB01], [THUMB02])...")
+        log("[Stage 5] Generating 4 high-CTR YouTube Thumbnail options ([THUMB01]–[THUMB04])...")
 
     eff_lock = STYLE_LOCK_VI if language == "vi" else STYLE_LOCK
     vi_thumb_rule = (
-        '\n- STRICT VIETNAMESE THUMBNAIL TEXT: All visible text on both thumbnails MUST be in VIETNAMESE WITH ACCENTS '
-        '(e.g., "BẪY TÂM LÝ", "BỊ MÓC TÚI?", "SỰ THẬT SỐC!") — NEVER use English words!'
+        '\n- STRICT VIETNAMESE THUMBNAIL TEXT: All visible text on all 4 thumbnails MUST be in VIETNAMESE WITH ACCENTS '
+        '(e.g., "BẪY TÂM LÝ", "ĐỪNG BỊ LỪA!", "SỰ THẬT SỐC!", "BẠN ĐANG BỊ ĐIỀU KHIỂN?") — NEVER use English words!'
         if language == "vi"
         else ""
     )
 
-    thumb_prompt = f"""Based on this video's opening hook, write EXACTLY 2 ultra-high-CTR YouTube Thumbnail prompts for Google Flow (Nano Banana 2.1), modeled on 2.6M-view viral educational doodle thumbnails:
-- Line 1 MUST start with `[THUMB01] ` — Concept A (Cutaway / Stark Visual Contrast, 2.6M-view style): A striking hand-drawn cross-section or before/after visual contrast (e.g., freezing blue danger outside vs warm glowing orange campfire shelter inside, or dramatic visual comparison) with GIANT BOLD BRIGHT-YELLOW (#FFD700) ALL-CAPS numbers or 2–3 explosive words with THICK BLACK OUTLINE placed cleanly in opposite corners for instant mobile readability.
-- Line 2 MUST start with `[THUMB02] ` — Concept B (Giant Top-Banner Curiosity Hook, 276K-view style): Dramatic high-contrast scene featuring our chalk-white stick figure(s) reacting in shock/wonder to the video's core mystery/method, with a MASSIVE BOLD BRIGHT-YELLOW (#FFD700) ALL-CAPS 3–4 WORD HOOK BANNER spanning the top with THICK BLACK MARKER OUTLINE.
+    thumb_prompt = f"""Based on the CORE VIDEO TITLE and script below, write EXACTLY 4 distinct ultra-high-CTR YouTube Thumbnail options for Google Flow (Nano Banana 2.1) so the creator can A/B test 4 different angles.
+
+CRITICAL TOPIC-LOCK RULE:
+- ALL 4 thumbnails MUST visually represent the MAIN TOPIC of the video title ("{title or 'the core topic'}") — DO NOT fixate on a trivial cold-open prop (like moving furniture or a pizza box) that misleads viewers about what the video is actually about!
+- Do NOT repeat the full video title on the thumbnail; use 2–4 explosive curiosity words instead.
+
+THE 4 REQUIRED ANGLES:
+- Line 1 MUST start with `[THUMB01] ` — Angle A (Core Visual Metaphor): The single most iconic visual metaphor of the video's main subject (e.g., invisible puppet strings controlling our red-haired character, or dramatic mind-trap diagram) + 2–3 GIANT BOLD BRIGHT-YELLOW (#FFD700) ALL-CAPS words with THICK BLACK OUTLINE (e.g., "MIND GAMES" / "BẪY TÂM LÝ").
+- Line 2 MUST start with `[THUMB02] ` — Angle B (Stark Split-Screen Contrast): High-contrast left-vs-right split (e.g., friendly smiling mask vs scheming shadow behind it, or Before vs After) + bold contrasting 2–3 word hook.
+- Line 3 MUST start with `[THUMB03] ` — Angle C (Shocked Wake-Up Reaction): Dramatic close-up of our red-haired character stunned / realizing the truth with wide eyes and glowing realization burst + bold 2–4 word top banner (e.g., "STOP GETTING PLAYED" / "ĐỪNG BỊ DẮT MŨI!").
+- Line 4 MUST start with `[THUMB04] ` — Angle D (Curiosity Reveal / Secret Breakdown): Intriguing visual of hidden secrets / glowing mystery icons / X-ray reveal tied directly to the core topic + punchy 2–3 word hook (e.g., "THE TRUTH" / "SỰ THẬT").
 
 RULES:
-- Every line MUST include `{STYLE_ANCHOR}` right after `[THUMB01]` / `[THUMB02]` and end with `{eff_lock}`
-- Copy the exact chalk-white circular head + spiky bright red hair + oversized round black-rimmed glasses + plain white t-shirt character lock when showing "you", or messy brown hair + brown tunic for ancient humans.
-- Keep on-thumbnail text strictly 2–4 MASSIVE ALL-CAPS words (or stark numbers) in BRIGHT YELLOW with thick black outline — NEVER long sentences or tiny text.{vi_thumb_rule}
-- Output ONLY the 2 lines, no markdown fences, no commentary.
+- Every line MUST include `{STYLE_ANCHOR}` right after `[THUMB01]`..`[THUMB04]` and end with `{eff_lock}`
+- Copy the exact chalk-white circular head + spiky bright red hair + oversized round black-rimmed glasses + plain white t-shirt character lock when showing "you".
+- Keep on-thumbnail text strictly 2–4 MASSIVE ALL-CAPS words in BRIGHT YELLOW (#FFD700) or BOLD RED with thick black outline — NEVER long sentences or tiny text.{vi_thumb_rule}
+- Output ONLY the 4 lines, no markdown fences, no commentary.
 
-VIDEO OPENING HOOK:
+VIDEO TITLE: {title or "(infer from script)"}
+SCRIPT CONTEXT:
 {opening_context}"""
 
     try:
         raw = client.generate_text(
             thumb_prompt,
             system_instruction=system_instruction,
-            temperature=0.7,
+            temperature=0.72,
             high_quality=False,
             use_cache=True,
         )
         raw = re.sub(r"^```[a-zA-Z]*\s*", "", raw.strip())
         raw = re.sub(r"\s*```$", "", raw)
         out: list[str] = []
-        for idx, tag in enumerate(("THUMB01", "THUMB02")):
+        for tag in ("THUMB01", "THUMB02", "THUMB03", "THUMB04"):
             matched = next(
                 (l.strip() for l in raw.splitlines() if l.strip().upper().startswith(f"[{tag}]")),
                 None,
@@ -344,15 +359,25 @@ VIDEO OPENING HOOK:
                 elif language == "vi" and "no english text" not in body.lower():
                     body = re.sub(r"no gradients,", "no English text, no English words, no gradients,", body, count=1, flags=re.IGNORECASE)
                 out.append(f"[{tag}] {body}")
-        if len(out) == 2:
+        if len(out) == 4:
             return out
     except Exception:
         pass
 
-    # Deterministic fallback so 2 thumbnail prompts are always produced
-    t1_txt = "BẠN CÓ BIẾT?" if language == "vi" else "HOW DID THEY SURVIVE?"
-    t2_txt = "SỰ THẬT BẤT NGỜ" if language == "vi" else "THE REAL TRUTH"
+    # Deterministic fallback so 4 thumbnail prompts are always produced
+    t1_txt = "BẪY TÂM LÝ" if language == "vi" else "MIND GAMES"
+    t2_txt = "SỰ THẬT SỐC" if language == "vi" else "THE REAL TRUTH"
+    t3_txt = "ĐỪNG BỊ LỪA!" if language == "vi" else "STOP GETTING PLAYED"
+    t4_txt = "BỊ ĐIỀU KHIỂN?" if language == "vi" else "MANIPULATED?"
+    char_lock = (
+        "a minimalist whiteboard stick-figure doodle with a large circular pure chalk-white (#FFFFFF) paper head, "
+        "small white C-shaped ears, blank white circle face without a nose, chunky spiky bright red hair swept upward, "
+        "oversized round black-rimmed glasses with small vertical black oval pupils inside the lenses, "
+        "wearing a plain flat white boxy short-sleeve t-shirt with thin black single-line ink stick arms"
+    )
     return [
-        f"[THUMB01] {STYLE_ANCHOR} dramatic close-up YouTube thumbnail composition, a minimalist whiteboard stick-figure doodle with a large circular pure chalk-white (#FFFFFF) paper head, small white C-shaped ears, blank white circle face without a nose, chunky spiky bright red hair swept upward, oversized round black-rimmed glasses with small vertical black oval pupils inside the lenses, thin expressive black eyebrows raised high in shock, wide open mouth, wearing a plain flat white boxy short-sleeve t-shirt with thin black single-line ink stick arms holding head in disbelief on a bold flat orange background with huge bold yellow hand-lettered text with thick black outline \"{t1_txt}\" centered at the top, {eff_lock}",
-        f"[THUMB02] {STYLE_ANCHOR} high-contrast split-screen YouTube thumbnail, left side dark navy night with a shocked stick figure beside a bold red arrow, right side cream background with our spiky bright red-haired stick figure in round black-rimmed glasses and white t-shirt looking amazed, huge bold yellow hand-lettered text with thick black outline \"{t2_txt}\" across the top, {eff_lock}",
+        f"[THUMB01] {STYLE_ANCHOR} dramatic YouTube thumbnail composition, {char_lock} looking shocked as glowing red puppet strings descend from a shadowy hand above, bold flat deep-blue background, huge bold bright-yellow hand-lettered text with thick black outline \"{t1_txt}\" at the top, {eff_lock}",
+        f"[THUMB02] {STYLE_ANCHOR} high-contrast split-screen YouTube thumbnail, left side bright warm cream with a smiling friendly mask, right side dark navy revealing a scheming shadowy figure behind the mask as {char_lock} gasps in shock, huge bold bright-yellow hand-lettered text with thick black outline \"{t2_txt}\" across the top, {eff_lock}",
+        f"[THUMB03] {STYLE_ANCHOR} bold close-up YouTube thumbnail, {char_lock} holding head in wide-eyed sudden realization surrounded by glowing comic lightning bolts on a bold flat orange background, huge bold bright-yellow hand-lettered text with thick black outline \"{t3_txt}\" centered at the top, {eff_lock}",
+        f"[THUMB04] {STYLE_ANCHOR} intriguing YouTube thumbnail, {char_lock} shining a giant yellow flashlight onto hidden floating secret icons on a dark indigo flat background, huge bold bright-yellow hand-lettered text with thick black outline \"{t4_txt}\" at the top, {eff_lock}",
     ]

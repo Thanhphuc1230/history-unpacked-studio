@@ -541,6 +541,7 @@ class PipelineOrchestrator:
                     src / f"image_prompts_{state.slug}.txt",
                     settings=settings,
                     language=state.language,
+                    title=state.title,
                     log=log_fn,
                     on_progress=prog_fn,
                 )

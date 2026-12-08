@@ -203,6 +203,31 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
     out_ass.write_text(header + "\n".join(events) + "\n", encoding="utf-8")
 
 
+def _snap_end_to_sentence(
+    srt_items: list[tuple[float, float, str]],
+    start_sec: float,
+    target_end: float,
+    video_duration: float,
+) -> float:
+    """Snap Short end_sec to the nearest complete sentence boundary (., !, ?) so it never cuts mid-thought."""
+    if not srt_items:
+        return min(video_duration, target_end)
+    best_en: float | None = None
+    best_dist = 999.0
+    for st, en, txt in srt_items:
+        if en <= start_sec + 18.0 or en > min(video_duration, start_sec + 59.0):
+            continue
+        clean = txt.strip()
+        if clean and clean[-1] in ".!?":
+            dist = abs(en - target_end)
+            if dist <= 7.0 and dist < best_dist:
+                best_dist = dist
+                best_en = en
+    if best_en is not None:
+        return round(min(video_duration, best_en + 0.15), 1)
+    return round(min(video_duration, target_end), 1)
+
+
 def _select_best_short_clip(
     title: str,
     srt_items: list[tuple[float, float, str]],
@@ -320,6 +345,10 @@ def generate_promo_short(
         clip_info["start_sec"] = round(max(0.0, float(start_override)), 1)
     if end_override is not None:
         clip_info["end_sec"] = round(min(video_duration, float(end_override)), 1)
+    else:
+        clip_info["end_sec"] = _snap_end_to_sentence(
+            srt_items, clip_info["start_sec"], clip_info["end_sec"], video_duration
+        )
     if headline_override:
         clip_info["headline"] = headline_override.strip()[:55]
 
@@ -341,18 +370,15 @@ def generate_promo_short(
         # Escape Windows path for ffmpeg ass filter (forward slashes + escaped colon)
         ass_escaped = ass_path.as_posix().replace(":", "\\:")
 
-        # Clean studio 9:16 composition:
-        # Downscale -> blur at 270x480 -> upscale to 1080x1920 (16x faster, identical smooth bokeh!)
-        # + dynamic motion: gentle breathing zoom (1.00x->1.14x) in first 30s, then 1.32x left-to-right icon sweep in final segment
+        # True full-bleed 9:16 vertical Shorts composition (no 16:9 letterbox bars!):
+        # Scale source to full 1920px height -> smooth dynamic crop-and-pan across the 1080x1920 vertical viewport
+        # + subtle translucent top/bottom scrims for crisp mobile readability + burned ASS safe-zone captions & CTA
         vf = (
-            "[0:v]split=2[bg][fg];"
-            "[bg]scale=270:480:force_original_aspect_ratio=increase,crop=270:480,"
-            "boxblur=6:2,scale=1080:1920:flags=bilinear,eq=brightness=-0.18:saturation=0.85[bg_blur];"
-            "[fg]scale=1280:720:flags=lanczos,"
-            "zoompan=z='if(gte(in,900),min(1.32,1.10+0.22*(in-900)/45),1+0.12*abs(sin(PI*in/90)))':"
-            "x='if(gte(in,900),(iw-iw/zoom)*min(1.0,max(0.0,(in-900)/210)),(iw-iw/zoom)*(0.5+0.25*sin(PI*in/150)))':"
-            "y='ih/2-(ih/zoom/2)':d=1:s=1080x608:fps=30[fg_scaled];"
-            f"[bg_blur][fg_scaled]overlay=(W-w)/2:(H-h)/2-70,ass='{ass_escaped}'[vout]"
+            "[0:v]scale=-2:1920:flags=lanczos,"
+            "crop=1080:1920:x='(iw-1080)*(0.45+0.25*sin(PI*t/3.2))':y=0,"
+            "drawbox=x=0:y=0:w=1080:h=340:color=black@0.32:t=fill,"
+            "drawbox=x=0:y=1340:w=1080:h=310:color=black@0.36:t=fill,"
+            f"ass='{ass_escaped}'[vout]"
         )
 
         # Auto-pick fast hardware encoder (cached), fallback to fast libx264

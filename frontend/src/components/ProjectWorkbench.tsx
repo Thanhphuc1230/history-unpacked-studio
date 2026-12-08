@@ -683,8 +683,8 @@ export const ProjectWorkbench: React.FC<Props> = ({
                 ) : (
                   <div className="p-4 rounded-md bg-paper dark:bg-graphite border border-dashed border-line dark:border-graphite-line text-center text-xs text-muted">
                     {lang === "vi"
-                      ? "2 mẫu Thumbnail ([THUMB01], [THUMB02]) sẽ tự động hiển thị tại đây sau khi đồng bộ từ Google Flow (không bao giờ lọt vào timeline video)."
-                      : "2 Thumbnail variants ([THUMB01], [THUMB02]) will appear here once synced from Google Flow (automatically separated from video scenes)."}
+                      ? "4 mẫu Thumbnail ([THUMB01]–[THUMB04]) sẽ tự động hiển thị tại đây sau khi đồng bộ từ Google Flow (không bao giờ lọt vào timeline video)."
+                      : "4 Thumbnail variants ([THUMB01]–[THUMB04]) will appear here once synced from Google Flow (automatically separated from video scenes)."}
                   </div>
                 )}
               </div>
