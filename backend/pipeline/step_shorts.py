@@ -101,13 +101,13 @@ def _build_short_ass(
 ScriptType: v4.00+
 PlayResX: 1080
 PlayResY: 1920
-WrapStyle: 2
+WrapStyle: 0
 
 [V4+ Styles]
 Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
 Style: Headline,Arial,62,&H00FFFFFF,&H00FFFFFF,&H00141414,&H80000000,-1,0,0,0,100,100,0,0,1,4,0,8,70,70,220,1
-Style: Caption,Arial,54,&H00FFFFFF,&H0030C4F4,&H00121212,&H90000000,-1,0,0,0,100,100,0,0,1,5,1,2,65,65,460,1
-Style: CTA,Arial,44,&H0030C4F4,&H00FFFFFF,&H00121212,&H80000000,-1,0,0,0,100,100,0,0,1,4,0,2,60,60,320,1
+Style: Caption,Arial,48,&H00FFFFFF,&H0030C4F4,&H00121212,&H90000000,-1,0,0,0,100,100,0,0,1,5,1,2,85,85,430,1
+Style: CTA,Arial,44,&H0030C4F4,&H00FFFFFF,&H00121212,&H80000000,-1,0,0,0,100,100,0,0,1,4,0,2,60,60,300,1
 
 [Events]
 Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
