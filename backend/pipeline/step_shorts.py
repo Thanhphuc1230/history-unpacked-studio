@@ -86,6 +86,66 @@ def _is_vietnamese_text(text: str) -> bool:
     return bool(re.search(r"[àáạảãâầấậẩẫăằắặẳẵèéẹẻẽêềếệểễìíịỉĩòóọỏõôồốộổỗơờớợởỡùúụủũưừứựửữỳýỵỷỹđ]", text.lower()))
 
 
+def _split_short_caption_chunks(
+    rel_st: float,
+    rel_en: float,
+    text: str,
+    *,
+    max_words: int = 8,
+    max_chars: int = 44,
+) -> list[tuple[float, float, str]]:
+    """Split long SRT lines into snappy 1-2 line Shorts caption beats (~1.5-2.5s each)."""
+    clean = " ".join(text.split())
+    if not clean:
+        return []
+    words = clean.split(" ")
+    if len(words) <= max_words and len(clean) <= max_chars:
+        return [(rel_st, rel_en, clean)]
+
+    # First split on natural clause punctuation (, : ; —) then pack into balanced short chunks
+    clauses = [c.strip() for c in re.split(r"(?<=[,:;—?!])\s+", clean) if c.strip()]
+    chunks: list[str] = []
+    cur = ""
+    for clause in clauses:
+        c_words = clause.split(" ")
+        if len(c_words) > max_words or len(clause) > max_chars:
+            if cur:
+                chunks.append(cur)
+                cur = ""
+            buf: list[str] = []
+            for w in c_words:
+                cand = " ".join(buf + [w])
+                if buf and (len(buf) + 1 > max_words or len(cand) > max_chars):
+                    chunks.append(" ".join(buf))
+                    buf = [w]
+                else:
+                    buf.append(w)
+            if buf:
+                cur = " ".join(buf)
+        else:
+            cand = f"{cur} {clause}".strip() if cur else clause
+            if cur and (len(cand.split(" ")) > max_words or len(cand) > max_chars):
+                chunks.append(cur)
+                cur = clause
+            else:
+                cur = cand
+    if cur:
+        chunks.append(cur)
+
+    # Distribute duration proportionally by character length
+    total_chars = max(1, sum(len(c) for c in chunks))
+    total_dur = max(0.2, rel_en - rel_st)
+    out: list[tuple[float, float, str]] = []
+    cursor = rel_st
+    for idx, ch in enumerate(chunks):
+        frac = len(ch) / total_chars
+        end_t = rel_en if idx == len(chunks) - 1 else min(rel_en, cursor + total_dur * frac)
+        if end_t - cursor >= 0.15:
+            out.append((cursor, end_t, ch))
+        cursor = end_t
+    return out
+
+
 def _build_short_ass(
     srt_items: list[tuple[float, float, str]],
     clip_start: float,
@@ -95,7 +155,7 @@ def _build_short_ass(
     *,
     is_vi: bool = False,
 ) -> None:
-    """Create crisp 1080x1920 ASS subtitle file with top curiosity banner, safe-zone captions, and localized CTA."""
+    """Create crisp 1080x1920 ASS subtitle file with top banner, snappy 1-2 line captions, and uncluttered end CTA."""
     clip_dur = clip_end - clip_start
     header = """[Script Info]
 ScriptType: v4.00+
@@ -106,8 +166,8 @@ WrapStyle: 0
 [V4+ Styles]
 Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
 Style: Headline,Arial,62,&H00FFFFFF,&H00FFFFFF,&H00141414,&H80000000,-1,0,0,0,100,100,0,0,1,4,0,8,70,70,220,1
-Style: Caption,Arial,48,&H00FFFFFF,&H0030C4F4,&H00121212,&H90000000,-1,0,0,0,100,100,0,0,1,5,1,2,85,85,430,1
-Style: CTA,Arial,44,&H0030C4F4,&H00FFFFFF,&H00121212,&H80000000,-1,0,0,0,100,100,0,0,1,4,0,2,60,60,300,1
+Style: Caption,Arial,52,&H00FFFFFF,&H0030C4F4,&H00121212,&H90000000,-1,0,0,0,100,100,0,0,1,5,1,2,85,85,430,1
+Style: CTA,Arial,48,&H0030C4F4,&H00FFFFFF,&H00121212,&H80000000,-1,0,0,0,100,100,0,0,1,5,1,2,70,70,410,1
 
 [Events]
 Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
@@ -117,20 +177,25 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
     events.append(
         f"Dialogue: 0,0:00:00.00,{_sec_to_ass_ts(clip_dur)},Headline,,0,0,0,,{_escape_ass(headline.upper())}"
     )
-    # Burned-in synced captions
+
+    # Dedicated clean CTA window in the final 2.5 seconds (hide captions during CTA so lower third is uncluttered)
+    cta_start = max(0.0, clip_dur - 2.5)
+    cap_cutoff = max(0.0, cta_start - 0.08)
+
+    # Burned-in synced short 1-2 line captions
     for st, en, txt in srt_items:
         if en <= clip_start or st >= clip_end:
             continue
         rel_st = max(0.0, st - clip_start)
-        rel_en = min(clip_dur, en - clip_start)
+        rel_en = min(cap_cutoff, en - clip_start)
         if rel_en - rel_st < 0.15:
             continue
-        events.append(
-            f"Dialogue: 1,{_sec_to_ass_ts(rel_st)},{_sec_to_ass_ts(rel_en)},Caption,,0,0,0,,{_escape_ass(txt)}"
-        )
+        for c_st, c_en, c_txt in _split_short_caption_chunks(rel_st, rel_en, txt):
+            events.append(
+                f"Dialogue: 1,{_sec_to_ass_ts(c_st)},{_sec_to_ass_ts(c_en)},Caption,,0,0,0,,{_escape_ass(c_txt)}"
+            )
 
-    # Ending CTA banner for last 4.5 seconds (localized + safe-zone above Shorts UI)
-    cta_start = max(0.0, clip_dur - 4.5)
+    # Ending CTA banner in dedicated clean safe zone (no overlapping captions!)
     cta_text = "XEM BẢN ĐẦY ĐỦ TRÊN KÊNH NHÉ!" if is_vi else "WATCH THE FULL VIDEO ON OUR CHANNEL"
     events.append(
         f"Dialogue: 2,{_sec_to_ass_ts(cta_start)},{_sec_to_ass_ts(clip_dur)},CTA,,0,0,0,,{cta_text}"
@@ -278,13 +343,13 @@ def generate_promo_short(
 
         # Clean studio 9:16 composition:
         # Downscale -> blur at 270x480 -> upscale to 1080x1920 (16x faster, identical smooth bokeh!)
-        # + dynamic 3s breathing zoom (1.00x -> 1.07x -> 1.00x) on centered 16:9 frame + burned ASS captions
+        # + crisp slow push-in zoom (1.00x -> 1.14x) + subtle horizontal drift on centered 16:9 frame + burned ASS captions
         vf = (
             "[0:v]split=2[bg][fg];"
             "[bg]scale=270:480:force_original_aspect_ratio=increase,crop=270:480,"
             "boxblur=6:2,scale=1080:1920:flags=bilinear,eq=brightness=-0.18:saturation=0.85[bg_blur];"
-            "[fg]scale=1200:675:flags=lanczos,"
-            "zoompan=z='1+0.07*abs(sin(PI*in/90))':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d=1:s=1080x608:fps=30[fg_scaled];"
+            "[fg]scale=1280:720:flags=lanczos,"
+            "zoompan=z='1+0.14*abs(sin(PI*in/105))':x='(iw-iw/zoom)*(0.5+0.35*sin(PI*in/150))':y='ih/2-(ih/zoom/2)':d=1:s=1080x608:fps=30[fg_scaled];"
             f"[bg_blur][fg_scaled]overlay=(W-w)/2:(H-h)/2-70,ass='{ass_escaped}'[vout]"
         )
 
