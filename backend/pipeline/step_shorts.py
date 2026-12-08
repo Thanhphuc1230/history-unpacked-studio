@@ -146,6 +146,39 @@ def _split_short_caption_chunks(
     return out
 
 
+def _synthesize_cta_voice(cta_spoken: str, voice_name: str, out_mp3: Path) -> float:
+    """Synthesize a crisp ~3s spoken CTA clip via Edge-TTS and return its duration in seconds (0 on failure)."""
+    try:
+        import asyncio
+        import edge_tts
+
+        async def _gen() -> None:
+            comm = edge_tts.Communicate(cta_spoken, voice_name, rate="+6%")
+            await comm.save(str(out_mp3))
+
+        asyncio.run(_gen())
+        if not out_mp3.exists() or out_mp3.stat().st_size < 1000:
+            return 0.0
+        probe = subprocess.run(
+            [
+                "ffprobe",
+                "-v",
+                "error",
+                "-show_entries",
+                "format=duration",
+                "-of",
+                "default=noprint_wrappers=1:nokey=1",
+                str(out_mp3),
+            ],
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        return max(0.0, float(probe.stdout.strip()))
+    except Exception:
+        return 0.0
+
+
 def _build_short_ass(
     srt_items: list[tuple[float, float, str]],
     clip_start: float,
@@ -154,9 +187,11 @@ def _build_short_ass(
     out_ass: Path,
     *,
     is_vi: bool = False,
+    cta_tail_dur: float = 0.0,
 ) -> None:
-    """Create crisp 1080x1920 ASS subtitle file with top banner, snappy 1-2 line captions, and uncluttered end CTA."""
+    """Create crisp 1080x1920 ASS subtitle file with top banner, full-sentence 1-2 line captions, and post-sentence CTA."""
     clip_dur = clip_end - clip_start
+    total_dur = clip_dur + cta_tail_dur
     header = """[Script Info]
 ScriptType: v4.00+
 PlayResX: 1080
@@ -165,22 +200,26 @@ WrapStyle: 0
 
 [V4+ Styles]
 Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
-Style: Headline,Arial,62,&H00FFFFFF,&H00FFFFFF,&H00141414,&H80000000,-1,0,0,0,100,100,0,0,1,4,0,8,70,70,220,1
-Style: Caption,Arial,52,&H00FFFFFF,&H0030C4F4,&H00121212,&H90000000,-1,0,0,0,100,100,0,0,1,5,1,2,85,85,430,1
-Style: CTA,Arial,48,&H0030C4F4,&H00FFFFFF,&H00121212,&H80000000,-1,0,0,0,100,100,0,0,1,5,1,2,70,70,480,1
+Style: Headline,Arial,62,&H00141414,&H00141414,&H00FFFFFF,&H00000000,-1,0,0,0,100,100,0,0,1,4,0,8,65,65,250,1
+Style: Caption,Arial,52,&H00FFFFFF,&H0030C4F4,&H00141414,&H90000000,-1,0,0,0,100,100,0,0,1,5,1,2,80,80,430,1
+Style: CTA,Arial,50,&H0000D7FF,&H00FFFFFF,&H00141414,&H80000000,-1,0,0,0,100,100,0,0,1,6,1,2,70,70,430,1
 
 [Events]
 Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
 """
     events: list[str] = []
-    # Persistent top curiosity headline
+    # Persistent top curiosity headline (runs through entire Short including CTA tail)
     events.append(
-        f"Dialogue: 0,0:00:00.00,{_sec_to_ass_ts(clip_dur)},Headline,,0,0,0,,{_escape_ass(headline.upper())}"
+        f"Dialogue: 0,0:00:00.00,{_sec_to_ass_ts(total_dur)},Headline,,0,0,0,,{_escape_ass(headline.upper())}"
     )
 
-    # Dedicated clean CTA window in the final 2.4s with a 0.65s caption-free breathing gap before CTA
-    cta_start = max(0.0, clip_dur - 2.4)
-    cap_cutoff = max(0.0, cta_start - 0.65)
+    # When a dedicated CTA tail is appended, NEVER truncate captions early; otherwise leave 2.4s window at end
+    if cta_tail_dur >= 1.5:
+        cap_cutoff = clip_dur
+        cta_start = clip_dur + 0.12
+    else:
+        cta_start = max(0.0, clip_dur - 2.4)
+        cap_cutoff = max(0.0, cta_start - 0.65)
 
     # Burned-in synced short 1-2 line captions
     for st, en, txt in srt_items:
@@ -195,10 +234,10 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
                 f"Dialogue: 1,{_sec_to_ass_ts(c_st)},{_sec_to_ass_ts(c_en)},Caption,,0,0,0,,{_escape_ass(c_txt)}"
             )
 
-    # Ending CTA banner in dedicated clean safe zone (no overlapping captions!)
+    # Ending CTA banner in dedicated clean safe zone (never overlaps spoken captions!)
     cta_text = "XEM BẢN ĐẦY ĐỦ TRÊN KÊNH NHÉ!" if is_vi else "WATCH THE FULL VIDEO ON OUR CHANNEL"
     events.append(
-        f"Dialogue: 2,{_sec_to_ass_ts(cta_start)},{_sec_to_ass_ts(clip_dur)},CTA,,0,0,0,,{cta_text}"
+        f"Dialogue: 2,{_sec_to_ass_ts(cta_start)},{_sec_to_ass_ts(total_dur)},CTA,,0,0,0,,{cta_text}"
     )
     out_ass.write_text(header + "\n".join(events) + "\n", encoding="utf-8")
 
@@ -365,57 +404,129 @@ def generate_promo_short(
         log(f"[Stage 8] Rendering 9:16 Promo Short ({st:.1f}s -> {en:.1f}s, {dur:.1f}s): '{clip_info['headline']}'")
 
     with tempfile.TemporaryDirectory(prefix="hu_short_") as tmp:
-        ass_path = Path(tmp) / "short_captions.ass"
-        _build_short_ass(srt_items, st, en, clip_info["headline"], ass_path, is_vi=is_vi)
+        tmp_path = Path(tmp)
+        ass_path = tmp_path / "short_captions.ass"
+        cta_mp3 = tmp_path / "cta_voice.mp3"
+
+        # Synthesize spoken CTA tail using matching language voice so Short ends with a crisp voice CTA!
+        cta_spoken = (
+            "Muốn xem trọn bộ các chiêu còn lại? Xem bản đầy đủ trên kênh mình nhé!"
+            if is_vi
+            else "Want to see the rest of the tactics? Watch the full video on my channel!"
+        )
+        voice_name = (
+            str(settings.get("vi_voice_name") or "vi-VN-NamMinhNeural")
+            if is_vi
+            else str(settings.get("voice_name") or "en-US-AndrewMultilingualNeural")
+        )
+        cta_voice_dur = _synthesize_cta_voice(cta_spoken, voice_name, cta_mp3)
+        cta_tail_dur = round(cta_voice_dur + 0.55, 2) if cta_voice_dur > 0.5 else 0.0
+
+        _build_short_ass(
+            srt_items,
+            st,
+            en,
+            clip_info["headline"],
+            ass_path,
+            is_vi=is_vi,
+            cta_tail_dur=cta_tail_dur,
+        )
         # Escape Windows path for ffmpeg ass filter (forward slashes + escaped colon)
         ass_escaped = ass_path.as_posix().replace(":", "\\:")
 
-        # True full-bleed 9:16 vertical Shorts composition (no 16:9 letterbox bars!):
-        # Scale source to full 1920px height -> smooth dynamic crop-and-pan across the 1080x1920 vertical viewport
-        # + subtle translucent top/bottom scrims for crisp mobile readability + burned ASS safe-zone captions & CTA
-        vf = (
-            "[0:v]scale=-2:1920:flags=lanczos,"
-            "crop=1080:1920:x='(iw-1080)*(0.45+0.25*sin(PI*t/3.2))':y=0,"
-            "drawbox=x=0:y=0:w=1080:h=340:color=black@0.32:t=fill,"
-            "drawbox=x=0:y=1340:w=1080:h=310:color=black@0.36:t=fill,"
-            f"ass='{ass_escaped}'[vout]"
-        )
-
-        # Auto-pick fast hardware encoder (cached), fallback to fast libx264
+        # Clean native vertical doodle comic-panel composition (ZERO cropped text, ZERO muddy blur bars!):
+        # Full-width 1080x608 art centered on matching warm cream sketchbook canvas (#F5F1E6) with crisp 4px dark frame
+        # + gentle 4% breathing zoom (never clips edge text!) + optional appended spoken CTA tail
+        tpad_expr = f",tpad=stop_mode=clone:stop_duration={cta_tail_dur:.2f}" if cta_tail_dur > 0 else ""
         enc_args = _get_best_short_encoder()
 
-        cmd = [
-            "ffmpeg",
-            "-y",
-            "-ss",
-            f"{st:.2f}",
-            "-t",
-            f"{dur:.2f}",
-            "-i",
-            str(main_video),
-            "-filter_complex",
-            vf,
-            "-map",
-            "[vout]",
-            "-map",
-            "0:a:0",
-            *enc_args,
-            "-pix_fmt",
-            "yuv420p",
-            "-colorspace",
-            "bt709",
-            "-color_primaries",
-            "bt709",
-            "-color_trc",
-            "bt709",
-            "-c:a",
-            "aac",
-            "-b:a",
-            "192k",
-            "-movflags",
-            "+faststart",
-            str(short_video),
-        ]
+        if cta_tail_dur > 0 and cta_mp3.exists():
+            vf = (
+                f"[0:v]scale=1134:638:flags=lanczos,"
+                f"zoompan=z='1+0.04*abs(sin(PI*in/90))':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d=1:s=1064x600:fps=30,"
+                f"pad=1072:608:4:4:color=#1E1E1E,"
+                f"pad=1080:1920:4:580:color=#F5F1E6{tpad_expr},"
+                f"ass='{ass_escaped}'[vout];"
+                f"[0:a]aformat=sample_rates=48000:channel_layouts=stereo[a0];"
+                f"anullsrc=r=48000:cl=stereo:d=0.30[asil];"
+                f"[1:a]aformat=sample_rates=48000:channel_layouts=stereo,volume=1.15[a1];"
+                f"[a0][asil][a1]concat=n=3:v=0:a=1[aout]"
+            )
+            cmd = [
+                "ffmpeg",
+                "-y",
+                "-ss",
+                f"{st:.2f}",
+                "-t",
+                f"{dur:.2f}",
+                "-i",
+                str(main_video),
+                "-i",
+                str(cta_mp3),
+                "-filter_complex",
+                vf,
+                "-map",
+                "[vout]",
+                "-map",
+                "[aout]",
+                *enc_args,
+                "-pix_fmt",
+                "yuv420p",
+                "-colorspace",
+                "bt709",
+                "-color_primaries",
+                "bt709",
+                "-color_trc",
+                "bt709",
+                "-c:a",
+                "aac",
+                "-b:a",
+                "192k",
+                "-shortest",
+                "-movflags",
+                "+faststart",
+                str(short_video),
+            ]
+        else:
+            vf = (
+                f"[0:v]scale=1134:638:flags=lanczos,"
+                f"zoompan=z='1+0.04*abs(sin(PI*in/90))':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d=1:s=1064x600:fps=30,"
+                f"pad=1072:608:4:4:color=#1E1E1E,"
+                f"pad=1080:1920:4:580:color=#F5F1E6,"
+                f"ass='{ass_escaped}'[vout]"
+            )
+            cmd = [
+                "ffmpeg",
+                "-y",
+                "-ss",
+                f"{st:.2f}",
+                "-t",
+                f"{dur:.2f}",
+                "-i",
+                str(main_video),
+                "-filter_complex",
+                vf,
+                "-map",
+                "[vout]",
+                "-map",
+                "0:a:0",
+                *enc_args,
+                "-pix_fmt",
+                "yuv420p",
+                "-colorspace",
+                "bt709",
+                "-color_primaries",
+                "bt709",
+                "-color_trc",
+                "bt709",
+                "-c:a",
+                "aac",
+                "-b:a",
+                "192k",
+                "-movflags",
+                "+faststart",
+                str(short_video),
+            ]
         proc = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace")
         if proc.returncode != 0:
             raise RuntimeError(f"FFmpeg Short render failed:\n{proc.stderr[-600:]}")
