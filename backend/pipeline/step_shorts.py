@@ -167,7 +167,7 @@ WrapStyle: 0
 Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
 Style: Headline,Arial,62,&H00FFFFFF,&H00FFFFFF,&H00141414,&H80000000,-1,0,0,0,100,100,0,0,1,4,0,8,70,70,220,1
 Style: Caption,Arial,52,&H00FFFFFF,&H0030C4F4,&H00121212,&H90000000,-1,0,0,0,100,100,0,0,1,5,1,2,85,85,430,1
-Style: CTA,Arial,48,&H0030C4F4,&H00FFFFFF,&H00121212,&H80000000,-1,0,0,0,100,100,0,0,1,5,1,2,70,70,410,1
+Style: CTA,Arial,48,&H0030C4F4,&H00FFFFFF,&H00121212,&H80000000,-1,0,0,0,100,100,0,0,1,5,1,2,70,70,480,1
 
 [Events]
 Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
@@ -178,9 +178,9 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
         f"Dialogue: 0,0:00:00.00,{_sec_to_ass_ts(clip_dur)},Headline,,0,0,0,,{_escape_ass(headline.upper())}"
     )
 
-    # Dedicated clean CTA window in the final 2.5 seconds (hide captions during CTA so lower third is uncluttered)
-    cta_start = max(0.0, clip_dur - 2.5)
-    cap_cutoff = max(0.0, cta_start - 0.08)
+    # Dedicated clean CTA window in the final 2.4s with a 0.65s caption-free breathing gap before CTA
+    cta_start = max(0.0, clip_dur - 2.4)
+    cap_cutoff = max(0.0, cta_start - 0.65)
 
     # Burned-in synced short 1-2 line captions
     for st, en, txt in srt_items:
@@ -343,13 +343,15 @@ def generate_promo_short(
 
         # Clean studio 9:16 composition:
         # Downscale -> blur at 270x480 -> upscale to 1080x1920 (16x faster, identical smooth bokeh!)
-        # + crisp slow push-in zoom (1.00x -> 1.14x) + subtle horizontal drift on centered 16:9 frame + burned ASS captions
+        # + dynamic motion: gentle breathing zoom (1.00x->1.14x) in first 30s, then 1.32x left-to-right icon sweep in final segment
         vf = (
             "[0:v]split=2[bg][fg];"
             "[bg]scale=270:480:force_original_aspect_ratio=increase,crop=270:480,"
             "boxblur=6:2,scale=1080:1920:flags=bilinear,eq=brightness=-0.18:saturation=0.85[bg_blur];"
             "[fg]scale=1280:720:flags=lanczos,"
-            "zoompan=z='1+0.14*abs(sin(PI*in/105))':x='(iw-iw/zoom)*(0.5+0.35*sin(PI*in/150))':y='ih/2-(ih/zoom/2)':d=1:s=1080x608:fps=30[fg_scaled];"
+            "zoompan=z='if(gte(in,900),min(1.32,1.10+0.22*(in-900)/45),1+0.12*abs(sin(PI*in/90)))':"
+            "x='if(gte(in,900),(iw-iw/zoom)*min(1.0,max(0.0,(in-900)/210)),(iw-iw/zoom)*(0.5+0.25*sin(PI*in/150)))':"
+            "y='ih/2-(ih/zoom/2)':d=1:s=1080x608:fps=30[fg_scaled];"
             f"[bg_blur][fg_scaled]overlay=(W-w)/2:(H-h)/2-70,ass='{ass_escaped}'[vout]"
         )
 
