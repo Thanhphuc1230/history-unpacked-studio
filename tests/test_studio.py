@@ -639,3 +639,32 @@ def test_stage9_dual_ai_audit_and_prebuild_image_guard(tmp_path: Path, monkeypat
     assert res["audit"]["upload_readiness_score"] > 0
     assert len(res["seo"]["thumbnail_texts"]) == 3
     assert len(res["seo"]["hashtags"]) >= 1
+
+
+def test_high_ctr_doodle_thumbnail_prompts_vi_and_en():
+    from backend.pipeline.step_prompts import _generate_thumbnail_prompts
+
+    class DummyClient:
+        def generate_text(self, *args, **kwargs):
+            raise RuntimeError("trigger deterministic fallback")
+
+    vi_thumbs = _generate_thumbnail_prompts(
+        client=DummyClient(),
+        system_instruction="",
+        opening_context="Mất ngủ lúc 2 giờ sáng",
+        title="Vì Sao 2 Giờ Sáng Não Không Cho Bạn Ngủ?",
+        language="vi",
+    )
+    en_thumbs = _generate_thumbnail_prompts(
+        client=DummyClient(),
+        system_instruction="",
+        opening_context="Sleeping next to bears in Ice Age",
+        title="Why Ancient Humans Slept Right Next to Bears",
+        language="en",
+    )
+    assert len(vi_thumbs) == 4 and len(en_thumbs) == 4
+    assert all("punchy clickable YouTube thumbnail style" in t for t in vi_thumbs + en_thumbs)
+    assert all("clean open upper space for bold text" in t for t in vi_thumbs + en_thumbs)
+    assert any("KHÔNG NGỦ ĐƯỢC?" in t for t in vi_thumbs)
+    assert any("NO SLEEP?" in t for t in en_thumbs)
+    assert all("no English text" in t for t in vi_thumbs)

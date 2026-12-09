@@ -284,3 +284,12 @@ Rồi dừng lại.
 - Nếu người dùng dán kịch bản timestamp có **ít hơn 20 dòng timestamp**, phản hồi chính xác: `"Bản này có vẻ chưa đầy đủ — một video dài 7–12 phút thường có khoảng 80–140 dòng timestamp. Vui lòng dán toàn bộ bản transcript kèm timestamp."`
 - Luôn xuất image prompts theo đúng thứ tự thời gian của timestamp.
 - Nếu người dùng yêu cầu làm lại một giai đoạn bất kỳ, chỉ làm lại đúng giai đoạn đó rồi quay lại trạng thái chờ.
+
+
+---
+
+### MẪU PROMPT THUMBNAIL TIẾNG VIỆT (Giải trí ngắn / Đời thường / Nghe phát hiểu ngay)
+
+```text
+Hand-drawn 2D doodle cartoon animation, flat solid colors, bold black hand-drawn outlines, slightly wobbly imperfect marker lines, high-impact YouTube thumbnail composition with clean open upper space for bold text, [SCENE ACTION & RELATABLE TWIST IN ENGLISH — e.g. a stick-figure character lying wide awake in bed with dark tired eye bags while a tiny glowing red stick-figure inside a thought bubble screams with a megaphone], exaggerated funny facial expressions, large bold yellow ALL-CAPS Vietnamese text with thick black outline at the top center reading "[1-3 SHORT VIETNAMESE WORDS IN CAPS — e.g. KHÔNG NGỦ ĐƯỢC? / AI LÀM THẾ? / TOANG RỒI? / VÌ SAO LẠ?]", clean flat solid background colors, chalk-white paper circular heads, minimalist stick-figure doodle proportions, thin black ink stick limbs, no gradients, no drop shadows, no photographic textures, no photorealism, no 3D render, no realistic faces, no anime, 16:9 widescreen, punchy clickable YouTube thumbnail style.
+```

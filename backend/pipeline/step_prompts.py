@@ -304,30 +304,42 @@ def _generate_thumbnail_prompts(
     if log:
         log("[Stage 5] Generating 4 high-CTR YouTube Thumbnail options ([THUMB01]–[THUMB04])...")
 
-    eff_lock = STYLE_LOCK_VI if language == "vi" else STYLE_LOCK
-    vi_thumb_rule = (
-        '\n- STRICT VIETNAMESE THUMBNAIL TEXT: All visible text on all 4 thumbnails MUST be in VIETNAMESE WITH ACCENTS '
-        '(e.g., "BẪY TÂM LÝ", "ĐỪNG BỊ LỪA!", "SỰ THẬT SỐC!", "BẠN ĐANG BỊ ĐIỀU KHIỂN?") — NEVER use English words!'
+    eff_lock = (
+        "chalk-white paper circular heads, minimalist stick-figure doodle proportions, thin black ink stick limbs, "
+        "only the specified Vietnamese text appears, all other signs blank, no English text, no English words, "
+        "no gradients, no drop shadows, no photographic textures, no photorealism, no 3D render, "
+        "no realistic faces, no anime, 16:9 widescreen, punchy clickable YouTube thumbnail style."
         if language == "vi"
-        else ""
+        else "chalk-white paper circular heads, minimalist stick-figure doodle proportions, thin black ink stick limbs, "
+        "no gradients, no drop shadows, no photographic textures, no photorealism, no 3D render, "
+        "no realistic faces, no anime, 16:9 widescreen, punchy clickable YouTube thumbnail style."
+    )
+    vi_thumb_rule = (
+        '\n- STRICT VIETNAMESE THUMBNAIL TEXT: All visible text on all 4 thumbnails MUST be 1–3 SHORT VIETNAMESE ALL-CAPS WORDS '
+        '(prefer crisp, easy-to-read words like "KHÔNG NGỦ ĐƯỢC?", "AI LÀM THẾ?", "TOANG RỒI?", "VÌ SAO LẠ?") — NEVER use English words!'
+        if language == "vi"
+        else '\n- STRICT ENGLISH THUMBNAIL TEXT: All visible text on all 4 thumbnails MUST be 1–3 SHORT ENGLISH ALL-CAPS WORDS '
+        '(e.g., "NO SLEEP?", "WHY..?", "SICK?", "WHY NOT?", "TOO RISKY?") — NEVER long sentences!'
     )
 
-    thumb_prompt = f"""Based on the CORE VIDEO TITLE and script below, write EXACTLY 4 distinct ultra-high-CTR YouTube Thumbnail options for Google Flow (Nano Banana 2.1) so the creator can A/B test 4 different angles.
+    thumb_prompt = f"""Based on the CORE VIDEO TITLE and script below, write EXACTLY 4 distinct ultra-high-CTR "CLICK NGAY" YouTube Thumbnail options for Google Flow (Nano Banana 2.1) so the creator can A/B test 4 angles.
 
-CRITICAL TOPIC-LOCK RULE:
-- ALL 4 thumbnails MUST visually represent the MAIN TOPIC of the video title ("{title or 'the core topic'}") — DO NOT fixate on a trivial cold-open prop (like moving furniture or a pizza box) that misleads viewers about what the video is actually about!
-- Do NOT repeat the full video title on the thumbnail; use 2–4 explosive curiosity words instead.
+CRITICAL TOPIC-LOCK & 0.5-SECOND VISUAL RULE:
+- ALL 4 thumbnails MUST visually represent the MAIN TOPIC of the video title ("{title or 'the core topic'}") — DO NOT fixate on a trivial cold-open prop!
+- Instant 0.5-second readability: NEVER draw boring static scenes or cram tiny text. Draw an ABSURD CONTRAST or PARADOXICAL SITUATION (e.g., calm stick figure sleeping right next to a confused bear, smiling mask hiding a grimace, exhausted character in bed while a tiny red figure screams with a megaphone) with CLEAN OPEN UPPER SPACE at the top center for massive text.
+- Text length: Strictly **1–3 SHORT ALL-CAPS WORDS** in large bold bright-yellow (#FFD700) hand-lettered text with thick black outline at the top center.
 
 THE 4 REQUIRED ANGLES:
-- Line 1 MUST start with `[THUMB01] ` — Angle A (Core Visual Metaphor): The single most iconic visual metaphor of the video's main subject (e.g., invisible puppet strings controlling our red-haired character, or dramatic mind-trap diagram) + 2–3 GIANT BOLD BRIGHT-YELLOW (#FFD700) ALL-CAPS words with THICK BLACK OUTLINE (e.g., "MIND GAMES" / "BẪY TÂM LÝ").
-- Line 2 MUST start with `[THUMB02] ` — Angle B (Stark Split-Screen Contrast): High-contrast left-vs-right split (e.g., friendly smiling mask vs scheming shadow behind it, or Before vs After) + bold contrasting 2–3 word hook.
-- Line 3 MUST start with `[THUMB03] ` — Angle C (Shocked Wake-Up Reaction): Dramatic close-up of our red-haired character stunned / realizing the truth with wide eyes and glowing realization burst + bold 2–4 word top banner (e.g., "STOP GETTING PLAYED" / "ĐỪNG BỊ DẮT MŨI!").
-- Line 4 MUST start with `[THUMB04] ` — Angle D (Curiosity Reveal / Secret Breakdown): Intriguing visual of hidden secrets / glowing mystery icons / X-ray reveal tied directly to the core topic + punchy 2–3 word hook (e.g., "THE TRUTH" / "SỰ THẬT").
+- Line 1 MUST start with `[THUMB01] ` — Angle A (Absurd Paradox / Core Contrast): Instant-read absurd or paradoxical scene capturing the core topic + clean open upper space + 1–3 word yellow ALL-CAPS text at top center.
+- Line 2 MUST start with `[THUMB02] ` — Angle B (Stark Contrast / Twist): Two-sided contrast (e.g. calm vs chaos, smiling mask vs panicked reality) + 1–3 word yellow ALL-CAPS text at top center.
+- Line 3 MUST start with `[THUMB03] ` — Angle C (Exaggerated Reaction / Chaos): Close-up expressive wide-eyed or deadpan exhausted face of our red-haired stick-figure narrator amid visual chaos + 1–3 word yellow ALL-CAPS text at top center.
+- Line 4 MUST start with `[THUMB04] ` — Angle D (Mystery / Curiosity Reveal): Visual mystery/X-ray/discovery moment tied directly to the core topic + 1–3 word yellow ALL-CAPS text at top center.
 
-RULES:
-- Every line MUST include `{STYLE_ANCHOR}` right after `[THUMB01]`..`[THUMB04]` and end with `{eff_lock}`
-- Copy the exact chalk-white circular head + spiky bright red hair + oversized round black-rimmed glasses + plain white t-shirt character lock when showing "you".
-- Keep on-thumbnail text strictly 2–4 MASSIVE ALL-CAPS words in BRIGHT YELLOW (#FFD700) or BOLD RED with thick black outline — NEVER long sentences or tiny text.{vi_thumb_rule}
+MANDATORY TEMPLATE STRUCTURE FOR EVERY LINE:
+- Start with `[THUMB01]`..`[THUMB04] {STYLE_ANCHOR} high-impact YouTube thumbnail composition with clean open upper space for bold text, ...`
+- Include the verbatim narrator lock when showing the narrator: `a minimalist whiteboard stick-figure doodle with a large circular pure chalk-white (#FFFFFF) paper head, small white C-shaped ears, blank white circle face without a nose, chunky spiky bright red hair swept upward, oversized round black-rimmed glasses with small vertical black oval pupils inside the lenses, wearing a plain flat white boxy short-sleeve t-shirt with thin black single-line ink stick arms`
+- Include `large bold yellow ALL-CAPS {'Vietnamese ' if language == 'vi' else ''}hand-lettered text with thick black outline at the top center reading "..."`
+- End every line with `{eff_lock}`{vi_thumb_rule}
 - Output ONLY the 4 lines, no markdown fences, no commentary.
 
 VIDEO TITLE: {title or "(infer from script)"}
@@ -353,8 +365,8 @@ SCRIPT CONTEXT:
             if matched:
                 body = re.sub(r"^\[THUMB\d{2}\]\s*", "", matched, flags=re.IGNORECASE).strip()
                 if not body.lower().startswith("hand-drawn 2d doodle"):
-                    body = f"{STYLE_ANCHOR} {body}"
-                if "simple educational youtube explainer doodle style" not in body.lower():
+                    body = f"{STYLE_ANCHOR} high-impact YouTube thumbnail composition with clean open upper space for bold text, {body}"
+                if "punchy clickable youtube thumbnail style" not in body.lower() and "simple educational youtube explainer doodle style" not in body.lower():
                     body = body.rstrip("., ") + f", {eff_lock}"
                 elif language == "vi" and "no english text" not in body.lower():
                     body = re.sub(r"no gradients,", "no English text, no English words, no gradients,", body, count=1, flags=re.IGNORECASE)
@@ -365,10 +377,10 @@ SCRIPT CONTEXT:
         pass
 
     # Deterministic fallback so 4 thumbnail prompts are always produced
-    t1_txt = "BẪY TÂM LÝ" if language == "vi" else "MIND GAMES"
-    t2_txt = "SỰ THẬT SỐC" if language == "vi" else "THE REAL TRUTH"
-    t3_txt = "ĐỪNG BỊ LỪA!" if language == "vi" else "STOP GETTING PLAYED"
-    t4_txt = "BỊ ĐIỀU KHIỂN?" if language == "vi" else "MANIPULATED?"
+    t1_txt = "VÌ SAO LẠ?" if language == "vi" else "WHY NOT?"
+    t2_txt = "TOANG RỒI?" if language == "vi" else "TOO RISKY?"
+    t3_txt = "KHÔNG NGỦ ĐƯỢC?" if language == "vi" else "NO SLEEP?"
+    t4_txt = "AI LÀM THẾ?" if language == "vi" else "WHY..?"
     char_lock = (
         "a minimalist whiteboard stick-figure doodle with a large circular pure chalk-white (#FFFFFF) paper head, "
         "small white C-shaped ears, blank white circle face without a nose, chunky spiky bright red hair swept upward, "
@@ -376,8 +388,8 @@ SCRIPT CONTEXT:
         "wearing a plain flat white boxy short-sleeve t-shirt with thin black single-line ink stick arms"
     )
     return [
-        f"[THUMB01] {STYLE_ANCHOR} dramatic YouTube thumbnail composition, {char_lock} looking shocked as glowing red puppet strings descend from a shadowy hand above, bold flat deep-blue background, huge bold bright-yellow hand-lettered text with thick black outline \"{t1_txt}\" at the top, {eff_lock}",
-        f"[THUMB02] {STYLE_ANCHOR} high-contrast split-screen YouTube thumbnail, left side bright warm cream with a smiling friendly mask, right side dark navy revealing a scheming shadowy figure behind the mask as {char_lock} gasps in shock, huge bold bright-yellow hand-lettered text with thick black outline \"{t2_txt}\" across the top, {eff_lock}",
-        f"[THUMB03] {STYLE_ANCHOR} bold close-up YouTube thumbnail, {char_lock} holding head in wide-eyed sudden realization surrounded by glowing comic lightning bolts on a bold flat orange background, huge bold bright-yellow hand-lettered text with thick black outline \"{t3_txt}\" centered at the top, {eff_lock}",
-        f"[THUMB04] {STYLE_ANCHOR} intriguing YouTube thumbnail, {char_lock} shining a giant yellow flashlight onto hidden floating secret icons on a dark indigo flat background, huge bold bright-yellow hand-lettered text with thick black outline \"{t4_txt}\" at the top, {eff_lock}",
+        f"[THUMB01] {STYLE_ANCHOR} high-impact YouTube thumbnail composition with clean open upper space for bold text, {char_lock} looking deadpan and confused while an absurd paradoxical scene unfolds beside them, expressive faces with wide eyes, large bold yellow ALL-CAPS {'Vietnamese ' if language == 'vi' else ''}hand-lettered text with thick black outline at the top center reading \"{t1_txt}\", vibrant flat background colors, {eff_lock}",
+        f"[THUMB02] {STYLE_ANCHOR} high-impact YouTube thumbnail composition with clean open upper space for bold text, high-contrast split scene with a calm smiling mask hiding a chaotic panicked truth behind it as {char_lock} gasps with wide eyes, large bold yellow ALL-CAPS {'Vietnamese ' if language == 'vi' else ''}hand-lettered text with thick black outline at the top center reading \"{t2_txt}\", clean flat solid background colors, {eff_lock}",
+        f"[THUMB03] {STYLE_ANCHOR} high-impact YouTube thumbnail composition with clean open upper space for bold text, {char_lock} looking wide-eyed and exhausted amid comical chaos while a tiny glowing red stick-figure inside a thought bubble screams with a megaphone, exaggerated funny facial expressions, large bold yellow ALL-CAPS {'Vietnamese ' if language == 'vi' else ''}hand-lettered text with thick black outline at the top center reading \"{t3_txt}\", vibrant flat background colors, {eff_lock}",
+        f"[THUMB04] {STYLE_ANCHOR} high-impact YouTube thumbnail composition with clean open upper space for bold text, {char_lock} shining a bright yellow flashlight onto an absurd hidden secret on a dark flat navy background, expressive wide eyes, large bold yellow ALL-CAPS {'Vietnamese ' if language == 'vi' else ''}hand-lettered text with thick black outline at the top center reading \"{t4_txt}\", {eff_lock}",
     ]

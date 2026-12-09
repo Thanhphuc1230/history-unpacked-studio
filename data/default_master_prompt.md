@@ -283,3 +283,12 @@ Then stop.
 \- Always output image prompts in chronological timestamp order.  
 \- If the user asks to redo any stage, redo only that stage, then return to waiting.
 
+
+
+---
+
+### HIGH-CTR DOODLE THUMBNAIL TEMPLATE (Default English — History / Prehistory / Survival)
+
+```text
+Hand-drawn 2D doodle cartoon animation, flat solid colors, bold black hand-drawn outlines, slightly wobbly imperfect marker lines, high-impact YouTube thumbnail composition with clean open upper space for bold text, [SCENE ACTION & ABSURD SITUATION IN ENGLISH — e.g. a calm stick-figure person sleeping peacefully on the ground with a large brown bear standing right beside them looking confused while a stick-figure narrator with spiky red hair and round black-rimmed glasses scratches their head in disbelief], expressive faces with wide eyes or deadpan exhausted expression, large bold yellow ALL-CAPS hand-lettered text with thick black outline at the top center reading "[1-3 SHORT WORDS IN CAPS — e.g. WHY NOT EAT? / NO SLEEP? / WHY..? / SICK? / TOO RISKY?]", vibrant flat background colors, chalk-white paper circular heads, minimalist stick-figure doodle proportions, thin black ink stick limbs, no gradients, no drop shadows, no photographic textures, no photorealism, no 3D render, no realistic faces, no anime, 16:9 widescreen, punchy clickable YouTube thumbnail style.
+```

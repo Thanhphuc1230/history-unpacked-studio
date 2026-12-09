@@ -171,11 +171,11 @@ TASKS:
 2. Generate Publishing SEO & Thumbnail Package:
    - `viral_titles`: Array of exactly 3 viral YouTube titles, EACH strictly < 70 characters, with 1–2 strategic ALL-CAPS power words.
    - `recommended_title`: Best title from `viral_titles` (< 70 chars).
-   - `thumbnail_texts`: Array of exactly 3 ultra-short mobile-readable text options for the Thumbnail (2–4 words each, bold impact).
+   - `thumbnail_texts`: Array of exactly 3 ultra-short mobile-readable ALL-CAPS text options for the Thumbnail (**strictly 1–3 words each**, crisp & punchy; {'e.g. "KHÔNG NGỦ ĐƯỢC?", "AI LÀM THẾ?", "TOANG RỒI?", "VÌ SAO LẠ?"' if is_vi else 'e.g. "NO SLEEP?", "WHY..?", "SICK?", "WHY NOT?", "TOO RISKY?"'}).
    - `description`: Full SEO YouTube description opening with a curiosity question, 2–3 sentence summary, the real timestamp chapters above, and CTA.
    - `tags`: 25–35 comma-separated SEO keywords (no # symbols).
    - `hashtags`: Array of 15–20 hashtags (each starting with `#`).
-   - `thumbnail_prompt`: 1 detailed 16:9 Google Flow doodle thumbnail prompt.
+   - `thumbnail_prompt`: 1 detailed 16:9 Google Flow High-CTR doodle thumbnail prompt with clean open upper space, absurd/paradoxical instant-read contrast scene, large bold yellow ALL-CAPS text at top center, chalk-white circular heads, thin black ink stick limbs, flat solid colors, no gradients, no drop shadows, 16:9 widescreen, punchy clickable YouTube thumbnail style.
 
 Return ONLY valid JSON:
 {{
@@ -320,11 +320,19 @@ def run_youtube_auditor_and_seo(
         "cross_check_notes": "Configure Mistral API key for viewer clarity cross-check and full SEO pack.",
         "viral_titles": [title[:69]],
         "recommended_title": title[:69],
-        "thumbnail_texts": ["SỰ THẬT?", "KHÔNG NGỜ!", "ĐỪNG BỎ QUA"] if is_vi else ["NO WAY!", "THE TRUTH", "SURVIVED?!"],
+        "thumbnail_texts": ["KHÔNG NGỦ ĐƯỢC?", "TOANG RỒI?", "VÌ SAO LẠ?"] if is_vi else ["NO SLEEP?", "WHY..?", "TOO RISKY?"],
         "description": f"{title}\n\n{chapters_hint}",
         "tags": "giao duc, giai thich, kien thuc, thu vi" if is_vi else "ancient humans, human evolution, prehistory, survival",
         "hashtags": ["#giaoduc", "#kienthuc", "#suthat"] if is_vi else ["#ancienthumans", "#prehistory", "#survival"],
-        "thumbnail_prompt": "Hand-drawn 2D doodle cartoon animation, bold black outlines, 16:9 widescreen",
+        "thumbnail_prompt": (
+            "Hand-drawn 2D doodle cartoon animation, flat solid colors, bold black hand-drawn outlines, "
+            "slightly wobbly imperfect marker lines, high-impact YouTube thumbnail composition with clean open upper space for bold text, "
+            "a stick-figure character with exaggerated funny facial expression amid a contrasting relatable twist, "
+            "large bold yellow ALL-CAPS text with thick black outline at the top center, "
+            "chalk-white paper circular heads, minimalist stick-figure doodle proportions, thin black ink stick limbs, "
+            "no gradients, no drop shadows, no photographic textures, no photorealism, no 3D render, "
+            "no realistic faces, no anime, 16:9 widescreen, punchy clickable YouTube thumbnail style."
+        ),
         "provider": "deterministic-fallback",
     }
 
