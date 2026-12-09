@@ -429,62 +429,13 @@ export const SettingsView: React.FC<Props> = ({ lang, settings, onSaved }) => {
             )}
           </div>
 
-          {/* Mistral SEO & Clarity */}
+          {/* OpenRouter :free (Clarity, SEO/Thumbnail & Fallback) */}
           <div className="p-3 rounded-md border border-line dark:border-graphite-line bg-paper/60 dark:bg-graphite/60 space-y-2">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="text-xs font-medium text-ink dark:text-stone-200">
                 {activeLang === "vi"
-                  ? "Mistral API Key (Chấm độ dễ hiểu, SEO & Thumbnail Copy)"
-                  : "Mistral API Key (Viewer Clarity, SEO & Thumbnail Copy)"}
-              </span>
-              <button
-                type="button"
-                disabled={!!testingKey.mistral}
-                onClick={() =>
-                  handleTestKey(
-                    "mistral",
-                    form.mistral_api_key || "",
-                    form.mistral_model || "mistral-small-latest",
-                    form.mistral_base_url || "https://api.mistral.ai/v1"
-                  )
-                }
-                className="inline-flex items-center gap-1 px-2.5 py-1 rounded text-[11px] font-medium border border-line dark:border-graphite-line hover:bg-stone-100 dark:hover:bg-stone-800"
-              >
-                {testingKey.mistral && <Loader2 className="w-3 h-3 animate-spin" />}
-                Test Key
-              </button>
-            </div>
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-              <input
-                type="password"
-                value={form.mistral_api_key || ""}
-                onChange={(e) => setForm({ ...form, mistral_api_key: e.target.value })}
-                placeholder="Mistral API key..."
-                className="sm:col-span-2 px-3 py-1.5 text-xs font-mono rounded-md border border-line dark:border-graphite-line bg-paper dark:bg-graphite"
-              />
-              <select
-                value={form.mistral_model || "mistral-small-latest"}
-                onChange={(e) => setForm({ ...form, mistral_model: e.target.value })}
-                className="px-2.5 py-1.5 text-xs font-mono rounded-md border border-line dark:border-graphite-line bg-paper dark:bg-graphite"
-              >
-                <option value="mistral-small-latest">mistral-small-latest</option>
-                <option value="mistral-medium-latest">mistral-medium-latest</option>
-              </select>
-            </div>
-            {testResults.mistral && (
-              <div className={`text-[11px] font-mono ${testResults.mistral.ok ? "text-emerald-600" : "text-red-600"}`}>
-                {testResults.mistral.ok ? `✓ ${testResults.mistral.message} (${testResults.mistral.latency_ms}ms)` : `✗ ${testResults.mistral.message}`}
-              </div>
-            )}
-          </div>
-
-          {/* OpenRouter :free Fallback */}
-          <div className="p-3 rounded-md border border-line dark:border-graphite-line bg-paper/60 dark:bg-graphite/60 space-y-2">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="text-xs font-medium text-ink dark:text-stone-200">
-                {activeLang === "vi"
-                  ? "OpenRouter API Key (Dự phòng tự động :free khi Groq/Mistral chạm hạn mức)"
-                  : "OpenRouter API Key (Automatic :free Fallback)"}
+                  ? "OpenRouter API Key (Chấm độ dễ hiểu, SEO/Thumbnail & Dự phòng tự động :free)"
+                  : "OpenRouter API Key (Viewer Clarity, SEO/Thumbnail & Automatic :free Fallback)"}
               </span>
               <button
                 type="button"
@@ -493,7 +444,7 @@ export const SettingsView: React.FC<Props> = ({ lang, settings, onSaved }) => {
                   handleTestKey(
                     "openrouter",
                     form.openrouter_api_key || "",
-                    form.openrouter_model || "meta-llama/llama-3.3-70b-instruct:free",
+                    form.openrouter_model || "openrouter/free",
                     form.openrouter_base_url || "https://openrouter.ai/api/v1"
                   )
                 }
@@ -512,13 +463,15 @@ export const SettingsView: React.FC<Props> = ({ lang, settings, onSaved }) => {
                 className="sm:col-span-2 px-3 py-1.5 text-xs font-mono rounded-md border border-line dark:border-graphite-line bg-paper dark:bg-graphite"
               />
               <select
-                value={form.openrouter_model || "meta-llama/llama-3.3-70b-instruct:free"}
+                value={form.openrouter_model || "openrouter/free"}
                 onChange={(e) => setForm({ ...form, openrouter_model: e.target.value })}
                 className="px-2.5 py-1.5 text-xs font-mono rounded-md border border-line dark:border-graphite-line bg-paper dark:bg-graphite"
               >
-                <option value="meta-llama/llama-3.3-70b-instruct:free">llama-3.3-70b:free</option>
-                <option value="qwen/qwen-2.5-72b-instruct:free">qwen-2.5-72b:free</option>
-                <option value="mistralai/mistral-small-3.1-24b-instruct:free">mistral-small-3.1:free</option>
+                <option value="openrouter/free">Auto Free Router (Khuyên dùng - Không lo lỗi 404)</option>
+                <option value="mistralai/mistral-small-3.1-24b-instruct:free">Mistral Small 3.1 24B (Free)</option>
+                <option value="google/gemma-4-26b-a4b-it:free">Google Gemma 4 26B (Free)</option>
+                <option value="google/gemma-4-31b-it:free">Google Gemma 4 31B (Free)</option>
+                <option value="nvidia/nemotron-3-ultra-550b-a55b:free">NVIDIA Nemotron 3 Ultra (Free)</option>
               </select>
             </div>
             {testResults.openrouter && (

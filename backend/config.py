@@ -76,15 +76,12 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     "anthropic_api_key": "",
     "anthropic_model": "claude-sonnet-4-5",
     "cli_agent_command": "agy -p",
-    # Role-Based Multi-AI Keys (Groq QA Critic, Mistral SEO/Clarity, OpenRouter :free Fallback)
+    # Role-Based Multi-AI Keys (Groq QA Critic + OpenRouter :free for Clarity, SEO & Fallback)
     "groq_api_key": "",
     "groq_model": "openai/gpt-oss-120b",
     "groq_base_url": "https://api.groq.com/openai/v1",
-    "mistral_api_key": "",
-    "mistral_model": "mistral-small-latest",
-    "mistral_base_url": "https://api.mistral.ai/v1",
     "openrouter_api_key": "",
-    "openrouter_model": "meta-llama/llama-3.3-70b-instruct:free",
+    "openrouter_model": "openrouter/free",
     "openrouter_base_url": "https://openrouter.ai/api/v1",
     # Subtle Motion (Ken Burns) in Stage 7
     "subtle_motion": True,

@@ -498,24 +498,32 @@ def test_vietnamese_prompt_normalization_locks_no_english_text():
 
 
 def test_llm_router_role_chain_and_openrouter_fallback(monkeypatch):
-    from backend.services.llm_router import LLMRouter
+    from backend.services.llm_router import LLMRouter, _parse_json_relaxed
 
     router = LLMRouter(
         {
             "groq_api_key": "gsk_test",
             "groq_model": "openai/gpt-oss-120b",
-            "mistral_api_key": "mst_test",
-            "mistral_model": "mistral-small-latest",
             "openrouter_api_key": "or_test",
-            "openrouter_model": "meta-llama/llama-3.3-70b-instruct:free",
+            "openrouter_model": "openrouter/free",
             "gemini_api_key": "gem_test",
         }
     )
     qa_chain = router._provider_chain("qa_critic")
-    assert [c["name"] for c in qa_chain] == ["groq", "openrouter", "gemini"]
+    assert qa_chain[0]["name"] == "groq"
+    assert "openrouter" in [c["name"] for c in qa_chain]
+    assert qa_chain[-1]["name"] == "gemini"
 
     seo_chain = router._provider_chain("seo_optimizer")
-    assert [c["name"] for c in seo_chain] == ["mistral", "openrouter", "gemini"]
+    assert seo_chain[0]["name"] == "openrouter"
+    assert seo_chain[0]["model"] == "openrouter/free"
+    assert any(c["model"] == "mistralai/mistral-small-3.1-24b-instruct:free" for c in seo_chain)
+    assert any(c["model"] == "google/gemma-4-26b-a4b-it:free" for c in seo_chain)
+    assert seo_chain[-1]["name"] == "gemini"
+
+    # Strip <think>...</think> and markdown fences from reasoning models
+    parsed = _parse_json_relaxed('<think>internal reasoning</think>\n```json\n{"score": 92}\n```')
+    assert parsed == {"score": 92}
 
     # Simulate Groq 429 -> automatic fallback to OpenRouter :free
     calls = []

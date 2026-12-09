@@ -194,9 +194,6 @@ export interface StudioSettings {
   groq_api_key?: string;
   groq_model?: string;
   groq_base_url?: string;
-  mistral_api_key?: string;
-  mistral_model?: string;
-  mistral_base_url?: string;
   openrouter_api_key?: string;
   openrouter_model?: string;
   openrouter_base_url?: string;

@@ -23,17 +23,22 @@ from backend.providers.token_optimizer import estimate_tokens
 AIRole = Literal["writer", "qa_critic", "seo_optimizer", "fallback"]
 
 GROQ_BASE_URL = "https://api.groq.com/openai/v1"
-MISTRAL_BASE_URL = "https://api.mistral.ai/v1"
 OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1"
 
 DEFAULT_GROQ_MODEL = "openai/gpt-oss-120b"
-DEFAULT_MISTRAL_MODEL = "mistral-small-latest"
-DEFAULT_OPENROUTER_MODEL = "meta-llama/llama-3.3-70b-instruct:free"
+DEFAULT_OPENROUTER_MODEL = "openrouter/free"
 GEMINI_ROLE_FALLBACKS = ("gemini-3.8-flash", "gemini-3.5-flash-lite", "gemini-2.5-flash")
-OPENROUTER_FREE_FALLBACKS = (
-    "meta-llama/llama-3.3-70b-instruct:free",
-    "qwen/qwen-2.5-72b-instruct:free",
+OPENROUTER_FREE_MODELS = (
+    "openrouter/free",
     "mistralai/mistral-small-3.1-24b-instruct:free",
+    "google/gemma-4-26b-a4b-it:free",
+    "google/gemma-4-31b-it:free",
+    "nvidia/nemotron-3-ultra-550b-a55b:free",
+)
+OPENROUTER_FREE_FALLBACKS = (
+    "mistralai/mistral-small-3.1-24b-instruct:free",
+    "google/gemma-4-26b-a4b-it:free",
+    "openrouter/free",
 )
 
 
@@ -42,8 +47,9 @@ class LLMRouterError(RuntimeError):
 
 
 def _parse_json_relaxed(raw: str) -> Any:
-    """Extract and parse JSON even if a model wraps it in markdown fences or prose."""
+    """Extract and parse JSON even if a reasoning model wraps it in <think> tags or markdown fences."""
     cleaned = (raw or "").strip()
+    cleaned = re.sub(r"<think>[\s\S]*?</think>", "", cleaned, flags=re.IGNORECASE).strip()
     cleaned = re.sub(r"^```(?:json)?\s*", "", cleaned)
     cleaned = re.sub(r"\s*```$", "", cleaned)
     try:
@@ -91,20 +97,37 @@ class LLMRouter:
     def __init__(self, settings: dict[str, Any]) -> None:
         self.settings = settings
 
+    def _openrouter_entries(self, or_url: str, or_key: str, primary_model: str) -> list[dict[str, str]]:
+        """Build deduplicated OpenRouter :free fallback entries."""
+        if not or_key:
+            return []
+        models: list[str] = []
+        for m in [primary_model, *OPENROUTER_FREE_FALLBACKS]:
+            ms = (m or "").strip()
+            if ms and ms not in models:
+                models.append(ms)
+        return [
+            {
+                "kind": "openai_compat",
+                "name": "openrouter",
+                "base_url": or_url,
+                "api_key": or_key,
+                "model": mdl,
+            }
+            for mdl in models
+        ]
+
     def _provider_chain(self, role: AIRole) -> list[dict[str, str]]:
-        """Build ordered provider fallback chain for the requested role."""
+        """Build ordered provider fallback chain for the requested role (direct Mistral removed -> OpenRouter :free)."""
         s = self.settings
         groq_key = str(s.get("groq_api_key") or "").strip()
         groq_model = str(s.get("groq_model") or DEFAULT_GROQ_MODEL).strip()
         groq_url = str(s.get("groq_base_url") or GROQ_BASE_URL).strip()
 
-        mistral_key = str(s.get("mistral_api_key") or "").strip()
-        mistral_model = str(s.get("mistral_model") or DEFAULT_MISTRAL_MODEL).strip()
-        mistral_url = str(s.get("mistral_base_url") or MISTRAL_BASE_URL).strip()
-
         or_key = str(s.get("openrouter_api_key") or "").strip()
         or_model = str(s.get("openrouter_model") or DEFAULT_OPENROUTER_MODEL).strip()
         or_url = str(s.get("openrouter_base_url") or OPENROUTER_BASE_URL).strip()
+        or_entries = self._openrouter_entries(or_url, or_key, or_model)
 
         has_gemini = bool(get_gemini_api_keys(s))
 
@@ -112,31 +135,25 @@ class LLMRouter:
         if role == "writer":
             if has_gemini:
                 chain.append({"kind": "gemini", "name": "gemini", "model": str(s.get("text_model") or "gemini-3.8-flash")})
-            if or_key:
-                chain.append({"kind": "openai_compat", "name": "openrouter", "base_url": or_url, "api_key": or_key, "model": or_model})
+            chain.extend(or_entries[:2])
         elif role == "qa_critic":
             if groq_key:
                 chain.append({"kind": "openai_compat", "name": "groq", "base_url": groq_url, "api_key": groq_key, "model": groq_model})
-            if or_key:
-                chain.append({"kind": "openai_compat", "name": "openrouter", "base_url": or_url, "api_key": or_key, "model": or_model})
+            chain.extend(or_entries)
             if has_gemini:
                 chain.append({"kind": "gemini", "name": "gemini", "model": str(s.get("fast_model") or "gemini-2.5-flash")})
         elif role == "seo_optimizer":
-            if mistral_key:
-                chain.append({"kind": "openai_compat", "name": "mistral", "base_url": mistral_url, "api_key": mistral_key, "model": mistral_model})
-            if or_key:
-                chain.append({"kind": "openai_compat", "name": "openrouter", "base_url": or_url, "api_key": or_key, "model": or_model})
+            chain.extend(or_entries)
+            if groq_key:
+                chain.append({"kind": "openai_compat", "name": "groq", "base_url": groq_url, "api_key": groq_key, "model": groq_model})
             if has_gemini:
                 chain.append({"kind": "gemini", "name": "gemini", "model": str(s.get("fast_model") or "gemini-2.5-flash")})
         else:  # "fallback"
-            if or_key:
-                chain.append({"kind": "openai_compat", "name": "openrouter", "base_url": or_url, "api_key": or_key, "model": or_model})
-            if has_gemini:
-                chain.append({"kind": "gemini", "name": "gemini", "model": str(s.get("fast_model") or "gemini-2.5-flash")})
+            chain.extend(or_entries)
             if groq_key:
                 chain.append({"kind": "openai_compat", "name": "groq", "base_url": groq_url, "api_key": groq_key, "model": groq_model})
-            if mistral_key:
-                chain.append({"kind": "openai_compat", "name": "mistral", "base_url": mistral_url, "api_key": mistral_key, "model": mistral_model})
+            if has_gemini:
+                chain.append({"kind": "gemini", "name": "gemini", "model": str(s.get("fast_model") or "gemini-2.5-flash")})
 
         return chain
 
@@ -371,9 +388,16 @@ async def test_provider_key(
     model: str = "",
     base_url: str = "",
 ) -> dict[str, Any]:
-    """Validate an API key for Gemini, Groq, Mistral, or OpenRouter with a minimal ping."""
+    """Validate an API key for Gemini, Groq, or OpenRouter with a minimal ping."""
     key = (api_key or "").strip()
     prov = (provider or "").strip().lower()
+    if prov == "mistral":
+        return {
+            "ok": False,
+            "provider": "mistral",
+            "message": "Direct Mistral API requires billing; please use OpenRouter (:free) instead.",
+            "latency_ms": 0,
+        }
     if not key:
         return {"ok": False, "provider": prov, "message": "API key is empty.", "latency_ms": 0}
 
@@ -394,7 +418,6 @@ async def test_provider_key(
 
         defaults = {
             "groq": (GROQ_BASE_URL, DEFAULT_GROQ_MODEL),
-            "mistral": (MISTRAL_BASE_URL, DEFAULT_MISTRAL_MODEL),
             "openrouter": (OPENROUTER_BASE_URL, DEFAULT_OPENROUTER_MODEL),
         }
         def_url, def_model = defaults.get(prov, (OPENROUTER_BASE_URL, DEFAULT_OPENROUTER_MODEL))
