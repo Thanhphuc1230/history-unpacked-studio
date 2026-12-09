@@ -23,6 +23,7 @@ from fastapi.staticfiles import StaticFiles
 
 from backend.config import (
     APP_ROOT,
+    get_channel_profiles,
     get_gemini_api_keys,
     get_projects_dir,
     list_prompt_profiles,
@@ -35,10 +36,12 @@ from backend.config import (
 from backend.engine_runner import install_windows_no_window_patch
 from backend.models import (
     PIPELINE_STEPS,
+    ApplyHookRequest,
     CreateProjectRequest,
     GenerateTopicsRequest,
     ImportFlowImagesRequest,
     MergeSupplementRequest,
+    PolishScriptRequest,
     PreviewVoiceRequest,
     RunPipelineRequest,
     SaveProfileRequest,
@@ -46,9 +49,13 @@ from backend.models import (
     SetProjectStatusRequest,
     SetUploadedRequest,
     StepStatus,
+    TestKeyRequest,
 )
 from backend.pipeline.orchestrator import orchestrator
+from backend.pipeline.step_script import generate_optimized_script
+from backend.pipeline.step_script_qa import apply_rewritten_opening, run_script_qa_gate
 from backend.pipeline.step_topics import generate_topic_ideas
+from backend.services.llm_router import test_provider_key
 from backend.providers.ai_cache import ai_cache
 from backend.providers.channel_memory import load_channel_memory
 from backend.providers.edge_tts_pro import synthesize_dynamic_edge_tts
@@ -114,6 +121,21 @@ def api_update_settings(payload: dict[str, Any]) -> dict[str, Any]:
     return save_settings(payload)
 
 
+@app.post("/api/settings/test-key")
+async def api_test_key(req: TestKeyRequest) -> dict[str, Any]:
+    return await test_provider_key(
+        req.provider,
+        req.api_key,
+        model=req.model,
+        base_url=req.base_url,
+    )
+
+
+@app.get("/api/channel-profiles")
+def api_get_channel_profiles() -> list[dict[str, Any]]:
+    return get_channel_profiles()
+
+
 @app.get("/api/profiles")
 def api_get_profiles() -> list[dict[str, str]]:
     return list_prompt_profiles()
@@ -167,17 +189,16 @@ def api_create_project(req: CreateProjectRequest) -> dict[str, Any]:
         slug=req.slug,
         master_prompt_id=req.master_prompt_id,
         master_prompt_text=req.master_prompt_text,
+        channel_profile=req.channel_profile,
         language=req.language,
         tts_engine=req.tts_engine,
         voice_name=req.voice_name,
         custom_script=req.custom_script,
+        pause_after_script=req.pause_after_script,
     )
     if req.auto_run:
-        if req.pause_after_script and not has_custom_script:
-            state = orchestrator.start_pipeline(state.slug, only_step="script")
-        else:
-            start_stage = "voice" if has_custom_script else "script"
-            state = orchestrator.start_pipeline(state.slug, from_step=start_stage)
+        start_stage = "script_qa" if has_custom_script else "script"
+        state = orchestrator.start_pipeline(state.slug, from_step=start_stage)
     return state.model_dump()
 
 
@@ -223,6 +244,9 @@ def api_get_project(slug: str) -> dict[str, Any]:
             "youtube_audit": json.loads((out / "youtube_audit.json").read_text(encoding="utf-8"))
             if (out / "youtube_audit.json").exists()
             else None,
+            "script_qa": json.loads((out / "script_qa.json").read_text(encoding="utf-8"))
+            if (out / "script_qa.json").exists()
+            else None,
             "short_metadata": json.loads((out / "short_metadata.json").read_text(encoding="utf-8"))
             if (out / "short_metadata.json").exists()
             else None,
@@ -244,6 +268,69 @@ def api_run_project(slug: str, req: RunPipelineRequest) -> dict[str, Any]:
 @app.post("/api/projects/{slug}/stop")
 def api_stop_project(slug: str) -> dict[str, Any]:
     return orchestrator.stop_pipeline(slug).model_dump()
+
+
+@app.post("/api/projects/{slug}/script-qa/apply-hook")
+def api_apply_hook(slug: str, req: ApplyHookRequest) -> dict[str, Any]:
+    try:
+        state = orchestrator.load_state(slug)
+        pdir = orchestrator.project_dir(slug)
+        sp, wc = apply_rewritten_opening(pdir, req.rewritten_opening)
+        settings = load_settings()
+        qa = run_script_qa_gate(
+            pdir,
+            state.title,
+            settings=settings,
+            language=state.language,
+            channel_profile=state.channel_profile,
+        )
+        st = state.steps["script_qa"]
+        st.metrics = qa
+        st.status = StepStatus.PASSED if qa["passed"] else StepStatus.NEEDS_POLISH
+        st.message = f"{qa['total_score']}/100 ({'Passed' if qa['passed'] else 'Needs Polish'})"
+        orchestrator.save_state(state)
+        return {"saved": str(sp), "word_count": wc, "script_qa": qa}
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@app.post("/api/projects/{slug}/script-qa/polish")
+def api_polish_script_from_qa(slug: str, req: PolishScriptRequest) -> dict[str, Any]:
+    try:
+        state = orchestrator.load_state(slug)
+        pdir = orchestrator.project_dir(slug)
+        settings = load_settings()
+        feedback = (req.feedback or "").strip()
+        if not feedback:
+            flaws = (state.steps.get("script_qa") and state.steps["script_qa"].metrics.get("script_flaws")) or []
+            feedback = "\n".join(f"- {f}" for f in flaws)
+        _, g1 = generate_optimized_script(
+            state.title,
+            state.slug,
+            state.master_prompt_text,
+            pdir,
+            settings=settings,
+            language=state.language,
+            channel_profile=state.channel_profile,
+            polish_feedback=feedback,
+        )
+        state.steps["script"].metrics = g1
+        state.steps["script"].message = f"{g1.get('word_count', 0)} words — Polished"
+        qa = run_script_qa_gate(
+            pdir,
+            state.title,
+            settings=settings,
+            language=state.language,
+            channel_profile=state.channel_profile,
+        )
+        st = state.steps["script_qa"]
+        st.metrics = qa
+        st.status = StepStatus.PASSED if qa["passed"] else StepStatus.NEEDS_POLISH
+        st.message = f"{qa['total_score']}/100 ({'Passed' if qa['passed'] else 'Needs Polish'})"
+        orchestrator.save_state(state)
+        return {"gate1": g1, "script_qa": qa}
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
 @app.post("/api/projects/{slug}/uploaded")

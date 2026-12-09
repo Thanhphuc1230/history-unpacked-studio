@@ -22,7 +22,8 @@ def test_health_and_settings():
     assert r.status_code == 200
     data = r.json()
     assert data["ok"] is True
-    assert len(data["steps"]) == 9
+    assert len(data["steps"]) == 10
+    assert any(s["id"] == "script_qa" for s in data["steps"])
 
     s = client.get("/api/settings")
     assert s.status_code == 200
@@ -494,3 +495,147 @@ def test_vietnamese_prompt_normalization_locks_no_english_text():
 
 
 
+
+
+def test_llm_router_role_chain_and_openrouter_fallback(monkeypatch):
+    from backend.services.llm_router import LLMRouter
+
+    router = LLMRouter(
+        {
+            "groq_api_key": "gsk_test",
+            "groq_model": "openai/gpt-oss-120b",
+            "mistral_api_key": "mst_test",
+            "mistral_model": "mistral-small-latest",
+            "openrouter_api_key": "or_test",
+            "openrouter_model": "meta-llama/llama-3.3-70b-instruct:free",
+            "gemini_api_key": "gem_test",
+        }
+    )
+    qa_chain = router._provider_chain("qa_critic")
+    assert [c["name"] for c in qa_chain] == ["groq", "openrouter", "gemini"]
+
+    seo_chain = router._provider_chain("seo_optimizer")
+    assert [c["name"] for c in seo_chain] == ["mistral", "openrouter", "gemini"]
+
+    # Simulate Groq 429 -> automatic fallback to OpenRouter :free
+    calls = []
+
+    async def fake_compat(self, *, provider_name, **kwargs):
+        calls.append(provider_name)
+        if provider_name == "groq":
+            raise RuntimeError("groq HTTP 429: rate limit")
+        return '{"ok": true}'
+
+    monkeypatch.setattr(LLMRouter, "_call_openai_compat_async", fake_compat)
+    data, used = router.generate_json("qa_critic", "test prompt", use_cache=False)
+    assert data == {"ok": True}
+    assert calls == ["groq", "openrouter"]
+    assert used.startswith("openrouter:")
+
+
+def test_channel_profiles_and_manual_chat_stripping():
+    from backend.config import get_channel_profile, get_channel_profiles
+    from backend.providers.token_optimizer import compress_markdown_noise
+
+    profiles = {p["id"]: p for p in get_channel_profiles()}
+    assert "vi_short_edutainment" in profiles
+    assert "en_history_survival" in profiles
+    assert profiles["vi_short_edutainment"]["min_words"] == 750
+    assert profiles["en_history_survival"]["min_words"] == 1150
+    assert get_channel_profile(None, "vi")["id"] == "vi_short_edutainment"
+
+    noisy = 'Rule 1\n> **Trả lời "next" để nhận 20 prompt tiếp theo.**\nNever skip a stage. Always wait for user input.\nRule 2'
+    cleaned = compress_markdown_noise(noisy)
+    assert "next" not in cleaned.lower()
+    assert "Always wait for user input" not in cleaned
+    assert "Rule 1" in cleaned and "Rule 2" in cleaned
+
+
+def test_stage25_script_qa_gate_and_apply_hook(tmp_path: Path, monkeypatch):
+    from backend.pipeline.step_script_qa import apply_rewritten_opening, run_script_qa_gate
+
+    src = tmp_path / "src"
+    src.mkdir(parents=True)
+    sp = src / "script_demo.txt"
+    sp.write_text("Xin chào các bạn.\n\nĐây là phần thân bài.", encoding="utf-8")
+
+    def fake_gen_json(self, role, prompt, **kwargs):
+        if role == "qa_critic":
+            return (
+                {
+                    "script_flaws": ["Chào hỏi sáo rỗng", "Thiếu hook 15s", "Thiếu dấu ..."],
+                    "hook_score": 10,
+                    "spoken_rhythm_score": 15,
+                    "rewritten_opening": "Khoan đã... bạn vừa tin sái cổ câu này đúng không?",
+                },
+                "groq:openai/gpt-oss-120b",
+            )
+        return (
+            {
+                "clarity_score": 20,
+                "structure_pacing_score": 18,
+                "clarity_notes": "Dễ hiểu nhưng mở đầu chậm.",
+                "cut_merge_suggestions": ["Cắt câu chào."],
+            },
+            "mistral:mistral-small-latest",
+        )
+
+    monkeypatch.setattr("backend.services.llm_router.LLMRouter.generate_json", fake_gen_json)
+    report = run_script_qa_gate(
+        tmp_path,
+        "Demo Title",
+        settings={"groq_api_key": "gsk_x", "mistral_api_key": "mst_x"},
+        language="vi",
+        channel_profile="vi_short_edutainment",
+    )
+    assert report["total_score"] == 63
+    assert report["passed"] is False
+    assert report["needs_polish"] is True
+    assert (tmp_path / "out" / "script_qa.json").exists()
+
+    _, wc = apply_rewritten_opening(tmp_path, report["rewritten_opening"])
+    assert wc > 0
+    assert sp.read_text(encoding="utf-8").startswith("Khoan đã... bạn vừa tin sái cổ")
+
+
+def test_stage9_dual_ai_audit_and_prebuild_image_guard(tmp_path: Path, monkeypatch):
+    from PIL import Image
+    from backend.pipeline.step_audit_meta import run_youtube_auditor_and_seo
+    from backend.pipeline.step_build import run_prebuild_image_guard
+
+    src = tmp_path / "src"
+    img_dir = src / "image_clean"
+    out = tmp_path / "out"
+    img_dir.mkdir(parents=True)
+    out.mkdir(parents=True)
+
+    (src / "script_demo.txt").write_text("Wait a second... did you just fall for that?", encoding="utf-8")
+    (out / "output.srt").write_text("1\n00:00:00,000 --> 00:00:03,000\nWait a second.\n", encoding="utf-8")
+    (out / "output.mp4").write_bytes(b"fake")
+
+    # Identical images at 001 and 003 (missing 002) -> Image Guard must flag both!
+    im = Image.new("RGB", (64, 36), (120, 180, 220))
+    im.save(img_dir / "001-[0000]-a.png")
+    im.save(img_dir / "003-[0006]-b.png")
+
+    guard = run_prebuild_image_guard(img_dir)
+    assert guard["ok"] is False
+    assert len(guard["md5_duplicates"]) == 1
+    assert guard["missing_seqs"] == [2]
+
+    monkeypatch.setattr(
+        "backend.pipeline.step_audit_meta.run_gate4_video_pacing",
+        lambda p, log=None: {"passed": True, "raw_output": "Sleepy holds (>8.0s): 0\nDead-air gaps found: 0"},
+    )
+    res = run_youtube_auditor_and_seo(
+        tmp_path,
+        "Demo Title",
+        "Master prompt",
+        {"resolution": "1920x1080", "color_space": "bt709", "integrated_lufs": -14.1, "is_1080p": True, "is_bt709": True, "is_lufs_ok": True},
+        {},
+        language="en",
+        channel_profile="en_history_survival",
+    )
+    assert res["audit"]["upload_readiness_score"] > 0
+    assert len(res["seo"]["thumbnail_texts"]) == 3
+    assert len(res["seo"]["hashtags"]) >= 1

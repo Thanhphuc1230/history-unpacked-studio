@@ -4,14 +4,28 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import re
 import sys
 from pathlib import Path
 from PIL import Image
 
 IMAGE_EXTS = {".png", ".jpg", ".jpeg", ".webp"}
-SLIDE_RE = re.compile(r"^(\d+)_\[(\d{2})(\d{2})\]")
+SLIDE_RE = re.compile(r"^(\d+)[_-]\[(\d{2})(\d{2})\]")
 PROMPT_TS_RE = re.compile(r"^\[(\d{2}):(\d{2})\]", re.MULTILINE)
+
+
+def _ahash_16x16(path: Path) -> str:
+    """Compute a 256-bit (16x16) grayscale average perceptual hash."""
+    with Image.open(path) as im:
+        gray = im.convert("L").resize((16, 16), Image.Resampling.BILINEAR)
+        pixels = list(gray.getdata())
+    avg = sum(pixels) / len(pixels)
+    return "".join("1" if p >= avg else "0" for p in pixels)
+
+
+def _hamming(h1: str, h2: str) -> int:
+    return sum(c1 != c2 for c1, c2 in zip(h1, h2))
 
 
 def parse_args() -> argparse.Namespace:
@@ -70,9 +84,11 @@ def main() -> int:
         if abs(ratio - target) / target > 0.025:
             errors.append(f"Non-16:9 aspect ratio ({w}x{h}, ratio={ratio:.2f}): {f.name}")
 
-    # Check sequence continuity & timestamp ordering
+    # Check sequence continuity, timestamp ordering, and MD5/perceptual duplicates
     parsed.sort(key=lambda x: (x[0], x[2].name))
     seen_seqs: dict[int, str] = {}
+    seen_md5: dict[str, str] = {}
+    seen_ahash: list[tuple[str, str]] = []
     prev_seq = 0
     prev_ts = -1
     for seq, ts_sec, f in parsed:
@@ -80,7 +96,7 @@ def main() -> int:
             errors.append(f"Duplicate sequence #{seq:03d}: {seen_seqs[seq]} and {f.name}")
         seen_seqs[seq] = f.name
         if prev_seq and seq != prev_seq + 1:
-            warnings.append(f"Sequence gap: jumped from #{prev_seq:03d} to #{seq:03d} ({f.name})")
+            warnings.append(f"Sequence gap (STT missing): jumped from #{prev_seq:03d} to #{seq:03d} ({f.name})")
         if ts_sec < prev_ts:
             errors.append(
                 f"Timestamp out of order at #{seq:03d} ({f.name}): "
@@ -88,6 +104,22 @@ def main() -> int:
             )
         elif ts_sec == prev_ts:
             warnings.append(f"Duplicate timestamp {ts_sec // 60:02d}:{ts_sec % 60:02d} at #{seq:03d} ({f.name})")
+
+        md5_hex = hashlib.md5(f.read_bytes()).hexdigest()
+        if md5_hex in seen_md5:
+            warnings.append(f"Duplicate MD5 (identical image bytes): {seen_md5[md5_hex]} == {f.name}")
+        else:
+            seen_md5[md5_hex] = f.name
+            try:
+                ah = _ahash_16x16(f)
+                for prev_name, prev_ah in seen_ahash:
+                    if _hamming(ah, prev_ah) <= 6:
+                        warnings.append(f"Near-duplicate perceptual hash (possible Flow slot shift): {prev_name} ~= {f.name}")
+                        break
+                seen_ahash.append((f.name, ah))
+            except Exception:
+                pass
+
         prev_seq = seq
         prev_ts = ts_sec
 

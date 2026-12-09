@@ -76,6 +76,19 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     "anthropic_api_key": "",
     "anthropic_model": "claude-sonnet-4-5",
     "cli_agent_command": "agy -p",
+    # Role-Based Multi-AI Keys (Groq QA Critic, Mistral SEO/Clarity, OpenRouter :free Fallback)
+    "groq_api_key": "",
+    "groq_model": "openai/gpt-oss-120b",
+    "groq_base_url": "https://api.groq.com/openai/v1",
+    "mistral_api_key": "",
+    "mistral_model": "mistral-small-latest",
+    "mistral_base_url": "https://api.mistral.ai/v1",
+    "openrouter_api_key": "",
+    "openrouter_model": "meta-llama/llama-3.3-70b-instruct:free",
+    "openrouter_base_url": "https://openrouter.ai/api/v1",
+    # Subtle Motion (Ken Burns) in Stage 7
+    "subtle_motion": True,
+    "zoom_factor": 1.05,
     # Expressive Voice Studio
     "tts_engine": "gemini_tts",  # "gemini_tts" | "vieneu_tts" | "edge_tts_pro"
     "gemini_tts_model": "gemini-3.8-flash-tts",
@@ -262,6 +275,51 @@ def list_prompt_profiles() -> list[dict[str, str]]:
         except Exception:
             continue
     return profiles
+
+
+CHANNEL_PROFILES: dict[str, dict[str, Any]] = {
+    "vi_short_edutainment": {
+        "id": "vi_short_edutainment",
+        "name": "Tiếng Việt: Giải trí ngắn & Đơn giản hóa",
+        "subtitle": "Đơn giản hóa vấn đề của bạn (~4–5 phút · 750–1.050 từ)",
+        "language": "vi",
+        "master_prompt_id": "everyday_education_vi_default",
+        "min_words": 750,
+        "max_words": 1050,
+        "hard_floor": 650,
+        "hard_ceiling": 1200,
+        "duration_label": "~4–5 phút",
+        "on_screen_text_rule": "Tiếng Việt IN HOA cực ngắn (1–3 từ, ít dấu phức tạp để tránh lỗi font trên model tạo ảnh).",
+        "description": "Giải mã gọn gàng 1 hiện tượng/câu hỏi đời thường duy nhất, nghe phát hiểu ngay, văn nói tự nhiên dí dỏm.",
+    },
+    "en_history_survival": {
+        "id": "en_history_survival",
+        "name": "English: History, Prehistory & Survival",
+        "subtitle": "Storytelling & Survival (~6–7 min · 1,150–1,450 words)",
+        "language": "en",
+        "master_prompt_id": "ancient_humans_default",
+        "min_words": 1150,
+        "max_words": 1450,
+        "hard_floor": 980,
+        "hard_ceiling": 1700,
+        "duration_label": "~6–7 min",
+        "on_screen_text_rule": "100% English ultra-short bold uppercase labels (1–3 words).",
+        "description": "Fast-paced storytelling through survival, time-travel, Ice Age, or ancient human daily life angles.",
+    },
+}
+
+
+def get_channel_profiles() -> list[dict[str, Any]]:
+    """Return the 2 built-in standard channel profiles with word-count & language rules."""
+    return list(CHANNEL_PROFILES.values())
+
+
+def get_channel_profile(profile_id: str | None, language: str = "en") -> dict[str, Any]:
+    """Resolve channel profile by ID, falling back gracefully by language."""
+    pid = (profile_id or "").strip()
+    if pid in CHANNEL_PROFILES:
+        return CHANNEL_PROFILES[pid]
+    return CHANNEL_PROFILES["vi_short_edutainment"] if (language or "").lower().startswith("vi") else CHANNEL_PROFILES["en_history_survival"]
 
 
 def save_prompt_profile(profile_id: str, name: str, content: str) -> dict[str, str]:

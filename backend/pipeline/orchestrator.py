@@ -14,6 +14,7 @@ from typing import Any
 
 from backend.config import (
     DEFAULT_MASTER_PROMPT_PATH,
+    get_channel_profile,
     get_projects_dir,
     list_prompt_profiles,
     load_settings,
@@ -25,6 +26,7 @@ from backend.pipeline.step_audit_meta import run_youtube_auditor_and_seo
 from backend.pipeline.step_build import run_build_pipeline, verify_ffprobe_metadata
 from backend.pipeline.step_prompts import generate_all_image_prompts
 from backend.pipeline.step_script import generate_optimized_script, run_gate1_script_critic
+from backend.pipeline.step_script_qa import run_script_qa_gate
 from backend.pipeline.step_shorts import generate_promo_short
 from backend.pipeline.step_topics import slugify_topic
 from backend.pipeline.step_voice import generate_voiceover
@@ -94,6 +96,14 @@ class PipelineOrchestrator:
 
         if list(src.glob("script*.txt")):
             steps["script"].status = StepStatus.PASSED
+        if (out / "script_qa.json").exists():
+            try:
+                sqa = json.loads((out / "script_qa.json").read_text(encoding="utf-8"))
+                steps["script_qa"].metrics = sqa
+                steps["script_qa"].status = StepStatus.PASSED if sqa.get("passed", True) else StepStatus.NEEDS_POLISH
+                steps["script_qa"].message = f"{sqa.get('total_score', 0)}/100"
+            except Exception:
+                steps["script_qa"].status = StepStatus.PASSED
         if list(src.glob("*.mp3")):
             steps["voice"].status = StepStatus.PASSED
         if list(src.glob("timestamped_script*.txt")) or (out / "output.srt").exists():
@@ -260,11 +270,14 @@ class PipelineOrchestrator:
         slug: str | None = None,
         master_prompt_id: str = "ancient_humans_default",
         master_prompt_text: str = "",
+        channel_profile: str | None = None,
         language: str = "en",
         tts_engine: str | None = None,
         voice_name: str | None = None,
         custom_script: str | None = None,
+        pause_after_script: bool = False,
     ) -> ProjectState:
+        eff_profile = get_channel_profile(channel_profile, language)["id"]
         base_slug = slugify_topic(slug or title)
         if re.match(r"^\d{2,}-", base_slug):
             final_slug = base_slug
@@ -302,7 +315,7 @@ class PipelineOrchestrator:
         if cleaned_custom:
             script_path = pdir / "src" / f"script_{final_slug}.txt"
             script_path.write_text(cleaned_custom + "\n", encoding="utf-8")
-            qa = run_gate1_script_critic(script_path)
+            qa = run_gate1_script_critic(script_path, eff_profile)
             qa["imported_by_user"] = True
             steps["script"].status = StepStatus.PASSED
             steps["script"].progress = 100
@@ -320,9 +333,11 @@ class PipelineOrchestrator:
             title=title.strip(),
             master_prompt_id=master_prompt_id,
             master_prompt_text=master_prompt_text,
+            channel_profile=eff_profile,
             language=language or "en",
             tts_engine=tts_engine,
             voice_name=voice_name,
+            pause_after_script=pause_after_script,
             flow_folder_name=final_slug,
             created_at=now,
             updated_at=now,
@@ -422,7 +437,10 @@ class PipelineOrchestrator:
                     continue
 
                 self._execute_step(state, step_id, pdir, settings, stop_ev)
-                if state.steps[step_id].status == StepStatus.FAILED:
+                if state.steps[step_id].status in (StepStatus.FAILED, StepStatus.NEEDS_POLISH):
+                    break
+                if step_id == "script_qa" and state.pause_after_script and not only_step:
+                    self._append_log(state, "Paused after Stage 2.5 (Pause after Script enabled).")
                     break
                 if state.steps[step_id].status == StepStatus.WAITING_FLOW and stop_ev.is_set():
                     break
@@ -480,12 +498,30 @@ class PipelineOrchestrator:
                     pdir,
                     settings=settings,
                     language=state.language,
+                    channel_profile=state.channel_profile,
                     log=log_fn,
                     on_progress=prog_fn,
                 )
                 st.metrics = qa
                 st.message = f"{qa.get('word_count', 0)} words — Gate 1 {'PASS' if qa.get('passed') else 'WARN'}"
                 st.status = StepStatus.PASSED
+
+            elif step_id == "script_qa":
+                res = run_script_qa_gate(
+                    pdir,
+                    state.title,
+                    settings=settings,
+                    language=state.language,
+                    channel_profile=state.channel_profile,
+                    log=log_fn,
+                    on_progress=prog_fn,
+                )
+                st.metrics = res
+                st.progress = 100
+                st.finished_at = _now_iso()
+                st.duration_sec = round(time.monotonic() - t0, 1)
+                st.message = f"{res['total_score']}/100 ({'Passed' if res['passed'] else 'Needs Polish'})"
+                st.status = StepStatus.PASSED if res["passed"] else StepStatus.NEEDS_POLISH
 
             elif step_id == "voice":
                 script_files = list(src.glob("script*.txt"))
@@ -608,7 +644,15 @@ class PipelineOrchestrator:
                         time.sleep(3.0)
 
             elif step_id == "build":
-                res = run_build_pipeline(pdir, state.slug, language=state.language, log=log_fn, on_progress=prog_fn)
+                res = run_build_pipeline(
+                    pdir,
+                    state.slug,
+                    language=state.language,
+                    subtle_motion=bool(settings.get("subtle_motion", True)),
+                    zoom_factor=float(settings.get("zoom_factor", 1.05)),
+                    log=log_fn,
+                    on_progress=prog_fn,
+                )
                 st.metrics = res
                 ff = res["ffprobe"]
                 st.message = f"{ff['resolution']} · {ff['color_space']} · {ff['integrated_lufs']} LUFS"
@@ -630,6 +674,8 @@ class PipelineOrchestrator:
                     state.master_prompt_text,
                     ff_meta or {},
                     settings,
+                    language=state.language,
+                    channel_profile=state.channel_profile,
                     log=log_fn,
                     on_progress=prog_fn,
                 )

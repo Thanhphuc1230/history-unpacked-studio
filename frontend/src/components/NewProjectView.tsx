@@ -89,6 +89,9 @@ export const NewProjectView: React.FC<Props> = ({
   const [selectedProfileId, setSelectedProfileId] = useState(
     profiles[0]?.id || "ancient_humans_default"
   );
+  const [channelProfile, setChannelProfile] = useState<string>(
+    initialVideoLang === "vi" ? "vi_short_edutainment" : "en_history_survival"
+  );
   const [promptText, setPromptText] = useState(initialPrompt);
   const [videoLang, setVideoLang] = useState<"en" | "vi">(initialVideoLang);
   const [ttsEngine, setTtsEngine] = useState<string>(initialEngine);
@@ -160,6 +163,25 @@ export const NewProjectView: React.FC<Props> = ({
     setSelectedProfileId(id);
     const found = profiles.find((p) => p.id === id);
     if (found) handlePromptTextChange(found.content);
+  };
+
+  const handleQuickChannelProfile = (cpId: "vi_short_edutainment" | "en_history_survival") => {
+    setChannelProfile(cpId);
+    if (cpId === "vi_short_edutainment") {
+      applyLanguageSwitch("vi");
+      const viProf = profiles.find((p) => p.id === "everyday_education_vi_default");
+      if (viProf) {
+        setSelectedProfileId(viProf.id);
+        setPromptText(viProf.content);
+      }
+    } else {
+      applyLanguageSwitch("en");
+      const enProf = profiles.find((p) => p.id === "ancient_humans_default");
+      if (enProf) {
+        setSelectedProfileId(enProf.id);
+        setPromptText(enProf.content);
+      }
+    }
   };
 
   const handlePreviewVoice = async () => {
@@ -234,6 +256,7 @@ export const NewProjectView: React.FC<Props> = ({
         slug,
         master_prompt_id: selectedProfileId,
         master_prompt_text: promptText,
+        channel_profile: channelProfile,
         language: videoLang,
         tts_engine: ttsEngine,
         voice_name: voiceName,
@@ -283,6 +306,53 @@ export const NewProjectView: React.FC<Props> = ({
           {error}
         </div>
       )}
+
+      {/* Quick Channel Profiles */}
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+        <button
+          type="button"
+          onClick={() => handleQuickChannelProfile("vi_short_edutainment")}
+          className={`text-left p-4 rounded-lg border transition-all ${
+            channelProfile === "vi_short_edutainment"
+              ? "border-ink dark:border-stone-100 bg-surface dark:bg-graphite-surface ring-1 ring-ink/30 dark:ring-stone-200/30"
+              : "border-line dark:border-graphite-line bg-surface/60 dark:bg-graphite-surface/60 hover:border-stone-400"
+          }`}
+        >
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs font-semibold text-ink dark:text-stone-100">
+              🇻🇳 Tiếng Việt: Giải trí ngắn & Đơn giản hóa
+            </span>
+            <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300">
+              750–1.050 từ
+            </span>
+          </div>
+          <p className="text-[11px] text-muted mt-1">
+            ~4–5 phút · Giải mã 1 hiện tượng đời thường, nghe phát hiểu ngay, chữ trên ảnh IN HOA 1–3 từ.
+          </p>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => handleQuickChannelProfile("en_history_survival")}
+          className={`text-left p-4 rounded-lg border transition-all ${
+            channelProfile === "en_history_survival"
+              ? "border-ink dark:border-stone-100 bg-surface dark:bg-graphite-surface ring-1 ring-ink/30 dark:ring-stone-200/30"
+              : "border-line dark:border-graphite-line bg-surface/60 dark:bg-graphite-surface/60 hover:border-stone-400"
+          }`}
+        >
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs font-semibold text-ink dark:text-stone-100">
+              🇺🇸 English: History, Prehistory & Survival
+            </span>
+            <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-sky-100 text-sky-800 dark:bg-sky-950/60 dark:text-sky-300">
+              1,150–1,450 words
+            </span>
+          </div>
+          <p className="text-[11px] text-muted mt-1">
+            ~6–7 min · Fast-paced survival, Ice Age & ancient daily life storytelling.
+          </p>
+        </button>
+      </div>
 
       {/* Master Prompt Selector */}
       <div className="bg-surface dark:bg-graphite-surface border border-line dark:border-graphite-line rounded-lg p-5 space-y-3">

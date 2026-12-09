@@ -52,6 +52,35 @@ export const SettingsView: React.FC<Props> = ({ lang, settings, onSaved }) => {
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [previewing, setPreviewing] = useState(false);
   const [previewErr, setPreviewErr] = useState("");
+  const [testingKey, setTestingKey] = useState<Record<string, boolean>>({});
+  const [testResults, setTestResults] = useState<
+    Record<string, { ok: boolean; message: string; latency_ms?: number }>
+  >({});
+
+  const handleTestKey = async (
+    provider: string,
+    apiKey: string,
+    model = "",
+    baseUrl = ""
+  ) => {
+    setTestingKey((prev) => ({ ...prev, [provider]: true }));
+    try {
+      const res = await api.testKey({
+        provider,
+        api_key: apiKey,
+        model,
+        base_url: baseUrl,
+      });
+      setTestResults((prev) => ({ ...prev, [provider]: res }));
+    } catch (e: any) {
+      setTestResults((prev) => ({
+        ...prev,
+        [provider]: { ok: false, message: e.message || "Test failed" },
+      }));
+    } finally {
+      setTestingKey((prev) => ({ ...prev, [provider]: false }));
+    }
+  };
 
   const activeLang: Lang = form.language === "en" ? "en" : "vi";
   const t = dict[activeLang];
@@ -342,6 +371,164 @@ export const SettingsView: React.FC<Props> = ({ lang, settings, onSaved }) => {
           </>
         )}
 
+        {/* Role-Based Multi-AI QA & SEO Keys */}
+        <div className="pt-4 mt-2 border-t border-line dark:border-graphite-line space-y-3">
+          <div className="text-xs font-semibold uppercase tracking-wider text-muted">
+            {activeLang === "vi"
+              ? "Phân vai Đa nhà cung cấp AI (QA Critic · SEO · Dự phòng :free)"
+              : "Multi-AI Role Routing (QA Critic · SEO · :free Fallback)"}
+          </div>
+
+          {/* Groq QA Critic */}
+          <div className="p-3 rounded-md border border-line dark:border-graphite-line bg-paper/60 dark:bg-graphite/60 space-y-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-xs font-medium text-ink dark:text-stone-200">
+                {activeLang === "vi"
+                  ? "Groq API Key (Chấm điểm Kịch bản & QA Critic — Penalty-First)"
+                  : "Groq API Key (Script QA & Retention Critic — Penalty-First)"}
+              </span>
+              <button
+                type="button"
+                disabled={!!testingKey.groq}
+                onClick={() =>
+                  handleTestKey(
+                    "groq",
+                    form.groq_api_key || "",
+                    form.groq_model || "openai/gpt-oss-120b",
+                    form.groq_base_url || "https://api.groq.com/openai/v1"
+                  )
+                }
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded text-[11px] font-medium border border-line dark:border-graphite-line hover:bg-stone-100 dark:hover:bg-stone-800"
+              >
+                {testingKey.groq && <Loader2 className="w-3 h-3 animate-spin" />}
+                Test Key
+              </button>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+              <input
+                type="password"
+                value={form.groq_api_key || ""}
+                onChange={(e) => setForm({ ...form, groq_api_key: e.target.value })}
+                placeholder="gsk_..."
+                className="sm:col-span-2 px-3 py-1.5 text-xs font-mono rounded-md border border-line dark:border-graphite-line bg-paper dark:bg-graphite"
+              />
+              <select
+                value={form.groq_model || "openai/gpt-oss-120b"}
+                onChange={(e) => setForm({ ...form, groq_model: e.target.value })}
+                className="px-2.5 py-1.5 text-xs font-mono rounded-md border border-line dark:border-graphite-line bg-paper dark:bg-graphite"
+              >
+                <option value="openai/gpt-oss-120b">openai/gpt-oss-120b</option>
+                <option value="qwen3.6-27b">qwen3.6-27b</option>
+                <option value="llama-3.3-70b-versatile">llama-3.3-70b-versatile</option>
+              </select>
+            </div>
+            {testResults.groq && (
+              <div className={`text-[11px] font-mono ${testResults.groq.ok ? "text-emerald-600" : "text-red-600"}`}>
+                {testResults.groq.ok ? `✓ ${testResults.groq.message} (${testResults.groq.latency_ms}ms)` : `✗ ${testResults.groq.message}`}
+              </div>
+            )}
+          </div>
+
+          {/* Mistral SEO & Clarity */}
+          <div className="p-3 rounded-md border border-line dark:border-graphite-line bg-paper/60 dark:bg-graphite/60 space-y-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-xs font-medium text-ink dark:text-stone-200">
+                {activeLang === "vi"
+                  ? "Mistral API Key (Chấm độ dễ hiểu, SEO & Thumbnail Copy)"
+                  : "Mistral API Key (Viewer Clarity, SEO & Thumbnail Copy)"}
+              </span>
+              <button
+                type="button"
+                disabled={!!testingKey.mistral}
+                onClick={() =>
+                  handleTestKey(
+                    "mistral",
+                    form.mistral_api_key || "",
+                    form.mistral_model || "mistral-small-latest",
+                    form.mistral_base_url || "https://api.mistral.ai/v1"
+                  )
+                }
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded text-[11px] font-medium border border-line dark:border-graphite-line hover:bg-stone-100 dark:hover:bg-stone-800"
+              >
+                {testingKey.mistral && <Loader2 className="w-3 h-3 animate-spin" />}
+                Test Key
+              </button>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+              <input
+                type="password"
+                value={form.mistral_api_key || ""}
+                onChange={(e) => setForm({ ...form, mistral_api_key: e.target.value })}
+                placeholder="Mistral API key..."
+                className="sm:col-span-2 px-3 py-1.5 text-xs font-mono rounded-md border border-line dark:border-graphite-line bg-paper dark:bg-graphite"
+              />
+              <select
+                value={form.mistral_model || "mistral-small-latest"}
+                onChange={(e) => setForm({ ...form, mistral_model: e.target.value })}
+                className="px-2.5 py-1.5 text-xs font-mono rounded-md border border-line dark:border-graphite-line bg-paper dark:bg-graphite"
+              >
+                <option value="mistral-small-latest">mistral-small-latest</option>
+                <option value="mistral-medium-latest">mistral-medium-latest</option>
+              </select>
+            </div>
+            {testResults.mistral && (
+              <div className={`text-[11px] font-mono ${testResults.mistral.ok ? "text-emerald-600" : "text-red-600"}`}>
+                {testResults.mistral.ok ? `✓ ${testResults.mistral.message} (${testResults.mistral.latency_ms}ms)` : `✗ ${testResults.mistral.message}`}
+              </div>
+            )}
+          </div>
+
+          {/* OpenRouter :free Fallback */}
+          <div className="p-3 rounded-md border border-line dark:border-graphite-line bg-paper/60 dark:bg-graphite/60 space-y-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-xs font-medium text-ink dark:text-stone-200">
+                {activeLang === "vi"
+                  ? "OpenRouter API Key (Dự phòng tự động :free khi Groq/Mistral chạm hạn mức)"
+                  : "OpenRouter API Key (Automatic :free Fallback)"}
+              </span>
+              <button
+                type="button"
+                disabled={!!testingKey.openrouter}
+                onClick={() =>
+                  handleTestKey(
+                    "openrouter",
+                    form.openrouter_api_key || "",
+                    form.openrouter_model || "meta-llama/llama-3.3-70b-instruct:free",
+                    form.openrouter_base_url || "https://openrouter.ai/api/v1"
+                  )
+                }
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded text-[11px] font-medium border border-line dark:border-graphite-line hover:bg-stone-100 dark:hover:bg-stone-800"
+              >
+                {testingKey.openrouter && <Loader2 className="w-3 h-3 animate-spin" />}
+                Test Key
+              </button>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+              <input
+                type="password"
+                value={form.openrouter_api_key || ""}
+                onChange={(e) => setForm({ ...form, openrouter_api_key: e.target.value })}
+                placeholder="sk-or-v1-..."
+                className="sm:col-span-2 px-3 py-1.5 text-xs font-mono rounded-md border border-line dark:border-graphite-line bg-paper dark:bg-graphite"
+              />
+              <select
+                value={form.openrouter_model || "meta-llama/llama-3.3-70b-instruct:free"}
+                onChange={(e) => setForm({ ...form, openrouter_model: e.target.value })}
+                className="px-2.5 py-1.5 text-xs font-mono rounded-md border border-line dark:border-graphite-line bg-paper dark:bg-graphite"
+              >
+                <option value="meta-llama/llama-3.3-70b-instruct:free">llama-3.3-70b:free</option>
+                <option value="qwen/qwen-2.5-72b-instruct:free">qwen-2.5-72b:free</option>
+                <option value="mistralai/mistral-small-3.1-24b-instruct:free">mistral-small-3.1:free</option>
+              </select>
+            </div>
+            {testResults.openrouter && (
+              <div className={`text-[11px] font-mono ${testResults.openrouter.ok ? "text-emerald-600" : "text-red-600"}`}>
+                {testResults.openrouter.ok ? `✓ ${testResults.openrouter.message} (${testResults.openrouter.latency_ms}ms)` : `✗ ${testResults.openrouter.message}`}
+              </div>
+            )}
+          </div>
+        </div>
+
         {form.ai_provider === "openai_compat" && (
           <div className="space-y-3">
             <div className="flex flex-wrap gap-1.5">
@@ -590,6 +777,17 @@ export const SettingsView: React.FC<Props> = ({ lang, settings, onSaved }) => {
             className="w-full px-3 py-2 text-xs font-mono rounded-md border border-line dark:border-graphite-line bg-paper dark:bg-graphite"
           />
         </div>
+        <label className="inline-flex items-center gap-2 text-xs text-ink dark:text-stone-200 cursor-pointer pt-1">
+          <input
+            type="checkbox"
+            checked={form.subtle_motion !== false}
+            onChange={(e) => setForm({ ...form, subtle_motion: e.target.checked })}
+            className="rounded border-line accent-ink"
+          />
+          {activeLang === "vi"
+            ? "Bật Chuyển động nhẹ Ken Burns (zoom/pan 1.0 → 1.05) cho cảnh tĩnh ở Stage 7"
+            : "Enable Subtle Ken Burns Motion (1.0 → 1.05 zoom/pan) for static slides in Stage 7"}
+        </label>
       </div>
     </div>
   );

@@ -106,6 +106,7 @@ export const ProjectWorkbench: React.FC<Props> = ({
   const [srtDraft, setSrtDraft] = useState("");
   const [savingSrt, setSavingSrt] = useState(false);
   const [srtSavedMsg, setSrtSavedMsg] = useState("");
+  const [qaActing, setQaActing] = useState(false);
   const [syncingFlow, setSyncingFlow] = useState(false);
   const [copiedFolder, setCopiedFolder] = useState(false);
   const [showLogs, setShowLogs] = useState(true);
@@ -173,6 +174,8 @@ export const ProjectWorkbench: React.FC<Props> = ({
   const flowStep = liveState.steps["images"];
   const isWaitingFlow = flowStep?.status === "waiting_flow";
   const audit = artifacts.youtube_audit?.audit;
+  const scriptQa = artifacts.script_qa || (liveState.steps["script_qa"]?.metrics?.total_score != null ? (liveState.steps["script_qa"].metrics as any) : null);
+  const imageGuard = liveState.steps["build"]?.metrics?.image_guard;
   const ff = artifacts.youtube_audit?.ffprobe || liveState.steps["build"]?.metrics?.ffprobe;
   const seo = artifacts.youtube_metadata;
   const shortMeta = artifacts.short_metadata;
@@ -403,6 +406,132 @@ export const ProjectWorkbench: React.FC<Props> = ({
           </div>
         )}
 
+        {/* Stage 2.5 Script QA Gate Card */}
+        {(selectedStep === "script_qa" || liveState.steps["script_qa"]?.status === "needs_polish") && scriptQa && (
+          <div className="bg-surface dark:bg-graphite-surface border border-amber-300 dark:border-amber-700 rounded-lg p-5 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <div className="flex items-center gap-2">
+                  <span className="text-xs font-semibold uppercase tracking-wider text-muted">
+                    Stage 2.5 · Script QA Gate (Groq 50đ + Mistral 50đ)
+                  </span>
+                  <span
+                    className={`px-2 py-0.5 rounded text-[11px] font-semibold ${
+                      scriptQa.passed
+                        ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300"
+                        : "bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300"
+                    }`}
+                  >
+                    {scriptQa.passed ? "Passed (≥ 80)" : "Needs Polish (< 80)"}
+                  </span>
+                </div>
+                <div className="text-[11px] text-muted mt-0.5 font-mono">
+                  {scriptQa.word_count} words (target {scriptQa.target_range}) · Profile: {scriptQa.channel_profile}
+                </div>
+              </div>
+              <div className="text-2xl font-bold font-mono text-ink dark:text-stone-100">
+                {scriptQa.total_score}
+                <span className="text-xs font-normal text-muted">/100</span>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
+              <div className="p-2.5 rounded bg-paper dark:bg-graphite border border-line dark:border-graphite-line">
+                <div className="text-[11px] text-muted">Hook 15s (Groq)</div>
+                <div className="font-mono font-bold text-ink dark:text-stone-100">{scriptQa.hook_score}/25</div>
+              </div>
+              <div className="p-2.5 rounded bg-paper dark:bg-graphite border border-line dark:border-graphite-line">
+                <div className="text-[11px] text-muted">Spoken Rhythm (Groq)</div>
+                <div className="font-mono font-bold text-ink dark:text-stone-100">{scriptQa.spoken_rhythm_score}/25</div>
+              </div>
+              <div className="p-2.5 rounded bg-paper dark:bg-graphite border border-line dark:border-graphite-line">
+                <div className="text-[11px] text-muted">Clarity (Mistral)</div>
+                <div className="font-mono font-bold text-ink dark:text-stone-100">{scriptQa.clarity_score}/25</div>
+              </div>
+              <div className="p-2.5 rounded bg-paper dark:bg-graphite border border-line dark:border-graphite-line">
+                <div className="text-[11px] text-muted">Pacing/Length (Mistral)</div>
+                <div className="font-mono font-bold text-ink dark:text-stone-100">{scriptQa.structure_pacing_score}/25</div>
+              </div>
+            </div>
+
+            {scriptQa.script_flaws?.length > 0 && (
+              <div className="text-xs space-y-1">
+                <div className="font-semibold text-amber-700 dark:text-amber-400">
+                  {lang === "vi" ? "Lỗi phát hiện (Penalty-First):" : "Detected Script Flaws:"}
+                </div>
+                <ul className="list-disc pl-4 space-y-1 text-muted">
+                  {scriptQa.script_flaws.map((f: string, idx: number) => (
+                    <li key={idx}>{f}</li>
+                  ))}
+                </ul>
+              </div>
+            )}
+
+            {scriptQa.clarity_notes && (
+              <div className="text-xs text-muted bg-paper dark:bg-graphite p-2.5 rounded border border-line dark:border-graphite-line">
+                <span className="font-semibold text-ink dark:text-stone-200">Mistral Clarity: </span>
+                {scriptQa.clarity_notes}
+              </div>
+            )}
+
+            {scriptQa.rewritten_opening && (
+              <div className="space-y-1.5">
+                <div className="text-xs font-semibold text-ink dark:text-stone-200">
+                  {lang === "vi" ? "Đề xuất Hook mở đầu mới (Groq):" : "Suggested Sharper Opening (Groq):"}
+                </div>
+                <pre className="text-xs whitespace-pre-wrap p-2.5 rounded bg-paper dark:bg-graphite border border-line dark:border-graphite-line text-ink dark:text-stone-200">
+                  {scriptQa.rewritten_opening}
+                </pre>
+              </div>
+            )}
+
+            <div className="flex flex-wrap items-center gap-2 pt-1">
+              {scriptQa.rewritten_opening && (
+                <button
+                  type="button"
+                  disabled={qaActing || liveState.is_running}
+                  onClick={async () => {
+                    setQaActing(true);
+                    try {
+                      await api.applyScriptHook(slug, scriptQa.rewritten_opening);
+                      onRefresh();
+                    } finally {
+                      setQaActing(false);
+                    }
+                  }}
+                  className="px-3 py-1.5 rounded-md bg-ink dark:bg-stone-100 text-white dark:text-ink text-xs font-medium hover:opacity-90 disabled:opacity-50"
+                >
+                  {qaActing ? "..." : lang === "vi" ? "Áp dụng Hook mới" : "Apply New Hook"}
+                </button>
+              )}
+              <button
+                type="button"
+                disabled={qaActing || liveState.is_running}
+                onClick={async () => {
+                  setQaActing(true);
+                  try {
+                    await api.polishScriptFromQa(slug);
+                    onRefresh();
+                  } finally {
+                    setQaActing(false);
+                  }
+                }}
+                className="px-3 py-1.5 rounded-md border border-line dark:border-graphite-line bg-paper dark:bg-graphite text-xs font-medium text-ink dark:text-stone-100 hover:bg-stone-100 dark:hover:bg-stone-800 disabled:opacity-50"
+              >
+                {qaActing ? "..." : lang === "vi" ? "Chạy lại Stage 2 (Pass 2)" : "Re-run Stage 2 (Pass 2)"}
+              </button>
+              <button
+                type="button"
+                disabled={qaActing || liveState.is_running}
+                onClick={() => api.runProject(slug, { from_step: "voice" }).then(onRefresh)}
+                className="px-3 py-1.5 rounded-md bg-emerald-600 text-white text-xs font-medium hover:bg-emerald-700 disabled:opacity-50"
+              >
+                {lang === "vi" ? "Tiếp tục sang Stage 3 (Voice) →" : "Continue to Stage 3 (Voice) →"}
+              </button>
+            </div>
+          </div>
+        )}
+
         {/* Google Flow (h2dev_flow) Live Sync Card */}
         {(isWaitingFlow || selectedStep === "images" || selectedStep === "prompts") && (
           <div className="bg-surface dark:bg-graphite-surface border border-orange-300 dark:border-orange-800/80 rounded-lg p-4 space-y-3">
@@ -617,7 +746,7 @@ export const ProjectWorkbench: React.FC<Props> = ({
                     Main YouTube Video (16:9 · 1080p)
                   </span>
                   {ff && (
-                    <div className="flex items-center gap-1.5 font-mono text-[11px]">
+                    <div className="flex flex-wrap items-center gap-1.5 font-mono text-[11px]">
                       <span className={`px-1.5 py-0.5 rounded ${ff.is_1080p ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300" : "bg-red-50 text-red-700"}`}>
                         {ff.resolution}
                       </span>
@@ -627,6 +756,11 @@ export const ProjectWorkbench: React.FC<Props> = ({
                       <span className={`px-1.5 py-0.5 rounded ${ff.is_lufs_ok ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300" : "bg-amber-50 text-amber-700"}`}>
                         {ff.integrated_lufs != null ? `${ff.integrated_lufs} LUFS` : "LUFS n/a"}
                       </span>
+                      {imageGuard && (
+                        <span className={`px-1.5 py-0.5 rounded ${imageGuard.ok ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300" : "bg-amber-50 text-amber-700"}`}>
+                          {imageGuard.ok ? `Guard OK (${imageGuard.total_images})` : `Guard Warn (dup:${imageGuard.md5_duplicates?.length || 0})`}
+                        </span>
+                      )}
                     </div>
                   )}
                 </div>
@@ -862,6 +996,15 @@ export const ProjectWorkbench: React.FC<Props> = ({
                     </div>
                   )}
 
+                  {audit.cross_check_notes && (
+                    <div className="p-3 rounded-md bg-paper dark:bg-graphite border border-line dark:border-graphite-line">
+                      <div className="font-semibold text-ink dark:text-stone-200 mb-1">
+                        Mistral Clarity & CTR Cross-Check
+                      </div>
+                      <p className="text-muted leading-relaxed">{audit.cross_check_notes}</p>
+                    </div>
+                  )}
+
                   {audit.ai_disclosure_note && (
                     <div className="pt-2 border-t border-line dark:border-graphite-line text-[11px] text-muted">
                       <span className="font-semibold">YouTube Upload Note:</span> {audit.ai_disclosure_note}
@@ -885,9 +1028,16 @@ export const ProjectWorkbench: React.FC<Props> = ({
                 <CopyBox label="Recommended Viral Title" value={seo.recommended_title || ""} rows={1} />
                 {seo.viral_titles && seo.viral_titles.length > 1 && (
                   <CopyBox
-                    label="Alternative Title Options"
+                    label="Alternative Title Options (< 70 chars)"
                     value={seo.viral_titles.join("\n")}
                     rows={3}
+                  />
+                )}
+                {seo.thumbnail_texts && seo.thumbnail_texts.length > 0 && (
+                  <CopyBox
+                    label="Thumbnail Text Options (2–4 words, mobile-readable)"
+                    value={seo.thumbnail_texts.join("  |  ")}
+                    rows={1}
                   />
                 )}
                 <CopyBox
@@ -896,6 +1046,9 @@ export const ProjectWorkbench: React.FC<Props> = ({
                   rows={8}
                 />
                 <CopyBox label="Viral SEO Tags (Comma-separated)" value={seo.tags || ""} mono rows={3} />
+                {seo.hashtags && seo.hashtags.length > 0 && (
+                  <CopyBox label="YouTube Hashtags (15–20)" value={seo.hashtags.join(" ")} mono rows={2} />
+                )}
                 {seo.thumbnail_prompt && (
                   <CopyBox
                     label="Google Flow Thumbnail Prompt (Nano Banana 2.1)"

@@ -759,15 +759,32 @@ def render_zoom_segments(
         i, img_path, dur = item
         frames = max(1, int(round(dur * fps)))
         denom = max(1, frames - 1)
-        if i % 2 == 0:
+        mode = i % 4
+        if mode == 0:
+            # Slow zoom in
             z_expr = f"1.0+({zoom_factor - 1.0:.6f})*on/{denom}"
-        else:
+            x_expr = "iw/2-(iw/zoom/2)"
+            y_expr = "ih/2-(ih/zoom/2)"
+        elif mode == 1:
+            # Slow zoom out
             z_expr = f"{zoom_factor:.6f}-({zoom_factor - 1.0:.6f})*on/{denom}"
+            x_expr = "iw/2-(iw/zoom/2)"
+            y_expr = "ih/2-(ih/zoom/2)"
+        elif mode == 2:
+            # Subtle pan left-to-right
+            z_expr = f"{zoom_factor:.6f}"
+            x_expr = f"(iw-iw/zoom)*on/{denom}"
+            y_expr = "ih/2-(ih/zoom/2)"
+        else:
+            # Subtle pan right-to-left
+            z_expr = f"{zoom_factor:.6f}"
+            x_expr = f"(iw-iw/zoom)*(1-on/{denom})"
+            y_expr = "ih/2-(ih/zoom/2)"
 
         vf = (
             f"scale={zw}:{zh}:force_original_aspect_ratio=increase:flags=lanczos:out_color_matrix=bt709,"
             f"crop={zw}:{zh},"
-            f"zoompan=z='{z_expr}':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d={frames}:s={width}x{height}:fps={fps},"
+            f"zoompan=z='{z_expr}':x='{x_expr}':y='{y_expr}':d={frames}:s={width}x{height}:fps={fps},"
             f"setsar=1,setparams=color_primaries=bt709:color_trc=bt709:colorspace=bt709,format=yuv420p"
         )
         seg_path = seg_dir / f"seg_{i:04d}.mp4"

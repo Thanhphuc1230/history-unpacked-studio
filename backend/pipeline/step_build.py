@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 import subprocess
@@ -146,11 +147,85 @@ def process_thumbnails(
     return exported
 
 
+def run_prebuild_image_guard(
+    clean_images_dir: Path,
+    prompts_path: Path | None = None,
+    *,
+    log: Callable[[str], None] | None = None,
+) -> dict[str, Any]:
+    """Compute MD5 + 16x16 perceptual hash + STT sequence check to catch Flow duplicates/slot shifts."""
+    from PIL import Image
+
+    exts = {".png", ".jpg", ".jpeg", ".webp"}
+    files = sorted([p for p in clean_images_dir.iterdir() if p.is_file() and p.suffix.lower() in exts]) if clean_images_dir.is_dir() else []
+
+    seen_md5: dict[str, str] = {}
+    seen_ahash: list[tuple[str, str]] = []
+    md5_dups: list[str] = []
+    phash_dups: list[str] = []
+    seqs: list[int] = []
+
+    for f in files:
+        m = re.match(r"^(\d+)[_-]\[(\d{4})\]", f.name)
+        if m:
+            seqs.append(int(m.group(1)))
+        md5_hex = hashlib.md5(f.read_bytes()).hexdigest()
+        if md5_hex in seen_md5:
+            md5_dups.append(f"{seen_md5[md5_hex]} == {f.name}")
+        else:
+            seen_md5[md5_hex] = f.name
+            try:
+                with Image.open(f) as im:
+                    gray = im.convert("L").resize((16, 16), Image.Resampling.BILINEAR)
+                    px = list(gray.getdata())
+                avg = sum(px) / len(px)
+                ah = "".join("1" if p >= avg else "0" for p in px)
+                for prev_name, prev_ah in seen_ahash:
+                    if sum(c1 != c2 for c1, c2 in zip(ah, prev_ah)) <= 6:
+                        phash_dups.append(f"{prev_name} ~= {f.name}")
+                        break
+                seen_ahash.append((f.name, ah))
+            except Exception:
+                pass
+
+    missing_seqs: list[int] = []
+    if seqs:
+        max_seq = max(seqs)
+        if prompts_path and prompts_path.is_file():
+            txt = prompts_path.read_text(encoding="utf-8", errors="replace")
+            prompt_cnt = len(re.findall(r"^\[\d{2}:\d{2}\]", txt, re.MULTILINE))
+            max_seq = max(max_seq, prompt_cnt)
+        seq_set = set(seqs)
+        missing_seqs = [i for i in range(1, max_seq + 1) if i not in seq_set]
+
+    ok = not md5_dups and not missing_seqs
+    if log:
+        if ok and not phash_dups:
+            log(f"[Image Guard] PASS: {len(files)} unique cleaned images, STT 1..{max(seqs) if seqs else 0} complete.")
+        else:
+            if md5_dups:
+                log(f"[Image Guard] ⚠️ Duplicate MD5 detected ({len(md5_dups)}): {', '.join(md5_dups[:5])}")
+            if phash_dups:
+                log(f"[Image Guard] ⚠️ Near-duplicate pHash ({len(phash_dups)}): {', '.join(phash_dups[:5])}")
+            if missing_seqs:
+                log(f"[Image Guard] ⚠️ Missing STT sequence(s) ({len(missing_seqs)}): {missing_seqs[:15]}")
+
+    return {
+        "total_images": len(files),
+        "md5_duplicates": md5_dups,
+        "phash_duplicates": phash_dups,
+        "missing_seqs": missing_seqs,
+        "ok": ok,
+    }
+
+
 def run_build_pipeline(
     project_dir: Path,
     slug: str,
     *,
     language: str = "en",
+    subtle_motion: bool = True,
+    zoom_factor: float = 1.05,
     log: Callable[[str], None] | None = None,
     on_progress: Callable[[int, str], None] | None = None,
 ) -> dict[str, Any]:
@@ -191,6 +266,11 @@ def run_build_pipeline(
     )
     if rc != 0:
         raise RuntimeError(f"clean_watermarks.py failed (exit {rc}).")
+
+    # 1b. Pre-Build Image Guard (MD5 + perceptual hash + STT sequence continuity)
+    if on_progress:
+        on_progress(22, "Running Pre-Build Image Guard (MD5 + pHash + STT)...")
+    image_guard = run_prebuild_image_guard(clean_images_dir, prompts_path, log=log)
 
     # 2. Gate 2: Image QA + build_video.py --lint (in-process)
     if on_progress:
@@ -248,6 +328,10 @@ def run_build_pipeline(
         build_args.extend(["--script", str(script_path)])
     if prompts_path:
         build_args.extend(["--prompts", str(prompts_path)])
+    if subtle_motion and zoom_factor > 1.0:
+        build_args.extend(["--zoom", f"{zoom_factor:.2f}"])
+        if log:
+            log(f"[Stage 7] Subtle Ken Burns Motion enabled (--zoom {zoom_factor:.2f}, alternating zoom & pan).")
 
     build_rc, build_out = run_engine_script(BUILD_VIDEO_SCRIPT, build_args, log=log)
     if build_rc != 0:
@@ -278,5 +362,7 @@ def run_build_pipeline(
         "srt_path": str(out_dir / "output.srt"),
         "thumbnails": exported_thumbs,
         "ffprobe": ffprobe_meta,
+        "image_guard": image_guard,
+        "subtle_motion": bool(subtle_motion and zoom_factor > 1.0),
         "gate2_summary": gate2_qa_out[-1200:] if gate2_qa_out else lint_out[-1200:],
     }

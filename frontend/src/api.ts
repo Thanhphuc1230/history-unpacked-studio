@@ -26,6 +26,12 @@ export const api = {
   getSettings: () => req<StudioSettings>("/api/settings"),
   saveSettings: (updates: Partial<StudioSettings>) =>
     req<StudioSettings>("/api/settings", { method: "PUT", body: JSON.stringify(updates) }),
+  testKey: (payload: { provider: string; api_key: string; model?: string; base_url?: string }) =>
+    req<{ ok: boolean; provider: string; model?: string; message: string; latency_ms: number }>(
+      "/api/settings/test-key",
+      { method: "POST", body: JSON.stringify(payload) }
+    ),
+  getChannelProfiles: () => req<import("./types").ChannelProfile[]>("/api/channel-profiles"),
   getProfiles: () => req<PromptProfile[]>("/api/profiles"),
   saveProfile: (profile: PromptProfile) =>
     req<PromptProfile>("/api/profiles", { method: "POST", body: JSON.stringify(profile) }),
@@ -40,6 +46,7 @@ export const api = {
     slug?: string;
     master_prompt_id: string;
     master_prompt_text: string;
+    channel_profile?: string;
     language?: string;
     tts_engine?: string;
     voice_name?: string;
@@ -53,6 +60,16 @@ export const api = {
     req<ProjectState>(`/api/projects/${slug}/run`, { method: "POST", body: JSON.stringify(opts) }),
   stopProject: (slug: string) =>
     req<ProjectState>(`/api/projects/${slug}/stop`, { method: "POST" }),
+  applyScriptHook: (slug: string, rewritten_opening: string) =>
+    req<{ saved: string; word_count: number; script_qa: any }>(
+      `/api/projects/${slug}/script-qa/apply-hook`,
+      { method: "POST", body: JSON.stringify({ rewritten_opening }) }
+    ),
+  polishScriptFromQa: (slug: string, feedback = "") =>
+    req<{ gate1: any; script_qa: any }>(`/api/projects/${slug}/script-qa/polish`, {
+      method: "POST",
+      body: JSON.stringify({ feedback }),
+    }),
   setUploaded: (slug: string, uploaded: boolean) =>
     req<ProjectState>(`/api/projects/${slug}/uploaded`, {
       method: "POST",

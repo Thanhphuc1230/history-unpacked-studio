@@ -73,6 +73,9 @@ export const PipelineStrip: React.FC<Props> = ({
           } else if (status === "waiting_flow") {
             icon = <Clock className="w-4 h-4 text-orange-600 animate-pulse" />;
             ring = "border-orange-300 dark:border-orange-700 bg-orange-50/50 dark:bg-orange-950/20";
+          } else if (status === "needs_polish") {
+            icon = <Clock className="w-4 h-4 text-amber-600" />;
+            ring = "border-amber-400 dark:border-amber-600 bg-amber-50/70 dark:bg-amber-950/30";
           } else if (status === "failed") {
             icon = <XCircle className="w-4 h-4 text-red-600" />;
             ring = "border-red-300 dark:border-red-800 bg-red-50/50 dark:bg-red-950/20";
@@ -105,6 +108,8 @@ export const PipelineStrip: React.FC<Props> = ({
                       ? `${pct}%${st?.started_at ? ` · ${formatElapsed(st.started_at, nowMs)}` : ""}`
                       : status === "waiting_flow"
                       ? `flow ${pct}%`
+                      : status === "needs_polish"
+                      ? "needs polish"
                       : st?.duration_sec != null
                       ? `${st.duration_sec}s`
                       : status}

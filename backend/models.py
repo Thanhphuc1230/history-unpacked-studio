@@ -12,6 +12,7 @@ class StepStatus(str, Enum):
     IDLE = "idle"
     RUNNING = "running"
     WAITING_FLOW = "waiting_flow"
+    NEEDS_POLISH = "needs_polish"
     PASSED = "passed"
     FAILED = "failed"
     SKIPPED = "skipped"
@@ -20,6 +21,7 @@ class StepStatus(str, Enum):
 PIPELINE_STEPS: list[dict[str, str]] = [
     {"id": "topics", "name": "Topic", "short": "1. Topic", "description": "Select or generate viral topic"},
     {"id": "script", "name": "2-Pass Script & Gate 1", "short": "2. Script", "description": "Draft + Retention Polish + Script Critic QA"},
+    {"id": "script_qa", "name": "Script QA Gate", "short": "2.5. Script QA", "description": "Groq Critic & Mistral Clarity Gate (80/100)"},
     {"id": "voice", "name": "Expressive Voice", "short": "3. Voice", "description": "Gemini TTS / Dynamic Edge-TTS narration"},
     {"id": "align", "name": "Local Whisper & EN SRT", "short": "4. Whisper", "description": "Force-align timestamps & generate English SRT"},
     {"id": "prompts", "name": "Auto-Batch Prompts", "short": "5. Prompts", "description": "Generate 16:9 doodle prompts in batches of 20"},
@@ -47,9 +49,11 @@ class ProjectState(BaseModel):
     title: str
     master_prompt_id: str = "ancient_humans_default"
     master_prompt_text: str = ""
+    channel_profile: str = "en_history_survival"
     language: str = "en"  # "en" | "vi"
     tts_engine: str | None = None  # "gemini_tts" | "edge_tts_pro" (None = inherit settings)
     voice_name: str | None = None  # per-project voice override (None = inherit settings)
+    pause_after_script: bool = False
     flow_folder_name: str = ""
     created_at: str
     updated_at: str
@@ -73,6 +77,7 @@ class CreateProjectRequest(BaseModel):
     slug: str | None = None
     master_prompt_id: str = "ancient_humans_default"
     master_prompt_text: str = ""
+    channel_profile: str | None = None
     language: str = "en"
     tts_engine: str | None = None
     voice_name: str | None = None
@@ -117,3 +122,18 @@ class MergeSupplementRequest(BaseModel):
 
 class SetProjectStatusRequest(BaseModel):
     status: str
+
+
+class TestKeyRequest(BaseModel):
+    provider: str
+    api_key: str
+    model: str = ""
+    base_url: str = ""
+
+
+class ApplyHookRequest(BaseModel):
+    rewritten_opening: str
+
+
+class PolishScriptRequest(BaseModel):
+    feedback: str = ""

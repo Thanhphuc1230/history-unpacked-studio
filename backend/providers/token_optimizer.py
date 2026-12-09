@@ -22,9 +22,11 @@ def compress_markdown_noise(text: str) -> str:
     s = re.sub(r"[━─═]{4,}", "", s)
     # Unescape noisy docx-to-md backslashes (\-, \*, \#, \[, \], \_)
     s = re.sub(r"\\([\-*#\[\]_>!])", r"\1", s)
-    # Remove chat-only interactive filler lines ("Then stop. Wait for the user's reply.")
+    # Remove chat-only interactive filler lines ("Then stop. Wait for the user's reply.", "Trả lời next...")
     s = re.sub(r"(?im)^Then stop\.\s*Wait for.*$", "", s)
-    s = re.sub(r"(?im)^>\s*\*\*Reply \"next\".*$", "", s)
+    s = re.sub(r"(?im)^>\s*\*\*(?:Reply|Trả lời)\s+\"next\".*$", "", s)
+    s = re.sub(r"(?im)^.*(?:Reply|Trả lời)\s+\"next\".*$", "", s)
+    s = re.sub(r"(?im)^.*(?:Never skip a stage|Always wait for user input|chờ phản hồi của người dùng|KHÔNG tạo file này trước khi người dùng đồng ý).*$", "", s)
     # Collapse excess spaces and blank lines
     s = re.sub(r"[ \t]{2,}", " ", s)
     s = re.sub(r"\n{3,}", "\n\n", s)

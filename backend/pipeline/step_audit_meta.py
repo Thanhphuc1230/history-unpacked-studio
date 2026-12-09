@@ -1,21 +1,31 @@
-"""Stage 9: Gate 4 Video Pacing Reviewer + Gate 5 YouTube Upload Auditor + Stage 4 SEO Metadata."""
+"""Stage 9: 55-pt Python Hard Metrics + 45-pt Dual-AI Cross-Critique (Groq 25 + Mistral 20) + SEO & Thumbnail Package."""
 
 from __future__ import annotations
 
+import hashlib
 import json
 import re
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 from pathlib import Path
 from typing import Any, Callable
 
-from backend.config import QA_DIR
+from backend.config import QA_DIR, get_channel_profile
 from backend.engine_runner import run_engine_script
 from backend.providers.ai_cache import ai_cache
-from backend.providers.ai_router import AITextClient
 from backend.providers.channel_memory import record_video_memory
 from backend.providers.token_optimizer import distill_master_prompt
+from backend.services.llm_router import LLMRouter
 
 PACING_SCRIPT = QA_DIR / "analyze_video_pacing.py"
+IMAGE_EXTS = {".png", ".jpg", ".jpeg", ".webp"}
+
+
+def _clamp_int(val: Any, lo: int, hi: int, default: int) -> int:
+    try:
+        return max(lo, min(hi, int(round(float(val)))))
+    except (TypeError, ValueError):
+        return default
 
 
 def run_gate4_video_pacing(project_dir: Path, log: Callable[[str], None] | None = None) -> dict[str, Any]:
@@ -33,6 +43,182 @@ def run_gate4_video_pacing(project_dir: Path, log: Callable[[str], None] | None 
     }
 
 
+def _check_images_tech_health(src_dir: Path) -> tuple[int, int, int]:
+    """Return (image_count, prompt_count, duplicate_hash_count) for Stage 9 tech_srt_score."""
+    img_dir = src_dir / "image_clean"
+    if not img_dir.is_dir():
+        img_dir = src_dir / "image"
+    imgs = sorted([p for p in img_dir.iterdir() if p.is_file() and p.suffix.lower() in IMAGE_EXTS]) if img_dir.is_dir() else []
+    hashes: set[str] = set()
+    dup_count = 0
+    for p in imgs:
+        h = hashlib.md5(p.read_bytes()).hexdigest()
+        if h in hashes:
+            dup_count += 1
+        else:
+            hashes.add(h)
+
+    prompt_files = list(src_dir.glob("image_prompts*.txt"))
+    prompt_count = 0
+    if prompt_files:
+        txt = prompt_files[0].read_text(encoding="utf-8", errors="replace")
+        prompt_count = len(re.findall(r"^\[\d{2}:\d{2}\]", txt, re.MULTILINE))
+    return len(imgs), prompt_count, dup_count
+
+
+def _extract_real_chapters(src_dir: Path, srt_path: Path) -> str:
+    """Extract real-time chapter markers from timestamped_script or SRT for SEO description."""
+    ts_files = list(src_dir.glob("timestamped_script*.txt"))
+    entries: list[tuple[str, str]] = []
+    if ts_files:
+        for line in ts_files[0].read_text(encoding="utf-8", errors="replace").splitlines():
+            m = re.match(r"^\[(\d{2}:\d{2})\]\s*(.+)", line.strip())
+            if m:
+                entries.append((m.group(1), m.group(2)[:65]))
+    if not entries:
+        return "00:00 Intro"
+    # Pick ~5-7 evenly spaced chapter anchors starting at 00:00
+    step = max(1, len(entries) // 6)
+    picked = [entries[0]]
+    for idx in range(step, len(entries), step):
+        if len(picked) < 7:
+            picked.append(entries[idx])
+    return "\n".join(f"{ts} {snippet.rstrip('.,;:')}" for ts, snippet in picked)
+
+
+def _run_groq_stage9_critic(
+    router: LLMRouter,
+    title: str,
+    script_text: str,
+    pacing_raw: str,
+    language: str,
+) -> tuple[dict[str, Any], str]:
+    is_vi = (language or "en").lower().startswith("vi")
+    lang_note = "Respond in Vietnamese for critical_flaws and hook_assessment." if is_vi else "Respond in English."
+    prompt = f"""You are a strict YouTube Retention Critic (Penalty-First mode) evaluating a finished video.
+{lang_note}
+
+TITLE: {title}
+PACING SUMMARY:
+{pacing_raw[:900]}
+
+SCRIPT SAMPLE (opening + body):
+{script_text[:4500]}
+
+PENALTY-FIRST RULE:
+First list at least 3 concrete `critical_flaws` that could hurt retention, pacing, or viewer trust.
+Then score strictly out of 25 points:
+- `hook_retention_score` (0–15): First 30 seconds hook strength, zero clichés, curiosity gap.
+- `script_punch_score` (0–10): Spoken punchiness, comedic timing, payoff.
+
+Return ONLY valid JSON:
+{{
+  "critical_flaws": ["flaw 1", "flaw 2", "flaw 3"],
+  "hook_retention_score": int (0-15),
+  "script_punch_score": int (0-10),
+  "hook_assessment": "2 concise honest sentences",
+  "strengths": ["strength 1", "strength 2", "strength 3"]
+}}"""
+    data, used = router.generate_json("qa_critic", prompt, temperature=0.35, use_cache=False)
+    if not isinstance(data, dict):
+        raise ValueError("Groq Stage 9 returned non-dict JSON")
+    flaws = [str(x).strip() for x in (data.get("critical_flaws") or []) if str(x).strip()]
+    if len(flaws) < 3:
+        flaws.extend(["Verify opening 15s hook lands immediately without filler."] * (3 - len(flaws)))
+    return (
+        {
+            "hook_retention_score": _clamp_int(data.get("hook_retention_score"), 0, 15, 12),
+            "script_punch_score": _clamp_int(data.get("script_punch_score"), 0, 10, 8),
+            "critical_flaws": flaws[:6],
+            "hook_assessment": str(data.get("hook_assessment") or "").strip(),
+            "strengths": [str(x).strip() for x in (data.get("strengths") or []) if str(x).strip()][:5],
+            "provider": used,
+        },
+        used,
+    )
+
+
+def _run_mistral_stage9_seo(
+    router: LLMRouter,
+    title: str,
+    script_text: str,
+    chapters_hint: str,
+    meta_dna: str,
+    language: str,
+) -> tuple[dict[str, Any], str]:
+    is_vi = (language or "en").lower().startswith("vi")
+    lang_rule = (
+        "100% TIẾNG VIỆT tự nhiên, hấp dẫn cho toàn bộ viral_titles, thumbnail_texts, description, tags, hashtags và cross_check_notes."
+        if is_vi
+        else "100% natural English for all viral_titles, thumbnail_texts, description, tags, hashtags, and cross_check_notes."
+    )
+
+    prompt = f"""You are a YouTube Viewer Clarity Reviewer & Viral CTR/SEO Optimizer.
+LANGUAGE RULE: {lang_rule}
+
+WORKING TITLE: {title}
+REAL TIMESTAMP CHAPTERS FROM VIDEO:
+{chapters_hint}
+
+SCRIPT SAMPLE:
+{script_text[:4000]}
+
+TASKS:
+1. Score strictly out of 20 points:
+   - `viewer_clarity_score` (0–10): "Listen-and-understand-immediately" clarity for first-time viewers.
+   - `title_ctr_score` (0–10): Topic curiosity & CTR potential.
+   - `cross_check_notes`: 1–3 concise sentences on viewer clarity & title/thumbnail CTR angle.
+2. Generate Publishing SEO & Thumbnail Package:
+   - `viral_titles`: Array of exactly 3 viral YouTube titles, EACH strictly < 70 characters, with 1–2 strategic ALL-CAPS power words.
+   - `recommended_title`: Best title from `viral_titles` (< 70 chars).
+   - `thumbnail_texts`: Array of exactly 3 ultra-short mobile-readable text options for the Thumbnail (2–4 words each, bold impact).
+   - `description`: Full SEO YouTube description opening with a curiosity question, 2–3 sentence summary, the real timestamp chapters above, and CTA.
+   - `tags`: 25–35 comma-separated SEO keywords (no # symbols).
+   - `hashtags`: Array of 15–20 hashtags (each starting with `#`).
+   - `thumbnail_prompt`: 1 detailed 16:9 Google Flow doodle thumbnail prompt.
+
+Return ONLY valid JSON:
+{{
+  "viewer_clarity_score": int (0-10),
+  "title_ctr_score": int (0-10),
+  "cross_check_notes": "string",
+  "viral_titles": ["title 1", "title 2", "title 3"],
+  "recommended_title": "string",
+  "thumbnail_texts": ["TEXT 1", "TEXT 2", "TEXT 3"],
+  "description": "string",
+  "tags": "kw1, kw2, ...",
+  "hashtags": ["#tag1", "#tag2"],
+  "thumbnail_prompt": "string"
+}}"""
+    data, used = router.generate_json("seo_optimizer", prompt, system_instruction=meta_dna, temperature=0.45, use_cache=False)
+    if not isinstance(data, dict):
+        raise ValueError("Mistral Stage 9 returned non-dict JSON")
+
+    raw_titles = [str(x).strip()[:69] for x in (data.get("viral_titles") or []) if str(x).strip()]
+    if not raw_titles:
+        raw_titles = [title[:69]]
+    raw_thumbs = [str(x).strip() for x in (data.get("thumbnail_texts") or []) if str(x).strip()][:3]
+    raw_hashtags = [str(x).strip() for x in (data.get("hashtags") or []) if str(x).strip()]
+    norm_hashtags = [h if h.startswith("#") else f"#{h.lstrip('#')}" for h in raw_hashtags][:20]
+
+    return (
+        {
+            "viewer_clarity_score": _clamp_int(data.get("viewer_clarity_score"), 0, 10, 8),
+            "title_ctr_score": _clamp_int(data.get("title_ctr_score"), 0, 10, 8),
+            "cross_check_notes": str(data.get("cross_check_notes") or "").strip(),
+            "viral_titles": raw_titles[:3],
+            "recommended_title": str(data.get("recommended_title") or raw_titles[0]).strip()[:69],
+            "thumbnail_texts": raw_thumbs or (["SỰ THẬT?", "KHÔNG NGỜ!", "ĐỪNG TIN!"] if is_vi else ["NO WAY!", "THE TRUTH", "SURVIVED?!"]),
+            "description": str(data.get("description") or f"{title}\n\n{chapters_hint}").strip(),
+            "tags": str(data.get("tags") or "").strip(),
+            "hashtags": norm_hashtags,
+            "thumbnail_prompt": str(data.get("thumbnail_prompt") or "").strip(),
+            "provider": used,
+        },
+        used,
+    )
+
+
 def run_youtube_auditor_and_seo(
     project_dir: Path,
     title: str,
@@ -40,239 +226,211 @@ def run_youtube_auditor_and_seo(
     ffprobe_meta: dict[str, Any],
     settings: dict[str, Any],
     *,
+    language: str = "en",
+    channel_profile: str | None = None,
     log: Callable[[str], None] | None = None,
     on_progress: Callable[[int, str], None] | None = None,
 ) -> dict[str, Any]:
-    """Run Gate 4 Pacing, Gate 5 YouTube Upload Readiness Auditor, SEO Metadata & update qa_report.md."""
+    """Run Stage 9: 55-pt Python Hard Metrics + 45-pt Dual-AI Cross-Critique (Groq 25 + Mistral 20) + SEO."""
     out_dir = project_dir / "out"
     src_dir = project_dir / "src"
+    out_dir.mkdir(parents=True, exist_ok=True)
 
     if on_progress:
         on_progress(15, "Running Gate 4 video pacing analyzer...")
     pacing = run_gate4_video_pacing(project_dir, log=log)
     if on_progress:
-        on_progress(45, "Running Gate 5 YouTube Auditor & Viral SEO...")
+        on_progress(40, "Running 55-pt Python metrics + Dual-AI QA & SEO...")
 
     script_files = list(src_dir.glob("script*.txt"))
     script_text = script_files[0].read_text(encoding="utf-8") if script_files else ""
     srt_path = out_dir / "output.srt"
-    srt_sample = srt_path.read_text(encoding="utf-8", errors="replace")[:3500] if srt_path.exists() else ""
 
-    api_key = settings.get("gemini_api_key", "")
-    model = settings.get("fast_model", "gemini-2.5-flash")
+    # Auto-detect language if not explicitly passed
+    eff_lang = (language or "").lower()
+    if eff_lang not in ("vi", "en"):
+        eff_lang = "vi" if any(ch in script_text[:1500] for ch in "ăâđêôơưĂÂĐÊÔƠƯ") else "en"
+    profile = get_channel_profile(channel_profile, eff_lang)
+    is_vi = eff_lang.startswith("vi")
 
-    audit_result: dict[str, Any] = {
-        "upload_readiness_score": 85 if ffprobe_meta.get("all_checks_passed") else 65,
-        "verdict": "READY TO UPLOAD" if ffprobe_meta.get("all_checks_passed") else "REVIEW BEFORE UPLOAD",
-        "score_breakdown": [
-            {
-                "criterion": "0–30s Hook & Retention",
-                "score": 21,
-                "max_score": 25,
-                "reason": "Evaluates opening sensory hook, curiosity gap, and absence of recycled AI clichés.",
-            },
-            {
-                "criterion": "Script Quality & Structure",
-                "score": 17,
-                "max_score": 20,
-                "reason": "Evaluates 1,500–2,400 word target, 2nd-person voice, named studies, and clarity.",
-            },
-            {
-                "criterion": "Visual Pacing & Scene Holds",
-                "score": 16,
-                "max_score": 20,
-                "reason": "Deducts points for static slides held longer than 8.0s.",
-            },
-            {
-                "criterion": "Audio & Dead-Air Silence",
-                "score": 13,
-                "max_score": 15,
-                "reason": "Deducts points for dead-air silence gaps >= 1.2s or loudness outside -14 LUFS.",
-            },
-            {
-                "criterion": "Technical Specs & Subtitles",
-                "score": 18 if ffprobe_meta.get("all_checks_passed") else 10,
-                "max_score": 20,
-                "reason": "Checks 1920x1080, bt709 color space, -14 LUFS loudness, and synced output.srt.",
-            },
-        ],
-        "hook_assessment": "Technical checks completed (configure Gemini API key for full AI YouTube audit).",
-        "subtitle_quality": "Subtitles generated.",
-        "strengths": ["1080p bt709 YouTube encoding", "Synced SRT subtitles"],
-        "action_items": [],
-        "ai_disclosure_note": "Remember to check YouTube Studio 'Altered or synthetic content' if realistic visuals appear; hand-drawn 2D doodles usually do not require disclosure.",
-    }
-    seo_meta: dict[str, Any] = {
-        "viral_titles": [title],
-        "recommended_title": title,
-        "description": f"{title}\n\n#ancienthumans #prehistory #humanevolution",
-        "tags": "ancient humans, human evolution, prehistory, anthropology, early humans",
-        "thumbnail_prompt": (
-            "Hand-drawn 2D doodle cartoon animation, bold black outlines, spiky red-haired stick figure "
-            "with round black-rimmed glasses looking shocked, high contrast flat colors, 16:9 widescreen"
-        ),
-    }
-
-    has_ai_configured = (
-        (settings.get("ai_provider", "gemini") == "gemini" and bool(settings.get("gemini_api_key")))
-        or (settings.get("ai_provider") == "openai_compat" and bool(settings.get("openai_base_url")))
-        or (settings.get("ai_provider") == "anthropic" and bool(settings.get("anthropic_api_key")))
-        or (settings.get("ai_provider") == "cli_agent" and bool(settings.get("cli_agent_command")))
-    )
-    if has_ai_configured:
-        if log:
-            log("[Stage 9] Running Gate 5 YouTube Upload Auditor & Stage 4 Viral SEO Metadata...")
-        client = AITextClient(settings)
-        prompt = f"""You are two strict, honest expert agents working together for an educational YouTube channel:
-1. **YouTube Upload Readiness Auditor (Gate 5)**: Critically evaluate whether this finished video is genuinely engaging (not sleepy/boring, not robotic AI-sounding) and ready to publish on YouTube.
-2. **Stage 4 Viral YouTube SEO Packager**: Generate ready-to-paste Title, Description (with chapters & hashtags), Comma-separated Tags, and a Google Flow Thumbnail Prompt (in the video's language).
-
-SCORING STRICTNESS RUBRIC — EXACT 100-POINT SCALE (DO NOT INFLATE SCORES):
-Score each of the 5 criteria honestly so their sum EQUALS upload_readiness_score:
-1. "0–30s Hook & Retention" (max 25 pts): Deduct -3 to -6 pts for recycled AI clichés ("wasn't a hypothetical", "Sounds brutal, right?", "takes a sharp turn") or weak/slow opening.
-2. "Script Quality & Structure" (max 20 pts): Deduct -4 to -8 pts if word count is outside 1,500–2,400 words, uses 1st-person ("we/I"), lacks real named studies, or has dense textbook jargon.
-3. "Visual Pacing & Scene Holds" (max 20 pts): Deduct -1 pt per sleepy hold (>8.0s) above 5 (if >=12 sleepy holds, score <= 12/20 and list "Split long static slides" in action_items).
-4. "Audio & Dead-Air Silence" (max 15 pts): Deduct -1 pt per dead-air gap (>=1.2s) above 5, and -4 pts if loudness is outside -16 to -13 LUFS.
-5. "Technical Specs & Subtitles" (max 20 pts): Deduct -10 to -15 pts if missing 1920x1080, bt709, or clean synced output.srt (and set verdict to "FIX BEFORE UPLOAD").
-
-WORKING TITLE: {title}
-SCRIPT WORD COUNT: {len(script_text.split())} words (Target: 1,500-2,400)
-FFPROBE TECHNICAL SPECS: {json.dumps(ffprobe_meta)}
-PACING ANALYZER OUTPUT:
-{pacing.get('raw_output', '')[:1500]}
-
-SCRIPT OPENING + SAMPLE (first 2500 chars):
-{script_text[:2500]}
-
-SUBTITLE SAMPLE (output.srt):
-{srt_sample[:1800]}
-
-CHANNEL MASTER PROMPT METADATA RULES:
-{master_prompt[-2500:]}
-
-Return ONLY valid JSON with two top-level keys: "audit" and "seo":
-{{
-  "audit": {{
-    "upload_readiness_score": integer 0-100 (MUST equal sum of score_breakdown scores),
-    "verdict": "READY TO UPLOAD" | "MINOR TWEAKS" | "FIX BEFORE UPLOAD",
-    "score_breakdown": [
-      {{"criterion": "0–30s Hook & Retention", "score": int, "max_score": 25, "reason": "exact points earned/deducted and what to improve"}},
-      {{"criterion": "Script Quality & Structure", "score": int, "max_score": 20, "reason": "exact points earned/deducted and what to improve"}},
-      {{"criterion": "Visual Pacing & Scene Holds", "score": int, "max_score": 20, "reason": "exact points earned/deducted and what to improve"}},
-      {{"criterion": "Audio & Dead-Air Silence", "score": int, "max_score": 15, "reason": "exact points earned/deducted and what to improve"}},
-      {{"criterion": "Technical Specs & Subtitles", "score": int, "max_score": 20, "reason": "exact points earned/deducted and what to improve"}}
-    ],
-    "hook_assessment": "2 honest sentences evaluating the 0-30s hook, cliché risk, and retention",
-    "subtitle_quality": "1-2 sentences evaluating the SRT clarity/spelling",
-    "strengths": ["bullet 1", "bullet 2", "bullet 3"],
-    "action_items": ["specific actionable fix if any flaw exists"],
-    "ai_disclosure_note": "brief practical YouTube upload compliance note"
-  }},
-  "seo": {{
-    "viral_titles": [
-      "Option 1 (Recommended — 2.6M-view Power-Word ALL-CAPS style, <70 chars): Title Case with 1-2 explosive ALL-CAPS power words like CRAZIEST, DEADLIEST, WITHOUT, NEVER, ACTUALLY (or Vietnamese equivalents like ĐIÊN RỒ NHẤT, KHÔNG NGỜ, ĐÁNG SỢ)",
-      "Option 2 (276K-view FULL ALL-CAPS Impact style, <70 chars): FULL UPPERCASE high-impact scroll-stopping title",
-      "Option 3 (Curiosity Gap / POV style, <70 chars): Direct 2nd-person or superlative curiosity hook with 1 ALL-CAPS power word"
-    ],
-    "recommended_title": "Option 1 (the strongest high-CTR title with strategic ALL-CAPS power words, <70 chars)",
-    "description": "Full YouTube SEO description: MUST open with a direct search-friendly curiosity question matching the core topic (e.g., 'How did ancient humans ... without ...?'), followed by a 2-3 sentence intrigue hook, 3-4 sentence summary in 2nd-person, simple timestamp chapters, CTA line, and 18-22 relevant hashtags on the last line",
-    "tags": "30-40 comma-separated high-search-volume SEO keywords (mix broad + long-tail phrases, no # symbols)",
-    "thumbnail_prompt": "One detailed Google Flow (Nano Banana 2.1) 16:9 hand-drawn 2D doodle thumbnail prompt with stark visual contrast (cutaway or shock reaction) and GIANT BOLD BRIGHT-YELLOW (#FFD700) ALL-CAPS text with thick black outline (strictly 2-4 punchy words or stark contrast numbers like '-40°' vs '+20°' or 'THEY LIVED IN THIS')"
-  }}
-}}"""
-        meta_dna, saved_tok = distill_master_prompt(master_prompt, "metadata")
-        ai_cache.record_compression_savings(saved_tok)
-        res = client.generate_json(prompt, system_instruction=meta_dna, temperature=0.55, high_quality=False)
-        if isinstance(res.get("audit"), dict):
-            audit_result.update(res["audit"])
-        if isinstance(res.get("seo"), dict):
-            seo_meta.update(res["seo"])
-
-    # Enforce deterministic Python math for the 3 objective technical criteria (Pacing, Audio, Tech)
-    # so the LLM can NEVER misread negative LUFS numbers (-14.4 is inside -16..-13!) or double-penalize.
+    # === 1. PYTHON HARD METRICS (55 POINTS) ===
     pacing_raw = pacing.get("raw_output", "")
     sleepy_m = re.search(r"Sleepy holds[^:]*:\s*(\d+)", pacing_raw, re.IGNORECASE)
     gaps_m = re.search(r"Dead-air gaps found:\s*(\d+)", pacing_raw, re.IGNORECASE)
     sleepy_holds = int(sleepy_m.group(1)) if sleepy_m else 0
     dead_air_gaps = int(gaps_m.group(1)) if gaps_m else 0
 
-    lufs_val = ffprobe_meta.get("integrated_lufs")
-    is_lufs_ok = bool(ffprobe_meta.get("is_lufs_ok")) or (lufs_val is not None and -16.5 <= float(lufs_val) <= -12.0)
-    is_1080p = bool(ffprobe_meta.get("is_1080p", True))
-    is_bt709 = bool(ffprobe_meta.get("is_bt709", True))
-    has_srt = srt_path.is_file() and srt_path.stat().st_size >= 50
-
     pacing_score = max(0, 20 - max(0, sleepy_holds - 5))
     pacing_reason = (
-        f"Full marks: {sleepy_holds} sleepy holds (>8.0s) — optimal visual pacing."
+        f"Full marks: {sleepy_holds} sleepy holds (>8.0s) — crisp ~4-6s scene pacing."
         if sleepy_holds <= 5
         else f"Deducted {min(20, sleepy_holds - 5)} pts for {sleepy_holds} static slides held >8.0s (target <= 5)."
     )
 
+    lufs_val = ffprobe_meta.get("integrated_lufs")
+    is_lufs_ok = bool(ffprobe_meta.get("is_lufs_ok")) or (lufs_val is not None and -16.5 <= float(lufs_val) <= -12.0)
     audio_deduct = (0 if is_lufs_ok else 4) + max(0, dead_air_gaps - 5)
     audio_score = max(0, 15 - audio_deduct)
-    lufs_note = f"{lufs_val} LUFS (optimal YouTube target)" if is_lufs_ok else f"{lufs_val} LUFS (outside -16 to -12 target)"
+    lufs_note = f"{lufs_val} LUFS (-14 LUFS target)" if is_lufs_ok else f"{lufs_val} LUFS (outside -16..-12)"
     audio_reason = (
         f"Full marks: {lufs_note} and {dead_air_gaps} dead-air gaps (>=1.2s)."
         if audio_deduct == 0
-        else f"Loudness {lufs_note}; {dead_air_gaps} dead-air gaps >=1.2s (target <= 5)."
+        else f"Loudness {lufs_note}; {dead_air_gaps} dead-air gaps >=1.2s."
     )
 
-    tech_deduct = (0 if is_1080p else 8) + (0 if is_bt709 else 4) + (0 if has_srt else 8)
+    is_1080p = bool(ffprobe_meta.get("is_1080p", True))
+    is_bt709 = bool(ffprobe_meta.get("is_bt709", True))
+    has_srt = srt_path.is_file() and srt_path.stat().st_size >= 50
+    img_count, prompt_count, dup_hashes = _check_images_tech_health(src_dir)
+    img_mismatch = prompt_count > 0 and img_count < prompt_count
+    tech_deduct = (
+        (0 if is_1080p else 6)
+        + (0 if is_bt709 else 3)
+        + (0 if has_srt else 6)
+        + min(5, dup_hashes * 2)
+        + (3 if img_mismatch else 0)
+    )
     tech_score = max(0, 20 - tech_deduct)
     tech_reason = (
-        f"Full marks: {ffprobe_meta.get('resolution', '1920x1080')}, {ffprobe_meta.get('color_space', 'bt709')}, and clean synced output.srt."
+        f"Full marks: 1920x1080 bt709, synced SRT, {img_count} unique images (0 duplicate hashes)."
         if tech_deduct == 0
-        else f"Technical specs check: 1080p={is_1080p}, bt709={is_bt709}, srt={has_srt}."
+        else f"1080p={is_1080p}, bt709={is_bt709}, srt={has_srt}, imgs={img_count}/{prompt_count or img_count}, dup_hashes={dup_hashes}."
     )
 
-    # Keep AI's editorial scores for Hook (/25) and Script (/20), replace objective 3 with exact Python scores
-    ai_rows = audit_result.get("score_breakdown") or []
-    hook_row = next((r for r in ai_rows if "hook" in str(r.get("criterion", "")).lower()), None) or {
-        "criterion": "0–30s Hook & Retention",
-        "score": 21,
-        "max_score": 25,
-        "reason": "Evaluates opening sensory hook, curiosity gap, and absence of AI clichés.",
+    # === 2. DUAL-AI CROSS-CRITIQUE (45 POINTS: Groq 25 + Mistral 20) + SEO ===
+    chapters_hint = _extract_real_chapters(src_dir, srt_path)
+    meta_dna, saved_tok = distill_master_prompt(master_prompt, "metadata")
+    ai_cache.record_compression_savings(saved_tok)
+
+    groq_res: dict[str, Any] = {
+        "hook_retention_score": 12,
+        "script_punch_score": 8,
+        "critical_flaws": [
+            "Configure Groq/OpenRouter API key for live Penalty-First retention critique.",
+            "Verify the 0–15s opening hook delivers immediate curiosity.",
+            "Ensure scene pacing stays under 8s per slide.",
+        ],
+        "hook_assessment": "Technical checks completed (configure Groq/Mistral keys for full Dual-AI audit).",
+        "strengths": ["1080p bt709 YouTube encoding", "Synced output.srt", f"Profile: {profile['id']}"],
+        "provider": "deterministic-fallback",
     }
-    script_row = next((r for r in ai_rows if "script" in str(r.get("criterion", "")).lower()), None) or {
-        "criterion": "Script Quality & Structure",
-        "score": 18,
-        "max_score": 20,
-        "reason": "Evaluates word count (1,500–2,400), 2nd-person voice, named studies, and clarity.",
+    mistral_res: dict[str, Any] = {
+        "viewer_clarity_score": 8,
+        "title_ctr_score": 8,
+        "cross_check_notes": "Configure Mistral API key for viewer clarity cross-check and full SEO pack.",
+        "viral_titles": [title[:69]],
+        "recommended_title": title[:69],
+        "thumbnail_texts": ["SỰ THẬT?", "KHÔNG NGỜ!", "ĐỪNG BỎ QUA"] if is_vi else ["NO WAY!", "THE TRUTH", "SURVIVED?!"],
+        "description": f"{title}\n\n{chapters_hint}",
+        "tags": "giao duc, giai thich, kien thuc, thu vi" if is_vi else "ancient humans, human evolution, prehistory, survival",
+        "hashtags": ["#giaoduc", "#kienthuc", "#suthat"] if is_vi else ["#ancienthumans", "#prehistory", "#survival"],
+        "thumbnail_prompt": "Hand-drawn 2D doodle cartoon animation, bold black outlines, 16:9 widescreen",
+        "provider": "deterministic-fallback",
     }
-    hook_score = max(0, min(25, int(hook_row.get("score", 21))))
-    script_score = max(0, min(20, int(script_row.get("score", 18))))
+
+    router = LLMRouter(settings)
+    has_critic = bool(router._provider_chain("qa_critic"))
+    has_seo = bool(router._provider_chain("seo_optimizer"))
+
+    if has_critic or has_seo:
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            f_groq = pool.submit(_run_groq_stage9_critic, router, title, script_text, pacing_raw, eff_lang) if has_critic else None
+            f_mistral = pool.submit(_run_mistral_stage9_seo, router, title, script_text, chapters_hint, meta_dna, eff_lang) if has_seo else None
+            if f_groq is not None:
+                try:
+                    groq_res, used_g = f_groq.result()
+                    if log:
+                        log(f"[Stage 9] Groq Critic ({used_g}): {groq_res['hook_retention_score'] + groq_res['script_punch_score']}/25")
+                except Exception as exc:  # noqa: BLE001
+                    if log:
+                        log(f"[Stage 9] Groq Critic fallback used ({exc})")
+            if f_mistral is not None:
+                try:
+                    mistral_res, used_m = f_mistral.result()
+                    if log:
+                        log(f"[Stage 9] Mistral SEO & Clarity ({used_m}): {mistral_res['viewer_clarity_score'] + mistral_res['title_ctr_score']}/20")
+                except Exception as exc:  # noqa: BLE001
+                    if log:
+                        log(f"[Stage 9] Mistral SEO fallback used ({exc})")
 
     final_breakdown = [
-        {"criterion": "0–30s Hook & Retention", "score": hook_score, "max_score": 25, "reason": str(hook_row.get("reason", ""))},
-        {"criterion": "Script Quality & Structure", "score": script_score, "max_score": 20, "reason": str(script_row.get("reason", ""))},
-        {"criterion": "Visual Pacing & Scene Holds", "score": pacing_score, "max_score": 20, "reason": pacing_reason},
-        {"criterion": "Audio & Dead-Air Silence", "score": audio_score, "max_score": 15, "reason": audio_reason},
-        {"criterion": "Technical Specs & Subtitles", "score": tech_score, "max_score": 20, "reason": tech_reason},
+        {
+            "criterion": "Visual Pacing & Scene Holds (Python)",
+            "score": pacing_score,
+            "max_score": 20,
+            "reason": pacing_reason,
+        },
+        {
+            "criterion": "Audio & Dead-Air Silence (Python)",
+            "score": audio_score,
+            "max_score": 15,
+            "reason": audio_reason,
+        },
+        {
+            "criterion": "Tech Specs, Images & SRT (Python)",
+            "score": tech_score,
+            "max_score": 20,
+            "reason": tech_reason,
+        },
+        {
+            "criterion": "Hook & Script Punch (Groq Critic)",
+            "score": groq_res["hook_retention_score"] + groq_res["script_punch_score"],
+            "max_score": 25,
+            "reason": f"Hook {groq_res['hook_retention_score']}/15 + Punch {groq_res['script_punch_score']}/10 ({groq_res['provider']}).",
+        },
+        {
+            "criterion": "Viewer Clarity & Title CTR (Mistral)",
+            "score": mistral_res["viewer_clarity_score"] + mistral_res["title_ctr_score"],
+            "max_score": 20,
+            "reason": f"Clarity {mistral_res['viewer_clarity_score']}/10 + CTR {mistral_res['title_ctr_score']}/10 ({mistral_res['provider']}).",
+        },
     ]
-    total_score = sum(int(r["score"]) for r in final_breakdown)
-    audit_result["score_breakdown"] = final_breakdown
-    audit_result["upload_readiness_score"] = total_score
-    if not (is_1080p and is_bt709 and is_lufs_ok):
-        audit_result["verdict"] = "FIX BEFORE UPLOAD"
-    elif total_score >= 88:
-        audit_result["verdict"] = "READY TO UPLOAD"
-    elif total_score >= 72:
-        audit_result["verdict"] = "MINOR TWEAKS"
-    else:
-        audit_result["verdict"] = "FIX BEFORE UPLOAD"
 
-    if has_ai_configured:
-        # Persist winning hook & QA lessons into Channel Memory so future videos improve automatically
+    total_score = sum(int(r["score"]) for r in final_breakdown)
+    needs_revision = total_score < 78
+
+    if not (is_1080p and is_bt709 and is_lufs_ok):
+        verdict = "FIX BEFORE UPLOAD"
+    elif needs_revision:
+        verdict = "NEEDS REVISION"
+    elif total_score >= 88:
+        verdict = "READY TO UPLOAD"
+    else:
+        verdict = "MINOR TWEAKS"
+
+    audit_result: dict[str, Any] = {
+        "upload_readiness_score": total_score,
+        "verdict": verdict,
+        "needs_revision": needs_revision,
+        "score_breakdown": final_breakdown,
+        "hook_assessment": groq_res["hook_assessment"] or "Evaluated opening retention hook.",
+        "subtitle_quality": f"Synced output.srt verified ({'present' if has_srt else 'missing'}).",
+        "strengths": groq_res["strengths"],
+        "action_items": groq_res["critical_flaws"],
+        "critical_flaws": groq_res["critical_flaws"],
+        "cross_check_notes": mistral_res["cross_check_notes"],
+        "ai_disclosure_note": "2D hand-drawn doodle animation typically does not require YouTube synthetic-media disclosure.",
+    }
+
+    seo_meta: dict[str, Any] = {
+        "viral_titles": mistral_res["viral_titles"],
+        "recommended_title": mistral_res["recommended_title"],
+        "thumbnail_texts": mistral_res["thumbnail_texts"],
+        "description": mistral_res["description"],
+        "tags": mistral_res["tags"],
+        "hashtags": mistral_res["hashtags"],
+        "thumbnail_prompt": mistral_res["thumbnail_prompt"],
+    }
+
+    if has_critic or has_seo:
         hook_opening = " ".join(script_text.splitlines()[:2])[:180]
         record_video_memory(
             title=title,
             hook_opening=hook_opening,
-            audit_score=audit_result.get("upload_readiness_score"),
-            lessons=audit_result.get("action_items") or [],
+            audit_score=total_score,
+            lessons=groq_res["critical_flaws"][:3],
         )
 
-    # Save structured outputs
     (out_dir / "youtube_audit.json").write_text(
         json.dumps({"pacing": pacing, "ffprobe": ffprobe_meta, "audit": audit_result}, indent=2, ensure_ascii=False),
         encoding="utf-8",
@@ -282,48 +440,43 @@ Return ONLY valid JSON with two top-level keys: "audit" and "seo":
         encoding="utf-8",
     )
 
-    # Write human-readable qa_report.md matching AGENTS.md 4-Gate + Gate 5 protocol
     now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
     breakdown_rows = "\n".join(
         f"| {item.get('criterion', '')} | **{item.get('score', 0)}/{item.get('max_score', 0)}** | {item.get('reason', '')} |"
-        for item in (audit_result.get("score_breakdown") or [])
-    )
-    breakdown_section = (
-        f"\n## Score Breakdown (100-Point Rubric)\n| Criterion | Score | Reason / How to Improve |\n|---|---|---|\n{breakdown_rows}\n"
-        if breakdown_rows
-        else ""
+        for item in final_breakdown
     )
     qa_md = f"""# QA & YouTube Readiness Report — {title}
 
-Generated by **History Unpacked Studio** at `{now}`
+Generated by **Studio Render Video AI** at `{now}` (Profile: `{profile['id']}`)
 
 ## Gate Summary
-- **Gate 1 (Script Critic):** Logged in pipeline state
-- **Gate 2 (Image QA & Lint):** PASS (watermarks cleaned & timeline lint verified)
-- **Gate 3 (Video Build):** PASS (`out/output.mp4` + `out/output.srt`)
-- **Gate 4 (Video Pacing & ffprobe):** `{'PASS' if ffprobe_meta.get('all_checks_passed') and pacing.get('passed') else 'REVIEW'}`
-  - Resolution: `{ffprobe_meta.get('resolution')}` | Color: `{ffprobe_meta.get('color_space')}` | Loudness: `{ffprobe_meta.get('integrated_lufs')} LUFS` | Size: `{ffprobe_meta.get('size_mb')} MB`
-- **Gate 5 (YouTube Upload Auditor):** **{audit_result.get('upload_readiness_score')}/100 — {audit_result.get('verdict')}**
-{breakdown_section}
-## YouTube Upload Evaluation
-- **0–30s Hook & Retention:** {audit_result.get('hook_assessment')}
-- **English Subtitles (`output.srt`):** {audit_result.get('subtitle_quality')}
-- **Strengths:**
-{chr(10).join(f'  - {s}' for s in audit_result.get('strengths', []))}
-- **Action Items:**
-{chr(10).join(f'  - {a}' for a in (audit_result.get('action_items') or ['None — ready for upload!']))}
-- **Upload Note:** {audit_result.get('ai_disclosure_note')}
+- **Gate 1–2 (Script & Image Guard):** `img_count={img_count}`, `dup_hashes={dup_hashes}`
+- **Gate 3 (Video Build):** `out/output.mp4` + `out/output.srt`
+- **Gate 4 (Pacing & ffprobe):** `{'PASS' if ffprobe_meta.get('all_checks_passed') and pacing.get('passed') else 'REVIEW'}` (`{ffprobe_meta.get('resolution')}`, `{ffprobe_meta.get('color_space')}`, `{ffprobe_meta.get('integrated_lufs')} LUFS`)
+- **Gate 5 (Dual-AI Cross-Critique 100-pt):** **{total_score}/100 — {verdict}**
 
-## Recommended YouTube Title
-`{seo_meta.get('recommended_title')}`
+## Score Breakdown (55 Python + 25 Groq + 20 Mistral)
+| Criterion | Score | Reason |
+|---|---|---|
+{breakdown_rows}
+
+## Critical Flaws (Groq Penalty-First)
+{chr(10).join(f'- {f}' for f in groq_res['critical_flaws'])}
+
+## Viewer Clarity & CTR Notes (Mistral)
+{mistral_res['cross_check_notes']}
+
+## Recommended Title & Thumbnail Copy
+- **Recommended Title:** `{seo_meta['recommended_title']}`
+- **Thumbnail Text Options:** {', '.join(f'`{t}`' for t in seo_meta['thumbnail_texts'])}
+- **Hashtags:** {' '.join(seo_meta['hashtags'])}
 """
     (project_dir / "qa_report.md").write_text(qa_md, encoding="utf-8")
 
+    if on_progress:
+        on_progress(100, f"QA {total_score}/100 ({verdict})")
     if log:
-        log(
-            f"[Stage 9] YouTube Upload Readiness: {audit_result.get('upload_readiness_score')}/100 "
-            f"({audit_result.get('verdict')})"
-        )
+        log(f"[Stage 9] Dual-AI Readiness: {total_score}/100 ({verdict})")
         log("[Stage 9] Saved youtube_metadata.json, youtube_audit.json, and qa_report.md")
 
     return {

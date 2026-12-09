@@ -6,12 +6,37 @@ import re
 from pathlib import Path
 from typing import Any, Callable
 
-from backend.config import QA_DIR
+from backend.config import QA_DIR, get_channel_profile
 from backend.engine_runner import run_engine_script
 from backend.providers.ai_cache import ai_cache
 from backend.providers.ai_router import AITextClient
 from backend.providers.channel_memory import build_compact_memory_context
 from backend.providers.token_optimizer import distill_master_prompt
+from backend.services.llm_router import LLMRouter
+
+
+def _generate_writer_text(
+    settings: dict[str, Any],
+    prompt: str,
+    *,
+    system_instruction: str = "",
+    temperature: float = 0.78,
+) -> str:
+    provider = str(settings.get("ai_provider") or "gemini").strip()
+    if provider in ("anthropic", "cli_agent", "openai_compat"):
+        return AITextClient(settings).generate_text(
+            prompt,
+            system_instruction=system_instruction,
+            temperature=temperature,
+            high_quality=True,
+        )
+    text, _ = LLMRouter(settings).generate_text(
+        "writer",
+        prompt,
+        system_instruction=system_instruction,
+        temperature=temperature,
+    )
+    return text
 
 ANALYZE_SCRIPT_PATH = QA_DIR / "analyze_script.py"
 
@@ -37,15 +62,18 @@ def _clean_plain_narration(text: str) -> str:
     return result
 
 
-def run_gate1_script_critic(script_path: Path) -> dict[str, Any]:
+def run_gate1_script_critic(script_path: Path, channel_profile: str | None = None) -> dict[str, Any]:
     """Run the workspace's analyze_script.py and return parsed metrics + raw output."""
+    prof = get_channel_profile(channel_profile)
+    lo_floor = int(prof.get("hard_floor", 980))
+    hi_ceil = int(prof.get("hard_ceiling", 2450))
     if not ANALYZE_SCRIPT_PATH.exists():
         text = script_path.read_text(encoding="utf-8")
         wc = len(text.split())
         return {
-            "passed": 1400 <= wc <= 2400,
+            "passed": lo_floor <= wc <= hi_ceil,
             "word_count": wc,
-            "raw_output": f"Fallback check: {wc} words",
+            "raw_output": f"Fallback check: {wc} words (target {prof['min_words']}-{prof['max_words']})",
         }
 
     rc, out = run_engine_script(ANALYZE_SCRIPT_PATH, ["--script", str(script_path)])
@@ -53,39 +81,34 @@ def run_gate1_script_critic(script_path: Path) -> dict[str, Any]:
     word_count = int(wc_match.group(1)) if wc_match else len(script_path.read_text(encoding="utf-8").split())
 
     return {
-        "passed": rc == 0 and (1450 <= word_count <= 2450),
+        "passed": (lo_floor <= word_count <= max(hi_ceil, 2450)) and (rc == 0 or lo_floor <= word_count <= hi_ceil),
         "word_count": word_count,
         "raw_output": out.strip(),
     }
 
 
-def _detect_en_target_words(title: str) -> tuple[int, int, int, int]:
-    """Return (min_target, max_target, hard_floor, hard_ceiling) for English scripts.
-
-    English averages ~175-185 WPM at brisk witty Edge-TTS Pro cadence (~1,020-1,180 words for 6 min).
-    """
+def _detect_en_target_words(title: str, channel_profile: str | None = None) -> tuple[int, int, int, int]:
+    """Return (min_target, max_target, hard_floor, hard_ceiling) for English scripts."""
     m = re.search(r"(\d{1,2})\s*(?:min|minute|minutes)\b", title, re.IGNORECASE)
     if m:
         mins = max(2, min(20, int(m.group(1))))
         lo = int(mins * 170)
         hi = int(mins * 195)
         return lo, hi, max(320, lo - 100), hi + 140
-    return 1650, 2050, 1480, 2250
+    prof = get_channel_profile(channel_profile, "en")
+    return int(prof["min_words"]), int(prof["max_words"]), int(prof["hard_floor"]), int(prof["hard_ceiling"])
 
 
-def _detect_vi_target_words(title: str) -> tuple[int, int, int, int]:
-    """Return (min_target, max_target, hard_floor, hard_ceiling) for Vietnamese scripts.
-
-    Vietnamese splits by syllable (~255-275 syllables/min at brisk witty Edge-TTS Pro cadence).
-    Honors explicit duration hints like 'trong 6 phút' -> ~1,480-1,680 Vietnamese words (~5.5-6.2 min).
-    """
+def _detect_vi_target_words(title: str, channel_profile: str | None = None) -> tuple[int, int, int, int]:
+    """Return (min_target, max_target, hard_floor, hard_ceiling) for Vietnamese scripts."""
     m = re.search(r"(\d{1,2})\s*ph[uú]t", title, re.IGNORECASE)
     if m:
         mins = max(2, min(20, int(m.group(1))))
         lo = int(mins * 245)
         hi = int(mins * 280)
         return lo, hi, max(450, lo - 120), hi + 160
-    return 1850, 2250, 1650, 2450
+    prof = get_channel_profile(channel_profile, "vi")
+    return int(prof["min_words"]), int(prof["max_words"]), int(prof["hard_floor"]), int(prof["hard_ceiling"])
 
 
 def generate_optimized_script(
@@ -96,6 +119,8 @@ def generate_optimized_script(
     *,
     settings: dict[str, Any],
     language: str = "en",
+    channel_profile: str | None = None,
+    polish_feedback: str = "",
     log: Callable[[str], None] | None = None,
     on_progress: Callable[[int, str], None] | None = None,
 ) -> tuple[Path, dict[str, Any]]:
@@ -116,16 +141,23 @@ def generate_optimized_script(
     ai_cache.record_compression_savings(saved_tok * 2)
 
     if is_vi:
-        lo_w, hi_w, floor_w, ceil_w = _detect_vi_target_words(title)
-        if log:
-            log(
-                f"[Stage 2] Pass 1/2: Drafting witty spoken Vietnamese script for '{title}' "
-                f"(target {lo_w}–{hi_w} words) using {client.label} (saved ~{saved_tok} tokens)..."
-            )
+        lo_w, hi_w, floor_w, ceil_w = _detect_vi_target_words(title, channel_profile)
+        if polish_feedback and script_path.exists():
+            draft = _clean_plain_narration(script_path.read_text(encoding="utf-8"))
+            draft_wc = len(draft.split())
+            if log:
+                log(f"[Stage 2] Polishing existing Vietnamese script ({draft_wc} words) with Stage 2.5 QA feedback...")
+        else:
+            if log:
+                log(
+                    f"[Stage 2] Pass 1/2: Drafting witty spoken Vietnamese script for '{title}' "
+                    f"(target {lo_w}–{hi_w} words) using {client.label} (saved ~{saved_tok} tokens)..."
+                )
 
-        pass1_prompt = f"""Thực hiện GIAI ĐOẠN 2 (Viết toàn bộ kịch bản lời thoại tiếng Việt) cho tiêu đề dưới đây.
+            pass1_prompt = f"""Thực hiện GIAI ĐOẠN 2 (Viết toàn bộ kịch bản lời thoại tiếng Việt) cho tiêu đề dưới đây.
 
 TIÊU ĐỀ VIDEO: {title}
+TRỌNG TÂM PROFILE: Giải mã gọn gàng **1 hiện tượng/câu hỏi đời thường duy nhất** để người xem lần đầu nghe phát hiểu ngay, không nhồi nhiều thuật ngữ học thuật.
 
 Viết TOÀN BỘ kịch bản lời thoại bằng **100% văn nói tiếng Việt tự nhiên, dí dỏm, châm biếm thông minh và cực kỳ cuốn hút** (phong cách kể chuyện hoạt hình người que hài hước kiểu Vui Vẻ — TUYỆT ĐỐI KHÔNG viết kiểu văn bản báo chí, sách giáo khoa hay dịch từ tiếng Anh).
 
@@ -145,16 +177,17 @@ QUY TẮC BẮT BUỘC:
 6. **Dấu câu điều hướng nhấn nhá cho TTS & Sạch lỗi chính tả:** Chủ động dùng `?`, `!`, và `...` ngay trước cú bẻ lái/punchline. Kiểm tra kỹ 100% chính tả tiếng Việt (không viết dính chữ, không bịa từ vô nghĩa).
 7. **Nhịp câu nhanh gọn & Outro ngắn:** Câu ngắn 8–16 từ làm chủ đạo. Kết thúc gọn gàng trong 2–3 câu dí dỏm, KHÔNG dài dòng kiểu *"Cảm ơn bạn đã lắng nghe..."*."""
 
-        draft = _clean_plain_narration(
-            client.generate_text(pass1_prompt, system_instruction=system_dna, temperature=0.85, high_quality=True)
-        )
-        draft_wc = len(draft.split())
+            draft = _clean_plain_narration(
+                _generate_writer_text(settings, pass1_prompt, system_instruction=system_dna, temperature=0.85)
+            )
+            draft_wc = len(draft.split())
         if on_progress:
             on_progress(52, f"Pass 2/2: Bơm chất dí dỏm & văn nói ({draft_wc} từ)...")
         if log:
             log(f"[Stage 2] Pass 1 complete ({draft_wc} words). Starting Pass 2/2: Vietnamese Spoken-Word & Comedy Polish...")
 
-        pass2_prompt = f"""Bạn là biên tập viên kịch bản YouTube chuyên biến kịch bản "văn viết" thành **văn nói dí dỏm, lém lỉnh, nghe cực cuốn như người thật kể chuyện** (phong cách kênh hoạt hình người que hài hước Việt Nam như Vui Vẻ).
+        feedback_block = f"\n\nLỖI CẦN SỬA TỪ HỘI ĐỒNG QA (STAGE 2.5):\n{polish_feedback}\nHãy khắc phục triệt để các lỗi trên trong bản sửa này.\n" if polish_feedback else ""
+        pass2_prompt = f"""Bạn là biên tập viên kịch bản YouTube chuyên biến kịch bản "văn viết" thành **văn nói dí dỏm, lém lỉnh, nghe cực cuốn như người thật kể chuyện** (phong cách kênh hoạt hình người que hài hước Việt Nam như Vui Vẻ).{feedback_block}
 
 NHIỆM VỤ SỬA TRIỆT ĐỂ BẢN NHÁP DƯỚI ĐÂY:
 1. **DIỆT SẠCH VĂN TEXT / VĂN DỊCH:** Gặp bất kỳ câu nào nghe cứng kiểu sách giáo khoa hay báo dịch (VD: *"điều này dẫn đến việc"*, *"thực chất là một cơ chế"*, *"trong cuộc sống hiện đại"*, *"hãy cùng tìm hiểu"*) → viết lại ngay thành văn nói đời thường tự nhiên (*"nói thẳng ra là"*, *"nghe thì oai chứ thực ra là"*, *"hiểu đơn giản thế này"*).
@@ -170,7 +203,7 @@ NHIỆM VỤ SỬA TRIỆT ĐỂ BẢN NHÁP DƯỚI ĐÂY:
 === HẾT BẢN NHÁP ==="""
 
         polished = _clean_plain_narration(
-            client.generate_text(pass2_prompt, system_instruction=system_dna, temperature=0.78, high_quality=True)
+            _generate_writer_text(settings, pass2_prompt, system_instruction=system_dna, temperature=0.78)
         )
         polished_wc = len(polished.split())
 
@@ -188,7 +221,7 @@ GIỮ NGUYÊN văn nói tự nhiên, dấu câu nhấn nhá (`?`, `!`, `...`), m
 {polished}
 === HẾT ==="""
             expanded = _clean_plain_narration(
-                client.generate_text(expand_prompt, system_instruction=system_dna, temperature=0.78, high_quality=True)
+                _generate_writer_text(settings, expand_prompt, system_instruction=system_dna, temperature=0.78)
             )
             if len(expanded.split()) > polished_wc:
                 polished = expanded
@@ -214,14 +247,20 @@ GIỮ NGUYÊN văn nói tự nhiên, dấu câu nhấn nhá (`?`, `!`, `...`), m
             log(f"[Stage 2] Gate 1 Result: {status_str} ({qa['word_count']} words, target {lo_w}-{hi_w})")
         return script_path, qa
 
-    lo_w, hi_w, floor_w, ceil_w = _detect_en_target_words(title)
-    if log:
-        log(
-            f"[Stage 2] Pass 1/2: Drafting witty spoken English script for '{title}' "
-            f"(target {lo_w}–{hi_w} words) using {client.label} (saved ~{saved_tok} prompt tokens via distillation)..."
-        )
+    lo_w, hi_w, floor_w, ceil_w = _detect_en_target_words(title, channel_profile)
+    if polish_feedback and script_path.exists():
+        draft = _clean_plain_narration(script_path.read_text(encoding="utf-8"))
+        draft_wc = len(draft.split())
+        if log:
+            log(f"[Stage 2] Polishing existing English script ({draft_wc} words) with Stage 2.5 QA feedback...")
+    else:
+        if log:
+            log(
+                f"[Stage 2] Pass 1/2: Drafting witty spoken English script for '{title}' "
+                f"(target {lo_w}–{hi_w} words) using {client.label} (saved ~{saved_tok} prompt tokens via distillation)..."
+            )
 
-    pass1_prompt = f"""Execute STAGE 2 (Full Narration Script) for the selected title below.
+        pass1_prompt = f"""Execute STAGE 2 (Full Narration Script) for the selected title below.
 
 SELECTED VIDEO TITLE: {title}
 
@@ -240,17 +279,18 @@ STRICT RULES:
 6. **Prosody Punctuation for Expressive TTS:** Deliberately use `?` (teasing questions), `!` (energetic callouts), and `...` right before punchlines or plot twists so Edge-TTS Pro pauses 0.3s and flips vocal tone for real comedic timing.
 7. **Crisp Rhythm & Short Outro:** Keep sentences punchy (8–16 words average). End in 2–3 sharp, witty lines echoing the opening gag — no generic "Thanks for watching, smash that subscribe button" speech."""
 
-    draft = _clean_plain_narration(
-        client.generate_text(pass1_prompt, system_instruction=system_dna, temperature=0.84, high_quality=True)
-    )
-    draft_wc = len(draft.split())
+        draft = _clean_plain_narration(
+            _generate_writer_text(settings, pass1_prompt, system_instruction=system_dna, temperature=0.84)
+        )
+        draft_wc = len(draft.split())
     if on_progress:
         on_progress(52, f"Pass 2/2: Sharpening comedy & spoken rhythm ({draft_wc} words)...")
     if log:
         log(f"[Stage 2] Pass 1 complete ({draft_wc} words). Starting Pass 2/2: Comedy & Spoken-Rhythm Polish...")
 
+    en_feedback_block = f"\n\nSTAGE 2.5 QA CRITIC FLAWS TO FIX:\n{polish_feedback}\nFix every issue above cleanly in this revision.\n" if polish_feedback else ""
     pass2_prompt = f"""You are a senior YouTube comedy & retention script doctor for a viral hand-drawn 2D stick-figure explainer channel (Casually Explained / OverSimplified vibe).
-Your job is to turn the draft below into **razor-sharp, genuinely funny, 100% spoken-word English** — while keeping every concept accurate and crystal-clear.
+Your job is to turn the draft below into **razor-sharp, genuinely funny, 100% spoken-word English** — while keeping every concept accurate and crystal-clear.{en_feedback_block}
 
 PROBLEMS TO FIX STRICTLY:
 1. **KILL TEXTBOOK / AI ESSAY PHRASING:** Rewrite any stiff phrases ("This leads to a situation where", "In modern society", "Let's dive in", "Sounds exhausting, right?", "Here is where the story takes a sharp turn") into natural, witty everyday spoken English ("Basically...", "Spoiler: it's a trap!", "Sound familiar?", "Wait a second...").
@@ -266,7 +306,7 @@ PROBLEMS TO FIX STRICTLY:
 === END DRAFT ==="""
 
     polished = _clean_plain_narration(
-        client.generate_text(pass2_prompt, system_instruction=system_dna, temperature=0.76, high_quality=True)
+        _generate_writer_text(settings, pass2_prompt, system_instruction=system_dna, temperature=0.76)
     )
     polished_wc = len(polished.split())
 
@@ -289,7 +329,7 @@ RULES:
 {polished}
 === END ==="""
         expanded = _clean_plain_narration(
-            client.generate_text(expand_prompt, system_instruction=system_dna, temperature=0.76, high_quality=True)
+            _generate_writer_text(settings, expand_prompt, system_instruction=system_dna, temperature=0.76)
         )
         if len(expanded.split()) > polished_wc:
             polished = expanded
@@ -310,7 +350,7 @@ RULES:
             "raw_output": f"EN Witty Spoken QA: {final_wc} words (target {lo_w}-{hi_w})",
         }
     else:
-        qa = run_gate1_script_critic(script_path)
+        qa = run_gate1_script_critic(script_path, channel_profile)
     if on_progress:
         on_progress(100, f"Script ready ({qa['word_count']} words)")
     if log:

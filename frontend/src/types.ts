@@ -2,6 +2,7 @@ export type StepStatus =
   | "idle"
   | "running"
   | "waiting_flow"
+  | "needs_polish"
   | "passed"
   | "failed"
   | "skipped";
@@ -38,9 +39,11 @@ export interface ProjectState {
   title: string;
   master_prompt_id: string;
   master_prompt_text: string;
+  channel_profile?: string;
   language?: string;
   tts_engine?: string | null;
   voice_name?: string | null;
+  pause_after_script?: boolean;
   flow_folder_name: string;
   created_at: string;
   updated_at: string;
@@ -93,9 +96,31 @@ export interface ProjectArtifacts {
   youtube_metadata: {
     viral_titles?: string[];
     recommended_title?: string;
+    thumbnail_texts?: string[];
     description?: string;
     tags?: string;
+    hashtags?: string[];
     thumbnail_prompt?: string;
+  } | null;
+  script_qa?: {
+    total_score: number;
+    max_score: number;
+    threshold: number;
+    passed: boolean;
+    needs_polish: boolean;
+    word_count: number;
+    target_range: string;
+    channel_profile: string;
+    hook_score: number;
+    spoken_rhythm_score: number;
+    clarity_score: number;
+    structure_pacing_score: number;
+    script_flaws: string[];
+    rewritten_opening: string;
+    clarity_notes: string;
+    cut_merge_suggestions: string[];
+    critic_provider: string;
+    clarity_provider: string;
   } | null;
   youtube_audit: {
     pacing?: { passed: boolean; raw_output: string };
@@ -113,6 +138,7 @@ export interface ProjectArtifacts {
     audit?: {
       upload_readiness_score: number;
       verdict: string;
+      needs_revision?: boolean;
       score_breakdown?: {
         criterion: string;
         score: number;
@@ -123,6 +149,8 @@ export interface ProjectArtifacts {
       subtitle_quality: string;
       strengths: string[];
       action_items: string[];
+      critical_flaws?: string[];
+      cross_check_notes?: string;
       ai_disclosure_note: string;
     };
   } | null;
@@ -163,6 +191,17 @@ export interface StudioSettings {
   anthropic_api_key: string;
   anthropic_model: string;
   cli_agent_command: string;
+  groq_api_key?: string;
+  groq_model?: string;
+  groq_base_url?: string;
+  mistral_api_key?: string;
+  mistral_model?: string;
+  mistral_base_url?: string;
+  openrouter_api_key?: string;
+  openrouter_model?: string;
+  openrouter_base_url?: string;
+  subtle_motion?: boolean;
+  zoom_factor?: number;
   tts_engine: "gemini_tts" | "vieneu_tts" | "edge_tts_pro";
   gemini_tts_model: string;
   gemini_tts_voice: string;
@@ -180,4 +219,16 @@ export interface StudioSettings {
   theme: "light" | "dark" | "system";
   language: "vi" | "en";
   show_guide_on_startup: boolean;
+}
+
+export interface ChannelProfile {
+  id: string;
+  name: string;
+  subtitle: string;
+  language: "vi" | "en";
+  master_prompt_id: string;
+  min_words: number;
+  max_words: number;
+  duration_label: string;
+  description: string;
 }
