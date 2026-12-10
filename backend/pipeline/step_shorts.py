@@ -277,12 +277,20 @@ def _select_best_short_clip(
 ) -> dict[str, Any]:
     """Ask active AI provider to pick the highest-retention 35-55s segment + punchy Short metadata."""
     default_end = min(float(target_sec), max(15.0, video_duration))
+    sample_text = title + " " + " ".join(txt for _, _, txt in srt_items[:10])
+    is_vi = any(ch in sample_text for ch in "ăâđêôơưĂÂĐÊÔƠƯ")
+    default_pinned = (
+        "Bạn từng rơi vào tình huống này chưa? 👇 Bấm vào video dài gắn bên dưới để xem trọn bộ giải thích cực cuốn nhé! Theo bạn chiêu nào dễ dính nhất? 💬"
+        if is_vi
+        else "Wait until you see the full breakdown... 👇 Tap the related video link below to watch the complete story! Which part surprised you most? 💬"
+    )
     fallback = {
         "start_sec": 0.0,
         "end_sec": round(default_end, 1),
         "headline": title[:48],
         "short_title": f"{title[:58]} #shorts",
         "short_description": f"Discover the full story in our main episode: {title}\n\n#shorts #ancienthumans #history #evolution",
+        "pinned_comment": default_pinned,
         "reason": "Opening hook segment selected automatically.",
     }
     if not srt_items:
@@ -294,9 +302,11 @@ def _select_best_short_clip(
             f"[{int(st // 60):02d}:{int(st % 60):02d} - {int(en // 60):02d}:{int(en % 60):02d}] {txt}"
             for st, en, txt in srt_items[:120]
         )
+        lang_instruction = "Write headline, short_title, short_description, and pinned_comment in 100% natural Vietnamese." if is_vi else "Write in English."
         prompt = f"""You are a YouTube Shorts retention strategist.
-Pick the SINGLE strongest {target_sec - 8} to {target_sec + 8} second continuous clip from this English video to promote the full episode as a YouTube Short.
+Pick the SINGLE strongest {target_sec - 8} to {target_sec + 8} second continuous clip from this video to promote the full episode as a YouTube Short.
 Prefer either the Opening Hook (starting at 0.0s) OR the sharpest Counterintuitive Twist in the script.
+{lang_instruction}
 
 FULL VIDEO TITLE: {title}
 VIDEO DURATION: {video_duration:.1f}s
@@ -310,6 +320,7 @@ Return ONLY valid JSON with:
 - "headline": punchy 4-7 word top banner text for the 9:16 Short (no hashtags)
 - "short_title": viral YouTube Shorts title (< 65 chars, include #shorts)
 - "short_description": 2-line curiosity teaser pointing viewers to the full video + 6 relevant hashtags
+- "pinned_comment": engaging 1-2 sentence FIRST COMMENT to pin under the Short to spark replies and curiosity (ask a relatable/provocative question + point viewers to the full video link below 👇💬)
 - "reason": 1 sentence explaining why this clip hooks viewers"""
 
         res = client.generate_json(prompt, temperature=0.5, high_quality=False)
@@ -323,6 +334,7 @@ Return ONLY valid JSON with:
             "headline": str(res.get("headline") or fallback["headline"]).strip()[:55],
             "short_title": str(res.get("short_title") or fallback["short_title"]).strip(),
             "short_description": str(res.get("short_description") or fallback["short_description"]).strip(),
+            "pinned_comment": str(res.get("pinned_comment") or fallback["pinned_comment"]).strip(),
             "reason": str(res.get("reason") or fallback["reason"]).strip(),
         }
     except Exception:
@@ -409,11 +421,19 @@ def generate_promo_short(
         cta_mp3 = tmp_path / "cta_voice.mp3"
 
         # Synthesize spoken CTA tail using matching language voice so Short ends with a crisp voice CTA!
-        cta_spoken = (
-            "Muốn xem trọn bộ các chiêu còn lại? Xem bản đầy đủ trên kênh mình nhé!"
-            if is_vi
-            else "Want to see the rest of the tactics? Watch the full video on my channel!"
-        )
+        title_l = title.lower()
+        if is_vi:
+            cta_spoken = (
+                "Muốn xem trọn bộ các chiêu còn lại? Xem bản đầy đủ trên kênh mình nhé!"
+                if ("chiêu" in title_l or "thao túng" in title_l)
+                else "Muốn biết toàn bộ câu chuyện phía sau? Xem bản đầy đủ trên kênh nhé!"
+            )
+        else:
+            cta_spoken = (
+                "Want to see the rest of the tactics? Watch the full video on my channel!"
+                if ("tactic" in title_l or "manipulation" in title_l)
+                else "Want to know the full story behind this? Watch the full video on our channel!"
+            )
         voice_name = (
             str(settings.get("vi_voice_name") or "vi-VN-NamMinhNeural")
             if is_vi

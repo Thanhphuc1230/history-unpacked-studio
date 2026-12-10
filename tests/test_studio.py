@@ -676,3 +676,24 @@ def test_high_ctr_doodle_thumbnail_prompts_vi_and_en():
     assert any("KHÔNG NGỦ ĐƯỢC?" in t for t in vi_thumbs)
     assert any("NO SLEEP?" in t for t in en_thumbs)
     assert all("no English text" in t for t in vi_thumbs)
+
+
+def test_short_pinned_comment_vi_and_en():
+    from backend.pipeline.step_shorts import _select_best_short_clip
+
+    vi_meta = _select_best_short_clip(
+        "Tại Sao Bạn Không Ngủ Được Lúc 2 Giờ Sáng?",
+        [],
+        45.0,
+        target_sec=40,
+        settings={},
+    )
+    en_meta = _select_best_short_clip(
+        "Why Ancient Humans Slept Near Bears",
+        [],
+        45.0,
+        target_sec=40,
+        settings={},
+    )
+    assert vi_meta["pinned_comment"] and "video dài" in vi_meta["pinned_comment"]
+    assert en_meta["pinned_comment"] and "related video" in en_meta["pinned_comment"]

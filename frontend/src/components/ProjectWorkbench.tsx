@@ -851,6 +851,15 @@ export const ProjectWorkbench: React.FC<Props> = ({
                         Clip window: {shortMeta.start_sec}s → {shortMeta.end_sec}s · Banner: “{shortMeta.headline}”
                       </div>
                       <p className="text-xs text-muted">{shortMeta.reason}</p>
+                      {shortMeta.pinned_comment && (
+                        <div className="pt-2">
+                          <CopyBox
+                            label={lang === "vi" ? "Bình luận đầu tiên để ghim (Short)" : "Pinned First Comment (Short)"}
+                            value={shortMeta.pinned_comment}
+                            rows={2}
+                          />
+                        </div>
+                      )}
                     </>
                   ) : (
                     <p className="text-xs text-muted">
@@ -1065,6 +1074,13 @@ export const ProjectWorkbench: React.FC<Props> = ({
                       value={shortMeta.short_description}
                       rows={3}
                     />
+                    {shortMeta.pinned_comment && (
+                      <CopyBox
+                        label={lang === "vi" ? "Bình luận đầu tiên để ghim (Gây hứng thú & kéo view)" : "Short Pinned First Comment (Engagement Hook)"}
+                        value={shortMeta.pinned_comment}
+                        rows={2}
+                      />
+                    )}
                   </div>
                 )}
               </>

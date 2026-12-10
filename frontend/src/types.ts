@@ -160,6 +160,7 @@ export interface ProjectArtifacts {
     headline: string;
     short_title: string;
     short_description: string;
+    pinned_comment?: string;
     reason: string;
   } | null;
   qa_report_md: string;
