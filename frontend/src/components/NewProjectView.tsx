@@ -67,6 +67,7 @@ interface Props {
   onCreated: (slug: string) => void;
   hasApiKey: boolean;
   onOpenSettings: () => void;
+  onProfilesUpdated?: () => void;
 }
 
 export const NewProjectView: React.FC<Props> = ({
@@ -80,6 +81,7 @@ export const NewProjectView: React.FC<Props> = ({
   onCreated,
   hasApiKey,
   onOpenSettings,
+  onProfilesUpdated,
 }) => {
   const t = dict[lang];
   const initialPrompt = profiles[0]?.content || "";
@@ -115,6 +117,9 @@ export const NewProjectView: React.FC<Props> = ({
   const [customScript, setCustomScript] = useState("");
   const [importedFileName, setImportedFileName] = useState("");
   const scriptFileInputRef = useRef<HTMLInputElement | null>(null);
+  const promptFileInputRef = useRef<HTMLInputElement | null>(null);
+  const [promptImportMsg, setPromptImportMsg] = useState("");
+  const [newProfileName, setNewProfileName] = useState("");
   const [launching, setLaunching] = useState(false);
   const [error, setError] = useState("");
 
@@ -238,6 +243,50 @@ export const NewProjectView: React.FC<Props> = ({
     e.target.value = "";
   };
 
+  const handlePromptFileImport = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = async () => {
+      const content = String(reader.result || "").trim();
+      if (!content) return;
+      const base = file.name.replace(/\.(md|txt)$/i, "").trim() || "custom_prompt";
+      const safeId = base.toLowerCase().replace(/[^a-z0-9_-]+/g, "_").replace(/^_+|_+$/g, "") || "custom_prompt";
+      try {
+        const saved = await api.saveProfile({ id: safeId, name: base, content });
+        onProfilesUpdated?.();
+        setSelectedProfileId(saved.id);
+        handlePromptTextChange(saved.content);
+        setPromptImportMsg(
+          lang === "vi" ? `Đã import & lưu profile "${saved.name}"` : `Imported & saved "${saved.name}"`
+        );
+        setTimeout(() => setPromptImportMsg(""), 3500);
+      } catch (err: any) {
+        setError(err.message || "Failed to import prompt");
+      }
+    };
+    reader.readAsText(file, "utf-8");
+    e.target.value = "";
+  };
+
+  const handleSaveCurrentPromptAsProfile = async () => {
+    const label = (newProfileName || "").trim();
+    if (!label || !promptText.trim()) return;
+    const safeId = label.toLowerCase().replace(/[^a-z0-9_-]+/g, "_").replace(/^_+|_+$/g, "") || "custom_prompt";
+    try {
+      const saved = await api.saveProfile({ id: safeId, name: label, content: promptText });
+      onProfilesUpdated?.();
+      setSelectedProfileId(saved.id);
+      setNewProfileName("");
+      setPromptImportMsg(
+        lang === "vi" ? `Đã lưu profile "${saved.name}"` : `Saved profile "${saved.name}"`
+      );
+      setTimeout(() => setPromptImportMsg(""), 3500);
+    } catch (err: any) {
+      setError(err.message || "Failed to save profile");
+    }
+  };
+
   const handleLaunch = async (title: string, slug?: string) => {
     if (!title.trim()) return;
     if (scriptMode === "import" && !customScript.trim()) {
@@ -356,17 +405,40 @@ export const NewProjectView: React.FC<Props> = ({
 
       {/* Master Prompt Selector */}
       <div className="bg-surface dark:bg-graphite-surface border border-line dark:border-graphite-line rounded-lg p-5 space-y-3">
-        <div className="flex items-center justify-between">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <label className="text-xs font-semibold uppercase tracking-wider text-muted">
             {t.step1Prompt}
           </label>
-          <button
-            onClick={() => setShowPromptEditor((v) => !v)}
-            className="text-xs font-medium text-accent hover:underline"
-          >
-            {showPromptEditor ? t.hidePrompt : t.viewEditPrompt}
-          </button>
+          <div className="flex items-center gap-3">
+            <input
+              ref={promptFileInputRef}
+              type="file"
+              accept=".md,.txt"
+              onChange={handlePromptFileImport}
+              className="hidden"
+            />
+            <button
+              type="button"
+              onClick={() => promptFileInputRef.current?.click()}
+              className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-line dark:border-graphite-line bg-paper dark:bg-graphite text-xs font-medium text-ink dark:text-stone-100 hover:bg-stone-100 dark:hover:bg-stone-800"
+            >
+              <Upload className="w-3.5 h-3.5" />
+              {lang === "vi" ? "Import Prompt (.md/.txt)" : "Import Prompt (.md/.txt)"}
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowPromptEditor((v) => !v)}
+              className="text-xs font-medium text-accent hover:underline"
+            >
+              {showPromptEditor ? t.hidePrompt : t.viewEditPrompt}
+            </button>
+          </div>
         </div>
+        {promptImportMsg && (
+          <div className="text-[11px] font-medium text-emerald-600 dark:text-emerald-400">
+            ✓ {promptImportMsg}
+          </div>
+        )}
         <select
           value={selectedProfileId}
           onChange={(e) => handleProfileChange(e.target.value)}
@@ -380,12 +452,31 @@ export const NewProjectView: React.FC<Props> = ({
         </select>
 
         {showPromptEditor && (
-          <textarea
-            value={promptText}
-            onChange={(e) => handlePromptTextChange(e.target.value)}
-            rows={10}
-            className="w-full p-3 text-xs font-mono rounded-md border border-line dark:border-graphite-line bg-paper dark:bg-graphite text-ink dark:text-stone-200 focus:outline-none focus:ring-2 focus:ring-ink/20"
-          />
+          <div className="space-y-2">
+            <textarea
+              value={promptText}
+              onChange={(e) => handlePromptTextChange(e.target.value)}
+              rows={10}
+              className="w-full p-3 text-xs font-mono rounded-md border border-line dark:border-graphite-line bg-paper dark:bg-graphite text-ink dark:text-stone-200 focus:outline-none focus:ring-2 focus:ring-ink/20"
+            />
+            <div className="flex items-center gap-2">
+              <input
+                type="text"
+                value={newProfileName}
+                onChange={(e) => setNewProfileName(e.target.value)}
+                placeholder={lang === "vi" ? "Đặt tên profile mới để lưu (VD: Kênh Mèo Bí Ẩn)..." : "New profile name..."}
+                className="flex-1 px-2.5 py-1.5 text-xs rounded-md border border-line dark:border-graphite-line bg-paper dark:bg-graphite"
+              />
+              <button
+                type="button"
+                disabled={!newProfileName.trim()}
+                onClick={handleSaveCurrentPromptAsProfile}
+                className="px-3 py-1.5 rounded-md bg-ink dark:bg-stone-100 text-white dark:text-ink text-xs font-medium hover:opacity-90 disabled:opacity-40"
+              >
+                {lang === "vi" ? "Lưu thành Profile" : "Save as Profile"}
+              </button>
+            </div>
+          </div>
         )}
 
         {/* Per-project Language & Voice Selector */}

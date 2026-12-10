@@ -408,6 +408,7 @@ export default function App() {
                 : settings?.gemini_api_key
             )}
             onOpenSettings={() => setView("settings")}
+            onProfilesUpdated={() => api.getProfiles().then(setProfiles)}
             onCreated={(slug) => {
               api.listProjects().then(setProjects);
               setActiveSlug(slug);
