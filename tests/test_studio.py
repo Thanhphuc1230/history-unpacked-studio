@@ -697,3 +697,24 @@ def test_short_pinned_comment_vi_and_en():
     )
     assert vi_meta["pinned_comment"] and "video dài" in vi_meta["pinned_comment"]
     assert en_meta["pinned_comment"] and "related video" in en_meta["pinned_comment"]
+
+
+def test_main_and_short_pinned_comment_backfill(tmp_path: Path):
+    import json
+    from backend.pipeline.step_audit_meta import generate_pinned_comments_for_project
+
+    src = tmp_path / "src"
+    out = tmp_path / "out"
+    src.mkdir(parents=True)
+    out.mkdir(parents=True)
+    (src / "script_demo.txt").write_text("Bạn từng thức trắng lúc 2 giờ sáng chưa?", encoding="utf-8")
+    (out / "youtube_metadata.json").write_text(json.dumps({"recommended_title": "Test"}), encoding="utf-8")
+    (out / "short_metadata.json").write_text(json.dumps({"short_title": "Test #shorts"}), encoding="utf-8")
+
+    res = generate_pinned_comments_for_project(tmp_path, "Test VI", language="vi", settings={})
+    assert res["main_pinned_comment"]
+    assert res["short_pinned_comment"]
+    ym = json.loads((out / "youtube_metadata.json").read_text(encoding="utf-8"))
+    sm = json.loads((out / "short_metadata.json").read_text(encoding="utf-8"))
+    assert ym["pinned_comment"] == res["main_pinned_comment"]
+    assert sm["pinned_comment"] == res["short_pinned_comment"]

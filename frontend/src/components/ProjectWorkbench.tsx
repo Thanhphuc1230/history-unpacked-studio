@@ -1058,6 +1058,13 @@ export const ProjectWorkbench: React.FC<Props> = ({
                 {seo.hashtags && seo.hashtags.length > 0 && (
                   <CopyBox label="YouTube Hashtags (15–20)" value={seo.hashtags.join(" ")} mono rows={2} />
                 )}
+                {seo.pinned_comment && (
+                  <CopyBox
+                    label={lang === "vi" ? "Bình luận đầu tiên để ghim (Video chính)" : "Main Video Pinned First Comment"}
+                    value={seo.pinned_comment}
+                    rows={2}
+                  />
+                )}
                 {seo.thumbnail_prompt && (
                   <CopyBox
                     label="Google Flow Thumbnail Prompt (Nano Banana 2.1)"

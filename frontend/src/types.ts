@@ -100,6 +100,7 @@ export interface ProjectArtifacts {
     description?: string;
     tags?: string;
     hashtags?: string[];
+    pinned_comment?: string;
     thumbnail_prompt?: string;
   } | null;
   script_qa?: {
