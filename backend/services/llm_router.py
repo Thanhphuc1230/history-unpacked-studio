@@ -246,25 +246,29 @@ class LLMRouter:
             ordered = gemini_key_pool.ordered_keys(keys)
             for api_key in ordered:
                 client = GeminiClient(api_key)
-                use_thinking = thinking
                 for attempt in range(2):
                     try:
+                        if json_mode:
+                            data = client.generate_json(
+                                prompt,
+                                model=model_name,
+                                system_instruction=system_instruction or None,
+                                temperature=temperature,
+                            )
+                            return json.dumps(data, ensure_ascii=False)
                         return client.generate_text(
                             prompt,
                             model=model_name,
-                            system_instruction=system_instruction,
+                            system_instruction=system_instruction or None,
                             temperature=temperature,
-                            thinking=use_thinking,
-                            json_mode=json_mode,
                         )
-                    except GeminiClientError as exc:
+                    except Exception as exc:  # noqa: BLE001
                         last_err = exc
                         err_str = str(exc)
                         if is_rate_limit_error(err_str):
                             gemini_key_pool.mark_rate_limited(api_key)
                             break
-                        if ("504" in err_str or "DEADLINE_EXCEEDED" in err_str) and use_thinking and attempt == 0:
-                            use_thinking = False
+                        if ("504" in err_str or "DEADLINE_EXCEEDED" in err_str) and attempt == 0:
                             continue
                         if any(code in err_str for code in ("503", "504", "404", "UNAVAILABLE", "NOT_FOUND")):
                             break
@@ -406,7 +410,6 @@ async def test_provider_key(
                 "Reply with exactly: OK",
                 model=mdl,
                 temperature=0.0,
-                thinking=False,
             )
             ms = int((time.monotonic() - t0) * 1000)
             return {"ok": True, "provider": prov, "model": mdl, "message": f"OK ({reply[:30]})", "latency_ms": ms}
