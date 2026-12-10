@@ -517,7 +517,6 @@ def test_llm_router_role_chain_and_openrouter_fallback(monkeypatch):
     seo_chain = router._provider_chain("seo_optimizer")
     assert seo_chain[0]["name"] == "openrouter"
     assert seo_chain[0]["model"] == "openrouter/free"
-    assert any(c["model"] == "mistralai/mistral-small-3.1-24b-instruct:free" for c in seo_chain)
     assert any(c["model"] == "google/gemma-4-26b-a4b-it:free" for c in seo_chain)
     assert seo_chain[-1]["name"] == "gemini"
 

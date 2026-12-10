@@ -36,9 +36,10 @@ OPENROUTER_FREE_MODELS = (
     "nvidia/nemotron-3-ultra-550b-a55b:free",
 )
 OPENROUTER_FREE_FALLBACKS = (
-    "mistralai/mistral-small-3.1-24b-instruct:free",
-    "google/gemma-4-26b-a4b-it:free",
     "openrouter/free",
+    "google/gemma-4-26b-a4b-it:free",
+    "google/gemma-4-31b-it:free",
+    "nvidia/nemotron-3-ultra-550b-a55b:free",
 )
 
 
@@ -242,14 +243,8 @@ class LLMRouter:
         last_err: Exception | None = None
 
         for model_name in candidate_models:
-            if not gemini_key_pool.has_available_key(keys):
-                break
-            tried_keys: set[str] = set()
-            while len(tried_keys) < len(keys):
-                api_key = gemini_key_pool.acquire_key(keys, exclude=tried_keys)
-                if not api_key:
-                    break
-                tried_keys.add(api_key)
+            ordered = gemini_key_pool.ordered_keys(keys)
+            for api_key in ordered:
                 client = GeminiClient(api_key)
                 use_thinking = thinking
                 for attempt in range(2):
@@ -266,7 +261,7 @@ class LLMRouter:
                         last_err = exc
                         err_str = str(exc)
                         if is_rate_limit_error(err_str):
-                            gemini_key_pool.mark_rate_limited(api_key, err_str)
+                            gemini_key_pool.mark_rate_limited(api_key)
                             break
                         if ("504" in err_str or "DEADLINE_EXCEEDED" in err_str) and use_thinking and attempt == 0:
                             use_thinking = False
