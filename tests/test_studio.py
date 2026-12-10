@@ -695,13 +695,16 @@ def test_short_pinned_comment_vi_and_en():
         target_sec=40,
         settings={},
     )
-    assert vi_meta["pinned_comment"] and "video dài" in vi_meta["pinned_comment"]
+    assert vi_meta["pinned_comment"] and "video liên quan" in vi_meta["pinned_comment"]
     assert en_meta["pinned_comment"] and "related video" in en_meta["pinned_comment"]
 
 
 def test_main_and_short_pinned_comment_backfill(tmp_path: Path):
     import json
-    from backend.pipeline.step_audit_meta import generate_pinned_comments_for_project
+    from backend.pipeline.step_audit_meta import _strip_excess_emojis, generate_pinned_comments_for_project
+
+    assert _strip_excess_emojis("Quá đỉnh luôn 🔥👇💬", max_emojis=1) == "Quá đỉnh luôn 🔥"
+    assert _strip_excess_emojis("Bình thường không icon", max_emojis=1) == "Bình thường không icon"
 
     src = tmp_path / "src"
     out = tmp_path / "out"
@@ -714,6 +717,7 @@ def test_main_and_short_pinned_comment_backfill(tmp_path: Path):
     res = generate_pinned_comments_for_project(tmp_path, "Test VI", language="vi", settings={})
     assert res["main_pinned_comment"]
     assert res["short_pinned_comment"]
+    assert res["qa_score"] >= 8
     ym = json.loads((out / "youtube_metadata.json").read_text(encoding="utf-8"))
     sm = json.loads((out / "short_metadata.json").read_text(encoding="utf-8"))
     assert ym["pinned_comment"] == res["main_pinned_comment"]

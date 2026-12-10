@@ -280,9 +280,9 @@ def _select_best_short_clip(
     sample_text = title + " " + " ".join(txt for _, _, txt in srt_items[:10])
     is_vi = any(ch in sample_text for ch in "ăâđêôơưĂÂĐÊÔƠƯ")
     default_pinned = (
-        "Bạn từng rơi vào tình huống này chưa? 👇 Bấm vào video dài gắn bên dưới để xem trọn bộ giải thích cực cuốn nhé! Theo bạn chiêu nào dễ dính nhất? 💬"
+        "Đoạn này mới là phần mở đầu thôi, bạn bấm vào video liên quan bên dưới xem hết cho đã nhé. Bạn từng gặp tình huống kiểu này chưa?"
         if is_vi
-        else "Wait until you see the full breakdown... 👇 Tap the related video link below to watch the complete story! Which part surprised you most? 💬"
+        else "This was just the warm-up — tap the related video below for the full story. Which part surprised you most?"
     )
     fallback = {
         "start_sec": 0.0,
@@ -320,7 +320,7 @@ Return ONLY valid JSON with:
 - "headline": punchy 4-7 word top banner text for the 9:16 Short (no hashtags)
 - "short_title": viral YouTube Shorts title (< 65 chars, include #shorts)
 - "short_description": 2-line curiosity teaser pointing viewers to the full video + 6 relevant hashtags
-- "pinned_comment": engaging 1-2 sentence FIRST COMMENT to pin under the Short to spark replies and curiosity (ask a relatable/provocative question + point viewers to the full video link below 👇💬)
+- "pinned_comment": Natural, human-sounding FIRST COMMENT to pin under the Short (1-2 casual sentences: ask a relatable question + mention tapping the related full video below). STRICT: maximum 1 subtle emoji or 0 emojis, NO spammy AI emoji chains, NO generic hype clichés.
 - "reason": 1 sentence explaining why this clip hooks viewers"""
 
         res = client.generate_json(prompt, temperature=0.5, high_quality=False)
