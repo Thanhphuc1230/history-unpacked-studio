@@ -772,27 +772,32 @@ export const ProjectWorkbench: React.FC<Props> = ({
                   {lang === "vi" ? "Checklist Thành phẩm & Đăng tải" : "Deliverables & Publish Checklist"}
                 </span>
                 <span className="text-[11px] font-mono text-muted">
-                  {Object.values(liveState.publish_checklist || {}).filter(Boolean).length}/7
+                  {Object.values(liveState.publish_checklist || {}).filter(Boolean).length}/8
                 </span>
               </div>
               <div className="flex flex-wrap gap-2">
                 {[
-                  { k: "in_review", vi: "Đang review", en: "In review" },
-                  { k: "uploaded_main", vi: "Đã đăng video gốc", en: "Main uploaded" },
-                  { k: "waiting_schedule", vi: "Đang đợi lịch đăng", en: "Waiting schedule" },
-                  { k: "uploaded_main_no_short", vi: "Đã đăng video chưa đăng short", en: "Main up, no Short" },
-                  { k: "comment_pending", vi: "Chưa comment", en: "Not commented" },
-                  { k: "commented", vi: "Đã comment", en: "Commented" },
-                  { k: "needs_check", vi: "Cần check", en: "Needs check" },
+                  { k: "in_review", vi: "Đang review", en: "In review", danger: false },
+                  { k: "uploaded_main", vi: "Đăng video gốc", en: "Main uploaded", danger: false },
+                  { k: "uploaded_short", vi: "Đăng short", en: "Short uploaded", danger: false },
+                  { k: "uploaded_tiktok", vi: "Đăng tiktok", en: "TikTok uploaded", danger: false },
+                  { k: "comment_youtube", vi: "Comment YouTube", en: "Comment YouTube", danger: false },
+                  { k: "comment_short", vi: "Comment short", en: "Comment Short", danger: false },
+                  { k: "comment_tiktok", vi: "Comment tiktok", en: "Comment TikTok", danger: false },
+                  { k: "needs_check", vi: "Cần check", en: "Needs check", danger: true },
                 ].map((item) => {
                   const checked = Boolean(liveState.publish_checklist?.[item.k]);
+                  const activeCls = item.danger
+                    ? "border-red-500 dark:border-red-500 bg-red-50/80 dark:bg-red-950/40 text-red-700 dark:text-red-300 font-semibold"
+                    : "border-emerald-400 dark:border-emerald-600 bg-emerald-50/70 dark:bg-emerald-950/30 text-emerald-800 dark:text-emerald-200 font-medium";
+                  const idleCls = item.danger
+                    ? "border-red-300/70 dark:border-red-800/70 bg-paper dark:bg-graphite text-red-600 dark:text-red-400 hover:bg-red-50/40 dark:hover:bg-red-950/20"
+                    : "border-line dark:border-graphite-line bg-paper dark:bg-graphite text-muted hover:text-ink dark:hover:text-stone-100";
                   return (
                     <label
                       key={item.k}
                       className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border text-xs cursor-pointer transition-colors ${
-                        checked
-                          ? "border-emerald-400 dark:border-emerald-600 bg-emerald-50/70 dark:bg-emerald-950/30 text-emerald-800 dark:text-emerald-200 font-medium"
-                          : "border-line dark:border-graphite-line bg-paper dark:bg-graphite text-muted hover:text-ink dark:hover:text-stone-100"
+                        checked ? activeCls : idleCls
                       }`}
                     >
                       <input
@@ -806,7 +811,7 @@ export const ProjectWorkbench: React.FC<Props> = ({
                           await api.setPublishChecklist(slug, next);
                           onRefresh();
                         }}
-                        className="rounded border-line accent-emerald-600"
+                        className={`rounded border-line ${item.danger ? "accent-red-600" : "accent-emerald-600"}`}
                       />
                       <span>{lang === "vi" ? item.vi : item.en}</span>
                     </label>

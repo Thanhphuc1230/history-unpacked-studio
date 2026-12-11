@@ -349,21 +349,24 @@ export default function App() {
                   <div className="text-[10px] uppercase tracking-wider text-muted font-semibold">
                     {lang === "vi" ? "Checklist thành phẩm" : "Publish Checklist"}
                   </div>
-                  <div className="space-y-1">
+                  <div className="grid grid-cols-2 gap-1">
                     {[
-                      { k: "in_review", vi: "Đang review", en: "In review" },
-                      { k: "uploaded_main", vi: "Đã đăng video gốc", en: "Main uploaded" },
-                      { k: "waiting_schedule", vi: "Đang đợi lịch đăng", en: "Waiting schedule" },
-                      { k: "uploaded_main_no_short", vi: "Đã đăng video, chưa Short", en: "Main up, no Short" },
-                      { k: "comment_pending", vi: "Chưa comment", en: "Not commented" },
-                      { k: "commented", vi: "Đã comment", en: "Commented" },
-                      { k: "needs_check", vi: "Cần check", en: "Needs check" },
+                      { k: "in_review", vi: "Đang review", en: "In review", danger: false },
+                      { k: "uploaded_main", vi: "Đăng video gốc", en: "Main uploaded", danger: false },
+                      { k: "uploaded_short", vi: "Đăng short", en: "Short uploaded", danger: false },
+                      { k: "uploaded_tiktok", vi: "Đăng tiktok", en: "TikTok uploaded", danger: false },
+                      { k: "comment_youtube", vi: "Comment YouTube", en: "Comment YT", danger: false },
+                      { k: "comment_short", vi: "Comment short", en: "Comment Short", danger: false },
+                      { k: "comment_tiktok", vi: "Comment tiktok", en: "Comment TikTok", danger: false },
+                      { k: "needs_check", vi: "Cần check", en: "Needs check", danger: true },
                     ].map((item) => {
                       const checked = selectedChecklist.includes(item.k);
                       return (
                         <label
                           key={item.k}
-                          className="flex items-center gap-1.5 text-[11px] text-ink dark:text-stone-200 cursor-pointer"
+                          className={`flex items-center gap-1.5 text-[11px] cursor-pointer ${
+                            item.danger ? "text-red-600 dark:text-red-400 font-medium" : "text-ink dark:text-stone-200"
+                          }`}
                         >
                           <input
                             type="checkbox"
@@ -373,9 +376,9 @@ export default function App() {
                                 checked ? prev.filter((x) => x !== item.k) : [...prev, item.k]
                               )
                             }
-                            className="rounded border-line accent-ink"
+                            className={`rounded border-line ${item.danger ? "accent-red-600" : "accent-ink"}`}
                           />
-                          <span>{lang === "vi" ? item.vi : item.en}</span>
+                          <span className="truncate">{lang === "vi" ? item.vi : item.en}</span>
                         </label>
                       );
                     })}
