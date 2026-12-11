@@ -69,6 +69,7 @@ export interface ProjectSummary {
   current_step?: string | null;
   uploaded_to_youtube?: boolean;
   project_status?: ProjectStatusKey;
+  language?: string;
   publish_checklist?: Record<string, boolean>;
   passed_steps: number;
   total_steps: number;

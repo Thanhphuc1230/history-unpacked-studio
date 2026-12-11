@@ -254,6 +254,7 @@ class PipelineOrchestrator:
                         "current_step": st.current_step,
                         "uploaded_to_youtube": st.uploaded_to_youtube,
                         "project_status": eff_status,
+                        "language": st.language or "en",
                         "publish_checklist": st.publish_checklist,
                         "passed_steps": passed,
                         "total_steps": len(PIPELINE_STEPS),

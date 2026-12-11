@@ -31,6 +31,7 @@ export default function App() {
   const [reloadingProjects, setReloadingProjects] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedStatuses, setSelectedStatuses] = useState<ProjectStatusKey[]>([]);
+  const [selectedLanguages, setSelectedLanguages] = useState<string[]>([]);
   const [selectedChecklist, setSelectedChecklist] = useState<string[]>([]);
   const [showFilterPopup, setShowFilterPopup] = useState(false);
   const [sidebarWidth, setSidebarWidth] = useState<number>(() => {
@@ -285,15 +286,15 @@ export default function App() {
               onClick={() => setShowFilterPopup((v) => !v)}
               title={lang === "vi" ? "Lọc theo trạng thái & checklist" : "Filter by status & checklist"}
               className={`shrink-0 relative p-1.5 rounded border transition-colors ${
-                selectedStatuses.length + selectedChecklist.length > 0
+                selectedStatuses.length + selectedLanguages.length + selectedChecklist.length > 0
                   ? "border-ink dark:border-stone-200 bg-ink dark:bg-stone-100 text-white dark:text-ink"
                   : "border-line dark:border-graphite-line bg-paper dark:bg-graphite text-muted hover:text-ink dark:hover:text-white"
               }`}
             >
               <SlidersHorizontal className="w-3.5 h-3.5" />
-              {selectedStatuses.length + selectedChecklist.length > 0 && (
+              {selectedStatuses.length + selectedLanguages.length + selectedChecklist.length > 0 && (
                 <span className="absolute -top-1.5 -right-1.5 min-w-[14px] h-[14px] px-0.5 rounded-full bg-accent text-white text-[9px] font-bold flex items-center justify-center">
-                  {selectedStatuses.length + selectedChecklist.length}
+                  {selectedStatuses.length + selectedLanguages.length + selectedChecklist.length}
                 </span>
               )}
             </button>
@@ -308,12 +309,45 @@ export default function App() {
                     type="button"
                     onClick={() => {
                       setSelectedStatuses([]);
+                      setSelectedLanguages([]);
                       setSelectedChecklist([]);
                     }}
                     className="text-[10px] text-accent hover:underline"
                   >
                     {lang === "vi" ? "Tất cả" : "Reset"}
                   </button>
+                </div>
+
+                <div className="space-y-1">
+                  <div className="text-[10px] uppercase tracking-wider text-muted font-semibold">
+                    {lang === "vi" ? "Ngôn ngữ" : "Language"}
+                  </div>
+                  <div className="grid grid-cols-2 gap-1">
+                    {[
+                      { k: "vi", label: "🇻🇳 Tiếng Việt" },
+                      { k: "en", label: "🇺🇸 English" },
+                    ].map((l) => {
+                      const checked = selectedLanguages.includes(l.k);
+                      return (
+                        <label
+                          key={l.k}
+                          className="flex items-center gap-1.5 text-[11px] text-ink dark:text-stone-200 cursor-pointer py-0.5"
+                        >
+                          <input
+                            type="checkbox"
+                            checked={checked}
+                            onChange={() =>
+                              setSelectedLanguages((prev) =>
+                                checked ? prev.filter((x) => x !== l.k) : [...prev, l.k]
+                              )
+                            }
+                            className="rounded border-line accent-ink"
+                          />
+                          <span>{l.label}</span>
+                        </label>
+                      );
+                    })}
+                  </div>
                 </div>
 
                 <div className="space-y-1">
@@ -403,6 +437,12 @@ export default function App() {
               if (
                 selectedStatuses.length > 0 &&
                 !selectedStatuses.includes(p.project_status as ProjectStatusKey)
+              ) {
+                return false;
+              }
+              if (
+                selectedLanguages.length > 0 &&
+                !selectedLanguages.includes((p.language || "en").toLowerCase())
               ) {
                 return false;
               }
