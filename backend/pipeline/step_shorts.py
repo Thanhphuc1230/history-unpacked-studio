@@ -455,8 +455,20 @@ def generate_promo_short(
                 if ("tactic" in title_l or "manipulation" in title_l)
                 else "Want to know the full story behind this? Watch the full video on our channel!"
             )
+        proj_voice = ""
+        state_file = project_dir / "pipeline_state.json"
+        if state_file.exists():
+            try:
+                proj_voice = str(json.loads(state_file.read_text(encoding="utf-8")).get("voice_name") or "")
+            except Exception:
+                proj_voice = ""
+        is_female_proj = any(
+            k in proj_voice.lower()
+            for k in ("aoede", "kore", "leda", "zephyr", "hoaimy", "bich-ngoc", "ta-thanh-an", "ai-cuc", "tuong-vy", "yen-nhi", "female", "aria", "jenny", "ava", "emma")
+        )
+        default_vi_cta = "vi-VN-HoaiMyNeural" if is_female_proj else "vi-VN-NamMinhNeural"
         voice_name = (
-            str(settings.get("vi_voice_name") or "vi-VN-NamMinhNeural")
+            str(settings.get("vi_voice_name") or default_vi_cta)
             if is_vi
             else str(settings.get("voice_name") or "en-US-AndrewMultilingualNeural")
         )
@@ -583,6 +595,76 @@ def generate_promo_short(
     }
 
 
+def _generate_tiktok_metadata(
+    title: str,
+    script_excerpt: str,
+    *,
+    is_vi: bool,
+    settings: dict[str, Any],
+) -> dict[str, str]:
+    """Generate punchy TikTok title, caption + hashtags, and pinned comment."""
+    fallback = {
+        "tiktok_title": title[:68],
+        "tiktok_caption": (
+            f"{title} — Xem hết để không bỏ lỡ cú twist cuối nhé! #xuhuong #kienthuc #giaitri #tiktokvn #learnontiktok"
+            if is_vi
+            else f"{title} — Watch till the end for the twist! #fyp #history #facts #learnontiktok #survival"
+        ),
+        "tiktok_pinned_comment": (
+            "Bạn thấy chi tiết nào bất ngờ nhất trong video này? Kể bên dưới nhé."
+            if is_vi
+            else "Which part of this actually surprised you the most?"
+        ),
+    }
+    try:
+        from backend.services.llm_router import LLMRouter
+
+        router = LLMRouter(settings)
+        if not router._provider_chain("seo_optimizer"):
+            return fallback
+        lang_rule = "100% natural Vietnamese" if is_vi else "100% natural English"
+        prompt = f"""Generate viral TikTok publishing metadata in {lang_rule} for this full-length 9:16 video:
+TITLE: {title}
+SCRIPT EXCERPT:
+{script_excerpt[:1500]}
+
+Return ONLY valid JSON:
+{{
+  "tiktok_title": "punchy scroll-stopping TikTok title (< 65 chars)",
+  "tiktok_caption": "1-2 short engaging lines + 6-8 relevant TikTok hashtags (e.g. #fyp #learnontiktok ...)",
+  "tiktok_pinned_comment": "1-2 casual human-like sentences to pin as first comment (0 or max 1 emoji)"
+}}"""
+        data, _ = router.generate_json("seo_optimizer", prompt, temperature=0.5, use_cache=False)
+        if isinstance(data, dict):
+            return {
+                "tiktok_title": str(data.get("tiktok_title") or fallback["tiktok_title"]).strip()[:68],
+                "tiktok_caption": str(data.get("tiktok_caption") or fallback["tiktok_caption"]).strip(),
+                "tiktok_pinned_comment": str(data.get("tiktok_pinned_comment") or fallback["tiktok_pinned_comment"]).strip(),
+            }
+    except Exception:
+        pass
+    return fallback
+
+
+def _probe_duration(video_path: Path) -> float:
+    res = subprocess.run(
+        [
+            "ffprobe",
+            "-v",
+            "error",
+            "-show_entries",
+            "format=duration",
+            "-of",
+            "default=noprint_wrappers=1:nokey=1",
+            str(video_path),
+        ],
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    return float(res.stdout.strip())
+
+
 def generate_tiktok_full_video(
     project_dir: Path,
     title: str,
@@ -593,6 +675,7 @@ def generate_tiktok_full_video(
 ) -> dict[str, Any]:
     """Render the FULL episode (1080x1920 9:16 vertical) to out/tiktok_full.mp4 with burned ASS captions."""
     out_dir = project_dir / "out"
+    src_dir = project_dir / "src"
     main_video = out_dir / "output.mp4"
     srt_path = out_dir / "output.srt"
     tiktok_video = out_dir / "tiktok_full.mp4"
@@ -606,6 +689,14 @@ def generate_tiktok_full_video(
     srt_items = _parse_srt(srt_path) if srt_path.exists() else []
     sample_text = title + " " + " ".join(txt for _, _, txt in srt_items[:10])
     is_vi = any(ch in sample_text for ch in "ăâđêôơưĂÂĐÊÔƠƯ")
+
+    script_files = list(src_dir.glob("script*.txt"))
+    script_excerpt = script_files[0].read_text(encoding="utf-8", errors="replace")[:1800] if script_files else ""
+    tt_meta = _generate_tiktok_metadata(title, script_excerpt, is_vi=is_vi, settings=settings)
+    (out_dir / "tiktok_metadata.json").write_text(
+        json.dumps(tt_meta, indent=2, ensure_ascii=False),
+        encoding="utf-8",
+    )
 
     headline = title[:48]
     if on_progress:
@@ -664,4 +755,5 @@ def generate_tiktok_full_video(
         "tiktok_path": str(tiktok_video),
         "duration_sec": round(dur, 1),
         "headline": headline,
+        "tiktok_metadata": tt_meta,
     }

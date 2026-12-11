@@ -851,3 +851,12 @@ def test_stage25_auto_learns_rule_on_needs_polish(tmp_path: Path, monkeypatch):
     assert report["needs_polish"] is True
     assert len(report["new_rules_learned"]) == 1
     assert report["new_rules_learned"][0].startswith("[Auto] ")
+
+
+def test_tiktok_metadata_generation():
+    from backend.pipeline.step_shorts import _generate_tiktok_metadata
+
+    vi_meta = _generate_tiktok_metadata("Tại Sao Mèo Hay Bú Mền?", "Mèo cam mút mền lúc nửa đêm.", is_vi=True, settings={})
+    en_meta = _generate_tiktok_metadata("Why Ancient Humans Survived", "Ice age survival tactics.", is_vi=False, settings={})
+    assert vi_meta["tiktok_title"] and "#kienthuc" in vi_meta["tiktok_caption"]
+    assert en_meta["tiktok_title"] and "#fyp" in en_meta["tiktok_caption"]

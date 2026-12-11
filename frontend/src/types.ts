@@ -169,6 +169,11 @@ export interface ProjectArtifacts {
     pinned_comment?: string;
     reason: string;
   } | null;
+  tiktok_metadata?: {
+    tiktok_title: string;
+    tiktok_caption: string;
+    tiktok_pinned_comment?: string;
+  } | null;
   qa_report_md: string;
 }
 

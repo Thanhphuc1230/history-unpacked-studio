@@ -285,6 +285,9 @@ def api_get_project(slug: str) -> dict[str, Any]:
             "short_metadata": json.loads((out / "short_metadata.json").read_text(encoding="utf-8"))
             if (out / "short_metadata.json").exists()
             else None,
+            "tiktok_metadata": json.loads((out / "tiktok_metadata.json").read_text(encoding="utf-8"))
+            if (out / "tiktok_metadata.json").exists()
+            else None,
             "qa_report_md": (pdir / "qa_report.md").read_text(encoding="utf-8")
             if (pdir / "qa_report.md").exists()
             else "",

@@ -182,6 +182,7 @@ export const ProjectWorkbench: React.FC<Props> = ({
   const ff = artifacts.youtube_audit?.ffprobe || liveState.steps["build"]?.metrics?.ffprobe;
   const seo = artifacts.youtube_metadata;
   const shortMeta = artifacts.short_metadata;
+  const tiktokMeta = artifacts.tiktok_metadata;
 
   const handleSyncFlowNow = async () => {
     setSyncingFlow(true);
@@ -1038,6 +1039,20 @@ export const ProjectWorkbench: React.FC<Props> = ({
                       </a>
                     )}
                   </div>
+                  {tiktokMeta && (
+                    <div className="pt-2 space-y-2">
+                      <CopyBox
+                        label={lang === "vi" ? "Tiêu đề TikTok" : "TikTok Title"}
+                        value={tiktokMeta.tiktok_title}
+                        rows={1}
+                      />
+                      <CopyBox
+                        label={lang === "vi" ? "Caption & Hashtags TikTok" : "TikTok Caption & Hashtags"}
+                        value={tiktokMeta.tiktok_caption}
+                        rows={2}
+                      />
+                    </div>
+                  )}
                 </div>
               </div>
             </div>
