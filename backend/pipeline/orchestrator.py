@@ -27,7 +27,7 @@ from backend.pipeline.step_build import run_build_pipeline, verify_ffprobe_metad
 from backend.pipeline.step_prompts import generate_all_image_prompts
 from backend.pipeline.step_script import generate_optimized_script, run_gate1_script_critic
 from backend.pipeline.step_script_qa import run_script_qa_gate
-from backend.pipeline.step_shorts import generate_promo_short
+from backend.pipeline.step_shorts import generate_promo_short, generate_tiktok_full_video
 from backend.pipeline.step_topics import slugify_topic
 from backend.pipeline.step_voice import generate_voiceover
 from backend.providers.h2dev_bridge import (
@@ -254,6 +254,7 @@ class PipelineOrchestrator:
                         "current_step": st.current_step,
                         "uploaded_to_youtube": st.uploaded_to_youtube,
                         "project_status": eff_status,
+                        "publish_checklist": st.publish_checklist,
                         "passed_steps": passed,
                         "total_steps": len(PIPELINE_STEPS),
                     }
@@ -276,6 +277,7 @@ class PipelineOrchestrator:
         voice_name: str | None = None,
         custom_script: str | None = None,
         pause_after_script: bool = False,
+        generate_tiktok: bool = False,
     ) -> ProjectState:
         eff_profile = get_channel_profile(channel_profile, language)["id"]
         base_slug = slugify_topic(slug or title)
@@ -338,6 +340,7 @@ class PipelineOrchestrator:
             tts_engine=tts_engine,
             voice_name=voice_name,
             pause_after_script=pause_after_script,
+            generate_tiktok=generate_tiktok,
             flow_folder_name=final_slug,
             created_at=now,
             updated_at=now,
@@ -660,8 +663,16 @@ class PipelineOrchestrator:
 
             elif step_id == "shorts":
                 res = generate_promo_short(pdir, state.title, settings, log=log_fn, on_progress=prog_fn)
+                if state.generate_tiktok:
+                    tt_res = generate_tiktok_full_video(pdir, state.title, settings, log=log_fn)
+                    res["tiktok_path"] = tt_res["tiktok_path"]
+                    res["tiktok_duration_sec"] = tt_res["duration_sec"]
                 st.metrics = res
-                st.message = f"9:16 Promo Short ({res['start_sec']}s–{res['end_sec']}s)"
+                st.message = (
+                    f"9:16 Short ({res['start_sec']}s–{res['end_sec']}s) + TikTok Full"
+                    if state.generate_tiktok
+                    else f"9:16 Promo Short ({res['start_sec']}s–{res['end_sec']}s)"
+                )
                 st.status = StepStatus.PASSED
 
             elif step_id == "audit_meta":

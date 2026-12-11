@@ -107,6 +107,10 @@ def _classify_vi_prosody(sentence: str, idx: int, *, is_punchline: bool = False)
     if word_count <= 7:
         return ("+4%", "-4Hz", 0.30)
 
+    # Sentences with Latin/scientific creature names or long proper nouns: slow down slightly for clear articulation
+    if _has_scientific_proper_noun(s):
+        return ("+2%", "+1Hz", 0.26)
+
     # Longer brisk explanation / rapid escalation (>= 18 words)
     if word_count >= 18:
         return ("+16%", "+2Hz", 0.17)
@@ -158,6 +162,17 @@ _EN_DEADPAN_MARKERS = (
 )
 
 
+_SCIENTIFIC_TERM_RE = re.compile(
+    r"\b[A-Z][a-z]{4,}(?:opterus|saurus|therium|pleura|caris|osteus|neura|gnathus|ceras|pithecus|raptor|ichthys|morph|odon)\b"
+    r"|\b[A-Z][a-z]{9,}\b"
+)
+
+
+def _has_scientific_proper_noun(sentence: str) -> bool:
+    """Return True when a sentence contains a Latin/scientific creature name or long proper noun."""
+    return bool(_SCIENTIFIC_TERM_RE.search(sentence))
+
+
 def _classify_en_prosody(sentence: str, idx: int, *, is_punchline: bool = False) -> tuple[str, str, float]:
     """Return expressive (rate, pitch, pause_after_sec) for lively, dry-wit English narration.
 
@@ -199,6 +214,10 @@ def _classify_en_prosody(sentence: str, idx: int, *, is_punchline: bool = False)
     # Short punchy reveal / contrast line (<= 7 words)
     if word_count <= 7:
         return ("+4%", "-4Hz", 0.30)
+
+    # Sentences with Latin/scientific creature names or long proper nouns: slow down slightly for clear articulation
+    if _has_scientific_proper_noun(s):
+        return ("+2%", "+1Hz", 0.26)
 
     # Longer brisk explanation / rapid escalation (>= 18 words)
     if word_count >= 18:

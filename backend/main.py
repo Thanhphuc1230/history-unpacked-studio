@@ -47,13 +47,16 @@ from backend.models import (
     SaveProfileRequest,
     SaveScriptRequest,
     SetProjectStatusRequest,
+    SetPublishChecklistRequest,
     SetUploadedRequest,
     StepStatus,
     TestKeyRequest,
 )
 from backend.pipeline.orchestrator import orchestrator
+from backend.pipeline.step_audit_meta import generate_pinned_comments_for_project
 from backend.pipeline.step_script import generate_optimized_script
 from backend.pipeline.step_script_qa import apply_rewritten_opening, run_script_qa_gate
+from backend.pipeline.step_shorts import generate_tiktok_full_video
 from backend.pipeline.step_topics import generate_topic_ideas
 from backend.services.llm_router import test_provider_key
 from backend.providers.ai_cache import ai_cache
@@ -195,6 +198,7 @@ def api_create_project(req: CreateProjectRequest) -> dict[str, Any]:
         voice_name=req.voice_name,
         custom_script=req.custom_script,
         pause_after_script=req.pause_after_script,
+        generate_tiktok=req.generate_tiktok,
     )
     if req.auto_run:
         start_stage = "script_qa" if has_custom_script else "script"
@@ -235,6 +239,7 @@ def api_get_project(slug: str) -> dict[str, Any]:
             "has_video": (out / "output.mp4").exists(),
             "has_srt": (out / "output.srt").exists(),
             "has_short": (out / "short_promo.mp4").exists(),
+            "has_tiktok": (out / "tiktok_full.mp4").exists(),
             "srt_preview": (out / "output.srt").read_text(encoding="utf-8", errors="replace")[:4000]
             if (out / "output.srt").exists()
             else "",
@@ -268,6 +273,55 @@ def api_run_project(slug: str, req: RunPipelineRequest) -> dict[str, Any]:
 @app.post("/api/projects/{slug}/stop")
 def api_stop_project(slug: str) -> dict[str, Any]:
     return orchestrator.stop_pipeline(slug).model_dump()
+
+
+@app.post("/api/projects/{slug}/checklist")
+def api_set_publish_checklist(slug: str, req: SetPublishChecklistRequest) -> dict[str, Any]:
+    try:
+        state = orchestrator.load_state(slug)
+        cleaned = {str(k): bool(v) for k, v in (req.checklist or {}).items()}
+        state.publish_checklist = cleaned
+        if "uploaded_main" in cleaned:
+            state.uploaded_to_youtube = bool(cleaned["uploaded_main"])
+        orchestrator.save_state(state)
+        return state.model_dump()
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+
+@app.post("/api/projects/{slug}/pinned-comments/regenerate")
+def api_regenerate_pinned_comments(slug: str) -> dict[str, Any]:
+    try:
+        state = orchestrator.load_state(slug)
+        pdir = orchestrator.project_dir(slug)
+        settings = load_settings()
+        res = generate_pinned_comments_for_project(
+            pdir,
+            state.title,
+            language=state.language,
+            settings=settings,
+        )
+        return res
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@app.post("/api/projects/{slug}/tiktok/generate")
+def api_generate_tiktok(slug: str) -> dict[str, Any]:
+    try:
+        state = orchestrator.load_state(slug)
+        pdir = orchestrator.project_dir(slug)
+        settings = load_settings()
+        res = generate_tiktok_full_video(pdir, state.title, settings)
+        state.generate_tiktok = True
+        st = state.steps.get("shorts")
+        if st:
+            st.metrics["tiktok_path"] = res["tiktok_path"]
+            st.metrics["tiktok_duration_sec"] = res["duration_sec"]
+        orchestrator.save_state(state)
+        return res
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
 @app.post("/api/projects/{slug}/script-qa/apply-hook")
@@ -520,6 +574,7 @@ def api_serve_media(slug: str, kind: str) -> FileResponse:
     mapping = {
         "video": pdir / "out" / "output.mp4",
         "short": pdir / "out" / "short_promo.mp4",
+        "tiktok": pdir / "out" / "tiktok_full.mp4",
         "srt": pdir / "out" / "output.srt",
         "voice": pdir / "src" / "voice.mp3",
         "flow_queue": pdir / "src" / f"image_prompts_{slug}.txt",

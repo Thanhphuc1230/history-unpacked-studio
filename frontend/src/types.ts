@@ -44,6 +44,7 @@ export interface ProjectState {
   tts_engine?: string | null;
   voice_name?: string | null;
   pause_after_script?: boolean;
+  generate_tiktok?: boolean;
   flow_folder_name: string;
   created_at: string;
   updated_at: string;
@@ -52,6 +53,7 @@ export interface ProjectState {
   uploaded_to_youtube?: boolean;
   uploaded_at?: string | null;
   project_status?: ProjectStatusKey | "";
+  publish_checklist?: Record<string, boolean>;
   steps: Record<string, StepState>;
   logs: string[];
 }
@@ -67,6 +69,7 @@ export interface ProjectSummary {
   current_step?: string | null;
   uploaded_to_youtube?: boolean;
   project_status?: ProjectStatusKey;
+  publish_checklist?: Record<string, boolean>;
   passed_steps: number;
   total_steps: number;
 }
@@ -92,6 +95,7 @@ export interface ProjectArtifacts {
   has_video: boolean;
   has_srt: boolean;
   has_short: boolean;
+  has_tiktok?: boolean;
   srt_preview: string;
   youtube_metadata: {
     viral_titles?: string[];

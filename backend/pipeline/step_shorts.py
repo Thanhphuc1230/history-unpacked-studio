@@ -179,6 +179,26 @@ def _synthesize_cta_voice(cta_spoken: str, voice_name: str, out_mp3: Path) -> fl
         return 0.0
 
 
+def _wrap_ass_headline(headline: str, max_line_chars: int = 26) -> str:
+    """Wrap headline into at most 2 balanced lines with ASS \\N so it never clips on 1080px width."""
+    words = " ".join(headline.upper().split()).split(" ")
+    if not words:
+        return ""
+    full = " ".join(words)
+    if len(full) <= max_line_chars or len(words) < 2:
+        return _escape_ass(full)
+    best_split = 1
+    best_diff = 999
+    for i in range(1, len(words)):
+        left = " ".join(words[:i])
+        right = " ".join(words[i:])
+        diff = abs(len(left) - len(right))
+        if diff < best_diff:
+            best_diff = diff
+            best_split = i
+    return _escape_ass(" ".join(words[:best_split])) + r"\N" + _escape_ass(" ".join(words[best_split:]))
+
+
 def _build_short_ass(
     srt_items: list[tuple[float, float, str]],
     clip_start: float,
@@ -192,7 +212,8 @@ def _build_short_ass(
     """Create crisp 1080x1920 ASS subtitle file with top banner, full-sentence 1-2 line captions, and post-sentence CTA."""
     clip_dur = clip_end - clip_start
     total_dur = clip_dur + cta_tail_dur
-    header = """[Script Info]
+    headline_fs = 54 if len(headline.strip()) > 22 else 58
+    header = f"""[Script Info]
 ScriptType: v4.00+
 PlayResX: 1080
 PlayResY: 1920
@@ -200,17 +221,17 @@ WrapStyle: 0
 
 [V4+ Styles]
 Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
-Style: Headline,Arial,62,&H00141414,&H00141414,&H00FFFFFF,&H00000000,-1,0,0,0,100,100,0,0,1,4,0,8,65,65,250,1
-Style: Caption,Arial,52,&H00FFFFFF,&H0030C4F4,&H00141414,&H90000000,-1,0,0,0,100,100,0,0,1,5,1,2,80,80,430,1
-Style: CTA,Arial,50,&H0000D7FF,&H00FFFFFF,&H00141414,&H80000000,-1,0,0,0,100,100,0,0,1,6,1,2,70,70,430,1
+Style: Headline,Arial,{headline_fs},&H00141414,&H00141414,&H00FFFFFF,&H00000000,-1,0,0,0,100,100,0,0,1,4,0,8,80,80,240,1
+Style: Caption,Arial,48,&H00FFFFFF,&H0030C4F4,&H00141414,&H90000000,-1,0,0,0,100,100,0,0,1,5,1,2,85,85,430,1
+Style: CTA,Arial,48,&H0000D7FF,&H00FFFFFF,&H00141414,&H80000000,-1,0,0,0,100,100,0,0,1,6,1,2,80,80,430,1
 
 [Events]
 Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
 """
     events: list[str] = []
-    # Persistent top curiosity headline (runs through entire Short including CTA tail)
+    # Persistent top curiosity headline (wrapped cleanly into <=2 balanced lines so it never clips)
     events.append(
-        f"Dialogue: 0,0:00:00.00,{_sec_to_ass_ts(total_dur)},Headline,,0,0,0,,{_escape_ass(headline.upper())}"
+        f"Dialogue: 0,0:00:00.00,{_sec_to_ass_ts(total_dur)},Headline,,0,0,0,,{_wrap_ass_headline(headline)}"
     )
 
     # When a dedicated CTA tail is appended, NEVER truncate captions early; otherwise leave 2.4s window at end
@@ -229,7 +250,7 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
         rel_en = min(cap_cutoff, en - clip_start)
         if rel_en - rel_st < 0.15:
             continue
-        for c_st, c_en, c_txt in _split_short_caption_chunks(rel_st, rel_en, txt):
+        for c_st, c_en, c_txt in _split_short_caption_chunks(rel_st, rel_en, txt, max_words=7, max_chars=36):
             events.append(
                 f"Dialogue: 1,{_sec_to_ass_ts(c_st)},{_sec_to_ass_ts(c_en)},Caption,,0,0,0,,{_escape_ass(c_txt)}"
             )
@@ -559,4 +580,88 @@ def generate_promo_short(
         "short_video_path": str(short_video),
         "short_metadata_path": str(short_meta_path),
         **clip_info,
+    }
+
+
+def generate_tiktok_full_video(
+    project_dir: Path,
+    title: str,
+    settings: dict[str, Any],
+    *,
+    log: Callable[[str], None] | None = None,
+    on_progress: Callable[[int, str], None] | None = None,
+) -> dict[str, Any]:
+    """Render the FULL episode (1080x1920 9:16 vertical) to out/tiktok_full.mp4 with burned ASS captions."""
+    out_dir = project_dir / "out"
+    main_video = out_dir / "output.mp4"
+    srt_path = out_dir / "output.srt"
+    tiktok_video = out_dir / "tiktok_full.mp4"
+
+    if not main_video.exists():
+        raise FileNotFoundError("out/output.mp4 not found. Run Stage 7 (Build) first.")
+
+    if on_progress:
+        on_progress(10, "Preparing 9:16 TikTok Full Video...")
+    dur = _probe_duration(main_video)
+    srt_items = _parse_srt(srt_path) if srt_path.exists() else []
+    sample_text = title + " " + " ".join(txt for _, _, txt in srt_items[:10])
+    is_vi = any(ch in sample_text for ch in "ăâđêôơưĂÂĐÊÔƠƯ")
+
+    headline = title[:48]
+    if on_progress:
+        on_progress(35, f"Rendering TikTok Full 9:16 ({dur:.0f}s)...")
+    if log:
+        log(f"[TikTok Full] Rendering 1080x1920 full-length vertical video ({dur:.1f}s) -> {tiktok_video.name}...")
+
+    with tempfile.TemporaryDirectory() as td:
+        ass_path = Path(td) / "tiktok.ass"
+        _build_short_ass(srt_items, 0.0, dur, headline, ass_path, is_vi=is_vi, cta_tail_dur=0.0)
+        ass_escaped = ass_path.as_posix().replace(":", "\\:")
+        enc_args = _get_best_short_encoder()
+        vf = (
+            f"[0:v]scale=1134:638:flags=lanczos,"
+            f"zoompan=z='1+0.03*abs(sin(PI*in/120))':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d=1:s=1064x600:fps=30,"
+            f"pad=1072:608:4:4:color=#1E1E1E,"
+            f"pad=1080:1920:4:580:color=#F5F1E6,"
+            f"ass='{ass_escaped}'[vout]"
+        )
+        cmd = [
+            "ffmpeg",
+            "-y",
+            "-i",
+            str(main_video),
+            "-filter_complex",
+            vf,
+            "-map",
+            "[vout]",
+            "-map",
+            "0:a",
+            *enc_args,
+            "-pix_fmt",
+            "yuv420p",
+            "-colorspace",
+            "bt709",
+            "-color_primaries",
+            "bt709",
+            "-color_trc",
+            "bt709",
+            "-c:a",
+            "aac",
+            "-b:a",
+            "192k",
+            "-movflags",
+            "+faststart",
+            str(tiktok_video),
+        ]
+        subprocess.run(cmd, check=True, stdin=subprocess.DEVNULL, capture_output=True)
+
+    if on_progress:
+        on_progress(100, f"TikTok Full 9:16 ready ({dur:.0f}s)")
+    if log:
+        log(f"[TikTok Full] Saved {tiktok_video.name} ({dur:.1f}s)")
+
+    return {
+        "tiktok_path": str(tiktok_video),
+        "duration_sec": round(dur, 1),
+        "headline": headline,
     }

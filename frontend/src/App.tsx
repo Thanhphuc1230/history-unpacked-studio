@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from "react";
-import { BookOpen, Film, Monitor, Moon, Plus, RefreshCw, Settings, Sun } from "lucide-react";
+import { BookOpen, Film, Monitor, Moon, Plus, RefreshCw, Settings, SlidersHorizontal, Sun } from "lucide-react";
 import { api, connectWs } from "./api";
 import { NewProjectView } from "./components/NewProjectView";
 import { OnboardingModal } from "./components/OnboardingModal";
@@ -30,7 +30,9 @@ export default function App() {
   const [showGuide, setShowGuide] = useState(false);
   const [reloadingProjects, setReloadingProjects] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
-  const [statusFilter, setStatusFilter] = useState<"all" | ProjectStatusKey>("all");
+  const [selectedStatuses, setSelectedStatuses] = useState<ProjectStatusKey[]>([]);
+  const [selectedChecklist, setSelectedChecklist] = useState<string[]>([]);
+  const [showFilterPopup, setShowFilterPopup] = useState(false);
   const [sidebarWidth, setSidebarWidth] = useState<number>(() => {
     try {
       const saved = Number(localStorage.getItem("studio_sidebar_width"));
@@ -270,51 +272,143 @@ export default function App() {
               <RefreshCw className={`w-3 h-3 ${reloadingProjects ? "animate-spin" : ""}`} />
             </button>
           </div>
-          <input
-            type="text"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder={lang === "vi" ? "Tìm #007 hoặc tên dự án..." : "Search #007 or title..."}
-            className="w-full px-2.5 py-1 text-[11px] rounded border border-line dark:border-graphite-line bg-paper dark:bg-graphite text-ink dark:text-stone-100 focus:outline-none focus:ring-1 focus:ring-ink/30"
-          />
-          <div className="flex flex-wrap gap-1">
+          <div className="relative flex items-center gap-1.5">
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder={lang === "vi" ? "Tìm #007 hoặc tên dự án..." : "Search #007 or title..."}
+              className="flex-1 min-w-0 px-2.5 py-1 text-[11px] rounded border border-line dark:border-graphite-line bg-paper dark:bg-graphite text-ink dark:text-stone-100 focus:outline-none focus:ring-1 focus:ring-ink/30"
+            />
             <button
               type="button"
-              onClick={() => setStatusFilter("all")}
-              className={`px-2 py-0.5 rounded-full text-[10px] font-medium border transition-colors ${
-                statusFilter === "all"
-                  ? "bg-ink dark:bg-stone-100 text-white dark:text-ink border-transparent"
-                  : "bg-stone-100 dark:bg-stone-800 text-muted border-transparent hover:text-ink dark:hover:text-stone-100"
+              onClick={() => setShowFilterPopup((v) => !v)}
+              title={lang === "vi" ? "Lọc theo trạng thái & checklist" : "Filter by status & checklist"}
+              className={`shrink-0 relative p-1.5 rounded border transition-colors ${
+                selectedStatuses.length + selectedChecklist.length > 0
+                  ? "border-ink dark:border-stone-200 bg-ink dark:bg-stone-100 text-white dark:text-ink"
+                  : "border-line dark:border-graphite-line bg-paper dark:bg-graphite text-muted hover:text-ink dark:hover:text-white"
               }`}
             >
-              {lang === "vi" ? "Tất cả" : "All"}
+              <SlidersHorizontal className="w-3.5 h-3.5" />
+              {selectedStatuses.length + selectedChecklist.length > 0 && (
+                <span className="absolute -top-1.5 -right-1.5 min-w-[14px] h-[14px] px-0.5 rounded-full bg-accent text-white text-[9px] font-bold flex items-center justify-center">
+                  {selectedStatuses.length + selectedChecklist.length}
+                </span>
+              )}
             </button>
-            {PROJECT_STATUS_LIST.map((st) => {
-              const Icon = st.Icon;
-              const active = statusFilter === st.key;
-              return (
+
+            {showFilterPopup && (
+              <div className="absolute right-0 top-full mt-1.5 w-64 z-50 rounded-lg border border-line dark:border-graphite-line bg-surface dark:bg-graphite-surface shadow-lg p-3 space-y-2.5">
+                <div className="flex items-center justify-between">
+                  <span className="text-[11px] font-semibold text-ink dark:text-stone-100">
+                    {lang === "vi" ? "Lọc dự án (chọn nhiều)" : "Filter Projects"}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSelectedStatuses([]);
+                      setSelectedChecklist([]);
+                    }}
+                    className="text-[10px] text-accent hover:underline"
+                  >
+                    {lang === "vi" ? "Tất cả" : "Reset"}
+                  </button>
+                </div>
+
+                <div className="space-y-1">
+                  <div className="text-[10px] uppercase tracking-wider text-muted font-semibold">
+                    {lang === "vi" ? "Trạng thái" : "Status"}
+                  </div>
+                  <div className="grid grid-cols-2 gap-1">
+                    {PROJECT_STATUS_LIST.map((st) => {
+                      const checked = selectedStatuses.includes(st.key);
+                      return (
+                        <label
+                          key={st.key}
+                          className="flex items-center gap-1.5 text-[11px] text-ink dark:text-stone-200 cursor-pointer py-0.5"
+                        >
+                          <input
+                            type="checkbox"
+                            checked={checked}
+                            onChange={() =>
+                              setSelectedStatuses((prev) =>
+                                checked ? prev.filter((k) => k !== st.key) : [...prev, st.key]
+                              )
+                            }
+                            className="rounded border-line accent-ink"
+                          />
+                          <span className="truncate">{lang === "vi" ? st.labelVi : st.labelEn}</span>
+                        </label>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div className="pt-2 border-t border-line dark:border-graphite-line space-y-1">
+                  <div className="text-[10px] uppercase tracking-wider text-muted font-semibold">
+                    {lang === "vi" ? "Checklist thành phẩm" : "Publish Checklist"}
+                  </div>
+                  <div className="space-y-1">
+                    {[
+                      { k: "in_review", vi: "Đang review", en: "In review" },
+                      { k: "uploaded_main", vi: "Đã đăng video gốc", en: "Main uploaded" },
+                      { k: "waiting_schedule", vi: "Đang đợi lịch đăng", en: "Waiting schedule" },
+                      { k: "uploaded_main_no_short", vi: "Đã đăng video, chưa Short", en: "Main up, no Short" },
+                      { k: "comment_pending", vi: "Chưa comment", en: "Not commented" },
+                      { k: "commented", vi: "Đã comment", en: "Commented" },
+                      { k: "needs_check", vi: "Cần check", en: "Needs check" },
+                    ].map((item) => {
+                      const checked = selectedChecklist.includes(item.k);
+                      return (
+                        <label
+                          key={item.k}
+                          className="flex items-center gap-1.5 text-[11px] text-ink dark:text-stone-200 cursor-pointer"
+                        >
+                          <input
+                            type="checkbox"
+                            checked={checked}
+                            onChange={() =>
+                              setSelectedChecklist((prev) =>
+                                checked ? prev.filter((x) => x !== item.k) : [...prev, item.k]
+                              )
+                            }
+                            className="rounded border-line accent-ink"
+                          />
+                          <span>{lang === "vi" ? item.vi : item.en}</span>
+                        </label>
+                      );
+                    })}
+                  </div>
+                </div>
+
                 <button
-                  key={st.key}
                   type="button"
-                  onClick={() => setStatusFilter(active ? "all" : st.key)}
-                  className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-medium border transition-all ${
-                    active
-                      ? `${st.pillClass} ring-1 ring-ink/40 dark:ring-stone-200/50`
-                      : "bg-stone-100/80 dark:bg-stone-800/80 text-muted border-transparent hover:text-ink dark:hover:text-stone-100"
-                  }`}
+                  onClick={() => setShowFilterPopup(false)}
+                  className="w-full py-1 rounded bg-ink dark:bg-stone-100 text-white dark:text-ink text-[11px] font-medium"
                 >
-                  <Icon className={`w-2.5 h-2.5 ${active ? st.iconClass : ""}`} />
-                  <span>{lang === "vi" ? st.labelVi : st.labelEn}</span>
+                  {lang === "vi" ? "Đóng" : "Done"}
                 </button>
-              );
-            })}
+              </div>
+            )}
           </div>
         </div>
 
         <div className="flex-1 overflow-y-auto px-2 space-y-0.5">
           {projects
             .filter((p) => {
-              if (statusFilter !== "all" && p.project_status !== statusFilter) return false;
+              if (
+                selectedStatuses.length > 0 &&
+                !selectedStatuses.includes(p.project_status as ProjectStatusKey)
+              ) {
+                return false;
+              }
+              if (
+                selectedChecklist.length > 0 &&
+                !selectedChecklist.every((k) => Boolean(p.publish_checklist?.[k]))
+              ) {
+                return false;
+              }
               const q = searchQuery.trim().toLowerCase();
               if (!q) return true;
               return (

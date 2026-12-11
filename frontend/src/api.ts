@@ -52,6 +52,7 @@ export const api = {
     voice_name?: string;
     custom_script?: string;
     pause_after_script?: boolean;
+    generate_tiktok?: boolean;
     auto_run: boolean;
   }) => req<ProjectState>("/api/projects", { method: "POST", body: JSON.stringify(payload) }),
   getProject: (slug: string) =>
@@ -80,6 +81,23 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ status }),
     }),
+  setPublishChecklist: (slug: string, checklist: Record<string, boolean>) =>
+    req<ProjectState>(`/api/projects/${slug}/checklist`, {
+      method: "POST",
+      body: JSON.stringify({ checklist }),
+    }),
+  regeneratePinnedComments: (slug: string) =>
+    req<{
+      main_pinned_comment: string;
+      short_pinned_comment: string;
+      qa_score: number;
+      qa_notes: string;
+    }>(`/api/projects/${slug}/pinned-comments/regenerate`, { method: "POST" }),
+  generateTiktokFull: (slug: string) =>
+    req<{ tiktok_path: string; duration_sec: number; headline: string }>(
+      `/api/projects/${slug}/tiktok/generate`,
+      { method: "POST" }
+    ),
   saveScript: (slug: string, content: string) =>
     req<{ saved: string; word_count: number }>(`/api/projects/${slug}/script`, {
       method: "PUT",

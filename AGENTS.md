@@ -86,12 +86,23 @@ Managed by `backend/pipeline/orchestrator.py` (`PipelineOrchestrator`), persiste
    - On cream/white backgrounds, the `"AI"` corner badge has a bright white pill (`p85_diff ≈ +9`) with dark gray text (`p10_dark ≈ 78`, `inner_std ≈ 35`), which cancel out in `mean_diff`. Fixed permanently in `engine/clean_watermarks.py` (`f9439df`).
 12. **Gemini API Model Availability & Multi-Key Pool (from `#013`):**
    - New Google AI Studio keys return `404` for `gemini-3-flash-preview` / `gemini-2.5-flash-lite`; `GEMINI_FALLBACK_MODELS` is locked to `("gemini-3.8-flash", "gemini-3.5-flash-lite", "gemini-2.5-flash")` with round-robin + instant `429` failover across multiple keys.
+13. **YouTube Shorts Quality & Safe-Zone Guardrails (`step_shorts.py`, from `#001`, `#003`, `#007`):**
+   - **Clean Sentence Boundaries:** Both `start_sec` and `end_sec` MUST start and end on complete sentences — never cut mid-phrase at 0:00 or before the CTA.
+   - **No Clipped Headlines or Captions:** Top banner headlines > 26 chars are auto-wrapped into `<= 2` balanced lines (`_wrap_ass_headline`, `54px`, `MarginL/R=80`); captions use `48px`, `MarginL/R=85`, `MarginV=430` (above Shorts bottom UI), `max_words=7`, `max_chars=36`.
+   - **Sketchbook 9:16 Canvas + Motion:** Always render on `#F5F1E6` cream canvas with crisp `1064×600` framed art + 4% `zoompan` (never muddy blurred bars that shrink on-screen text).
+   - **Language- & Topic-Matched Post-Sentence CTA:** Match CTA text & Edge-TTS voice to EN vs VI and general vs manipulation-tactics topics, and play the CTA tail *after* the final sentence completes so it never overlaps captions.
+   - **SRT Proper-Noun Check:** Fix any Whisper proper-noun misrecognitions in `out/output.srt` (e.g., `real tear` → `real terror`, `El Cidron` → `El Sidrón`, `our lineage`) before rendering Shorts.
+14. **Gemini Star Near Bright Objects/Outlines & Scientific Proper-Noun TTS (`#005`):**
+   - `engine/clean_watermarks.py`: `detect_gemini_star` includes `(core_diff > 15.0 and corr > 0.02)` so stars next to bright objects/thick outlines are still caught; always delete stale `src/image_clean/` before re-cleaning.
+   - `backend/providers/edge_tts_pro.py`: `_has_scientific_proper_noun` slows sentences containing Latin/scientific creature names (e.g. `Jaekelopterus`, `Meganeura`, `Arthropleura`, `Dunkleosteus`, `Anomalocaris`) to `+2%` (`+1Hz`, `0.26s` pause) instead of `+13%` so syllables are never swallowed.
+15. **Sequential Project Numbering:**
+   - Ensure every project folder in `projects/` has a `001-`..`NNN-` prefix matching `pipeline_state.json["slug"]` so it displays its `#NNN` badge cleanly in the sidebar.
 
 ---
 
 ## 6. Standard Dev, Test & Build Commands (PowerShell)
 ```powershell
-# 1. Run full unit test suite (21 tests)
+# 1. Run full unit test suite (30 tests)
 cd D:\youtube-claude\History-Unpacked\studio-app
 .\.venv\Scripts\python.exe -m pytest tests/test_studio.py -q
 

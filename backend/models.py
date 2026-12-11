@@ -54,6 +54,7 @@ class ProjectState(BaseModel):
     tts_engine: str | None = None  # "gemini_tts" | "edge_tts_pro" (None = inherit settings)
     voice_name: str | None = None  # per-project voice override (None = inherit settings)
     pause_after_script: bool = False
+    generate_tiktok: bool = False
     flow_folder_name: str = ""
     created_at: str
     updated_at: str
@@ -62,6 +63,7 @@ class ProjectState(BaseModel):
     uploaded_to_youtube: bool = False
     uploaded_at: str | None = None
     project_status: str = ""  # "not_started" | "pending" | "in_progress" | "in_review" | "approved" | "cancelled"
+    publish_checklist: dict[str, bool] = Field(default_factory=dict)
     steps: dict[str, StepState] = Field(default_factory=dict)
     logs: list[str] = Field(default_factory=list)
 
@@ -83,6 +85,7 @@ class CreateProjectRequest(BaseModel):
     voice_name: str | None = None
     custom_script: str | None = None
     pause_after_script: bool = False
+    generate_tiktok: bool = False
     auto_run: bool = True
 
 
@@ -137,3 +140,7 @@ class ApplyHookRequest(BaseModel):
 
 class PolishScriptRequest(BaseModel):
     feedback: str = ""
+
+
+class SetPublishChecklistRequest(BaseModel):
+    checklist: dict[str, bool]

@@ -48,12 +48,12 @@ def detect_gemini_star(luma_roi: np.ndarray, alpha_mask: np.ndarray) -> bool:
     # Strong brightness lift even when dark doodle outlines lower global Pearson correlation
     if diff > 10.0 and corr > 0.10:
         return True
-    # Core-vs-surrounding-median check (immune to dark lines at the outer edges of the ROI)
+    # Core-vs-surrounding-median check (immune to dark lines/objects at the outer edges of the ROI)
     core_bin = alpha_mask > 0.25
     bg_bin = alpha_mask < 0.02
     if np.any(core_bin) and np.any(bg_bin):
         core_diff = float(np.median(luma_roi[core_bin]) - np.median(luma_roi[bg_bin]))
-        if core_diff > 8.0 and corr > 0.08:
+        if (core_diff > 8.0 and corr > 0.08) or (core_diff > 15.0 and corr > 0.02):
             return True
     return False
 
