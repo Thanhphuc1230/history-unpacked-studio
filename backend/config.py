@@ -83,8 +83,8 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     "openrouter_api_key": "",
     "openrouter_model": "openrouter/free",
     "openrouter_base_url": "https://openrouter.ai/api/v1",
-    # Subtle Motion (Ken Burns) in Stage 7
-    "subtle_motion": True,
+    # Subtle Motion (Ken Burns) in Stage 7 (off by default for 5-10x faster 4-core rendering)
+    "subtle_motion": False,
     "zoom_factor": 1.05,
     # Expressive Voice Studio
     "tts_engine": "gemini_tts",  # "gemini_tts" | "vieneu_tts" | "edge_tts_pro"

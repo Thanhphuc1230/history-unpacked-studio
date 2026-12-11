@@ -748,7 +748,7 @@ export const SettingsView: React.FC<Props> = ({ lang, settings, onSaved }) => {
         <label className="inline-flex items-center gap-2 text-xs text-ink dark:text-stone-200 cursor-pointer pt-1">
           <input
             type="checkbox"
-            checked={form.subtle_motion !== false}
+            checked={Boolean(form.subtle_motion)}
             onChange={(e) => setForm({ ...form, subtle_motion: e.target.checked })}
             className="rounded border-line accent-ink"
           />
