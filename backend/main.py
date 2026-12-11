@@ -483,6 +483,11 @@ def api_upload_to_youtube(slug: str, req: YouTubeUploadRequest) -> dict[str, Any
         if not video_path.exists():
             raise FileNotFoundError(f"Video file not found: {video_path.name}")
 
+        lang_code = "vi" if (state.language or "en").lower() == "vi" else "en"
+        loc_desc = "Vietnam" if lang_code == "vi" else "United States"
+        loc_coords = (14.0583, 108.2772) if lang_code == "vi" else (39.8283, -98.5795)
+        srt_path = (out / "output.srt") if (not is_short and (out / "output.srt").exists()) else None
+
         job: dict[str, Any] = {
             "status": "running",
             "progress": 2,
@@ -507,6 +512,11 @@ def api_upload_to_youtube(slug: str, req: YouTubeUploadRequest) -> dict[str, Any
                     thumbnail_path=thumb_path,
                     first_comment=first_cmt,
                     account_id=req.account_id,
+                    default_language=lang_code,
+                    location_description=loc_desc,
+                    location_coords=loc_coords,
+                    caption_path=srt_path,
+                    caption_language=lang_code,
                     on_progress=_on_prog,
                 )
 

@@ -32,6 +32,7 @@ GOOGLE_AUTH_URL = "https://accounts.google.com/o/oauth2/v2/auth"
 GOOGLE_TOKEN_URL = "https://oauth2.googleapis.com/token"
 YT_UPLOAD_URL = "https://www.googleapis.com/upload/youtube/v3/videos"
 YT_THUMB_URL = "https://www.googleapis.com/upload/youtube/v3/thumbnails/set"
+YT_CAPTIONS_URL = "https://www.googleapis.com/upload/youtube/v3/captions"
 YT_COMMENTS_URL = "https://www.googleapis.com/youtube/v3/commentThreads"
 YT_CHANNELS_URL = "https://www.googleapis.com/youtube/v3/channels"
 
@@ -386,6 +387,73 @@ def start_youtube_oauth_flow(
     return get_youtube_status()
 
 
+def _trim_tags(tags: list[str] | None, max_total_chars: int = 480) -> list[str]:
+    out: list[str] = []
+    total = 0
+    for raw in tags or []:
+        t = raw.strip()
+        if not t:
+            continue
+        cost = len(t) + (1 if out else 0)
+        if total + cost > max_total_chars:
+            break
+        out.append(t)
+        total += cost
+        if len(out) >= 30:
+            break
+    return out
+
+
+def upload_caption_to_youtube(
+    *,
+    video_id: str,
+    caption_path: Path,
+    language: str = "en",
+    name: str | None = None,
+    account_id: str | None = None,
+) -> bool:
+    """Upload an .srt subtitle track to a YouTube video via Captions API."""
+    if not caption_path.exists():
+        return False
+    account, _ = _resolve_account(account_id)
+    access_token = _refresh_access_token(account["client_id"], account["client_secret"], account["id"])
+
+    lang_code = (language or "en").strip().lower()
+    track_name = name or ("Tiếng Việt" if lang_code == "vi" else "English")
+    snippet_json = json.dumps(
+        {
+            "snippet": {
+                "videoId": video_id,
+                "language": lang_code,
+                "name": track_name,
+                "isDraft": False,
+            }
+        },
+        ensure_ascii=False,
+    ).encode("utf-8")
+    srt_bytes = caption_path.read_bytes()
+
+    boundary = "studio_srt_boundary_987654"
+    body = (
+        f"--{boundary}\r\n"
+        f"Content-Type: application/json; charset=UTF-8\r\n\r\n"
+    ).encode("utf-8") + snippet_json + (
+        f"\r\n--{boundary}\r\n"
+        f"Content-Type: application/octet-stream\r\n\r\n"
+    ).encode("utf-8") + srt_bytes + f"\r\n--{boundary}--\r\n".encode("utf-8")
+
+    resp = httpx.post(
+        f"{YT_CAPTIONS_URL}?uploadType=multipart&part=snippet",
+        headers={
+            "Authorization": f"Bearer {access_token}",
+            "Content-Type": f"multipart/related; boundary={boundary}",
+        },
+        content=body,
+        timeout=60.0,
+    )
+    return resp.status_code < 400
+
+
 def upload_video_to_youtube(
     *,
     video_path: Path,
@@ -398,6 +466,11 @@ def upload_video_to_youtube(
     first_comment: str | None = None,
     category_id: str = "27",
     account_id: str | None = None,
+    default_language: str | None = None,
+    location_description: str | None = None,
+    location_coords: tuple[float, float] | None = None,
+    caption_path: Path | None = None,
+    caption_language: str | None = None,
     on_progress: Callable[[int, str], None] | None = None,
 ) -> dict[str, Any]:
     """Resumable upload of MP4 to YouTube Data API v3 for a specific channel account."""
@@ -421,22 +494,39 @@ def upload_video_to_youtube(
     if publish_at_iso:
         status_obj["publishAt"] = publish_at_iso
 
-    metadata = {
-        "snippet": {
-            "title": (title or "Untitled Video")[:100],
-            "description": (description or "")[:5000],
-            "tags": [t.strip() for t in (tags or []) if t.strip()][:30],
-            "categoryId": category_id,
-        },
+    snippet_obj: dict[str, Any] = {
+        "title": (title or "Untitled Video")[:100],
+        "description": (description or "")[:5000],
+        "tags": _trim_tags(tags),
+        "categoryId": category_id,
+    }
+    if default_language:
+        snippet_obj["defaultLanguage"] = default_language
+        snippet_obj["defaultAudioLanguage"] = default_language
+
+    metadata: dict[str, Any] = {
+        "snippet": snippet_obj,
         "status": status_obj,
     }
+    parts = ["snippet", "status"]
+    if location_description or location_coords:
+        rec_obj: dict[str, Any] = {}
+        if location_description:
+            rec_obj["locationDescription"] = location_description
+        if location_coords:
+            rec_obj["location"] = {
+                "latitude": float(location_coords[0]),
+                "longitude": float(location_coords[1]),
+            }
+        metadata["recordingDetails"] = rec_obj
+        parts.append("recordingDetails")
 
     file_size = video_path.stat().st_size
     if on_progress:
         on_progress(5, f"Initializing upload to {account['name']}...")
 
     init_resp = httpx.post(
-        f"{YT_UPLOAD_URL}?uploadType=resumable&part=snippet,status",
+        f"{YT_UPLOAD_URL}?uploadType=resumable&part={','.join(parts)}",
         headers={
             "Authorization": f"Bearer {access_token}",
             "Content-Type": "application/json; charset=UTF-8",
@@ -503,6 +593,20 @@ def upload_video_to_youtube(
         )
         thumb_uploaded = t_resp.status_code < 400
 
+    caption_uploaded = False
+    if caption_path and caption_path.exists():
+        if on_progress:
+            on_progress(94, "Uploading subtitle (.srt)...")
+        try:
+            caption_uploaded = upload_caption_to_youtube(
+                video_id=video_id,
+                caption_path=caption_path,
+                language=caption_language or default_language or "en",
+                account_id=account["id"],
+            )
+        except Exception:
+            caption_uploaded = False
+
     comment_posted = False
     if first_comment and first_comment.strip():
         if on_progress:
@@ -535,6 +639,7 @@ def upload_video_to_youtube(
         "privacy_status": eff_privacy,
         "publish_at": publish_at_iso or "",
         "thumbnail_uploaded": thumb_uploaded,
+        "caption_uploaded": caption_uploaded,
         "comment_posted": comment_posted,
         "account_id": account["id"],
         "account_name": account["name"],

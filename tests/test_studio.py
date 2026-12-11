@@ -916,6 +916,8 @@ def test_youtube_scheduled_upload_and_status(tmp_path: Path, monkeypatch):
     vid.write_bytes(b"fake_mp4_data")
     thumb = tmp_path / "thumb.png"
     thumb.write_bytes(b"fake_png")
+    srt = tmp_path / "output.srt"
+    srt.write_text("1\n00:00:00,000 --> 00:00:02,000\nHello\n", encoding="utf-8")
 
     class FakeResp:
         def __init__(self, code, data=None, headers=None):
@@ -937,6 +939,8 @@ def test_youtube_scheduled_upload_and_status(tmp_path: Path, monkeypatch):
             return FakeResp(200, headers={"Location": "https://upload.example.com/session1"})
         if "thumbnails/set" in url:
             return FakeResp(200, {"items": []})
+        if "captions" in url:
+            return FakeResp(200, {"id": "cap_1"})
         if "commentThreads" in url:
             return FakeResp(200, {"id": "cmt_1"})
         return FakeResp(400)
@@ -956,14 +960,23 @@ def test_youtube_scheduled_upload_and_status(tmp_path: Path, monkeypatch):
         thumbnail_path=thumb,
         first_comment="First!",
         account_id="cat_ch",
+        default_language="vi",
+        location_description="Vietnam",
+        location_coords=(14.0583, 108.2772),
+        caption_path=srt,
+        caption_language="vi",
     )
     assert res["video_id"] == "yt_vid_999"
     assert res["account_id"] == "cat_ch"
     assert res["account_name"] == "Kênh Mèo"
     assert res["channel_title"] == "Chuyện Nhà Mèo"
     assert res["thumbnail_uploaded"] is True
+    assert res["caption_uploaded"] is True
     assert res["comment_posted"] is True
     assert captured_meta["status"]["privacyStatus"] == "private"
+    assert captured_meta["snippet"]["defaultLanguage"] == "vi"
+    assert captured_meta["snippet"]["defaultAudioLanguage"] == "vi"
+    assert captured_meta["recordingDetails"]["locationDescription"] == "Vietnam"
     assert "Bearer tok_cat" in captured_auth[0]
 
     # Delete one channel and verify remaining
