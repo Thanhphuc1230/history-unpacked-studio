@@ -86,9 +86,10 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     # Subtle Motion (Ken Burns) in Stage 7 (off by default for 5-10x faster 4-core rendering)
     "subtle_motion": False,
     "zoom_factor": 1.05,
-    # YouTube Data API v3 Auto-Upload & Schedule
+    # YouTube Data API v3 Auto-Upload & Multi-Channel Accounts
     "youtube_client_id": "",
     "youtube_client_secret": "",
+    "youtube_channels": [],  # list of {"id": str, "name": str, "client_id": str, "client_secret": str}
     # Expressive Voice Studio
     "tts_engine": "gemini_tts",  # "gemini_tts" | "vieneu_tts" | "edge_tts_pro"
     "gemini_tts_model": "gemini-3.8-flash-tts",

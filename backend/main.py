@@ -53,7 +53,9 @@ from backend.models import (
     SetUploadedRequest,
     StepStatus,
     TestKeyRequest,
+    YouTubeChannelSaveRequest,
     YouTubeConnectRequest,
+    YouTubeDisconnectRequest,
     YouTubeUploadRequest,
 )
 from backend.pipeline.orchestrator import orchestrator
@@ -64,8 +66,10 @@ from backend.pipeline.step_shorts import generate_tiktok_full_video
 from backend.pipeline.step_topics import generate_topic_ideas
 from backend.services.llm_router import test_provider_key
 from backend.services.youtube_uploader import (
+    delete_youtube_channel,
     disconnect_youtube,
     get_youtube_status,
+    save_youtube_channel,
     start_youtube_oauth_flow,
     upload_video_to_youtube,
 )
@@ -155,17 +159,37 @@ def api_youtube_status() -> dict[str, Any]:
     return get_youtube_status()
 
 
+@app.post("/api/youtube/channels")
+def api_youtube_save_channel(req: YouTubeChannelSaveRequest) -> dict[str, Any]:
+    return save_youtube_channel(
+        account_id=req.id,
+        name=req.name,
+        client_id=req.client_id,
+        client_secret=req.client_secret,
+    )
+
+
+@app.delete("/api/youtube/channels/{account_id}")
+def api_youtube_delete_channel(account_id: str) -> dict[str, Any]:
+    return delete_youtube_channel(account_id)
+
+
 @app.post("/api/youtube/connect")
 def api_youtube_connect(req: YouTubeConnectRequest) -> dict[str, Any]:
     try:
-        return start_youtube_oauth_flow(req.client_id, req.client_secret)
+        return start_youtube_oauth_flow(
+            req.client_id,
+            req.client_secret,
+            account_id=req.account_id,
+            name=req.name,
+        )
     except Exception as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
 @app.post("/api/youtube/disconnect")
-def api_youtube_disconnect() -> dict[str, Any]:
-    disconnect_youtube()
+def api_youtube_disconnect(req: YouTubeDisconnectRequest | None = None) -> dict[str, Any]:
+    disconnect_youtube(req.account_id if req else None)
     return get_youtube_status()
 
 
@@ -429,6 +453,7 @@ def api_upload_to_youtube(slug: str, req: YouTubeUploadRequest) -> dict[str, Any
             publish_at_iso=req.publish_at,
             thumbnail_path=thumb_path,
             first_comment=first_cmt,
+            account_id=req.account_id,
         )
 
         # Auto-update checklist & state

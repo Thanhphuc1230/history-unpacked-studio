@@ -42,7 +42,7 @@ Managed by `backend/pipeline/orchestrator.py` (`PipelineOrchestrator`), persiste
 - **Stage 4 (Align):** Edge-TTS Pro uses **Zero-Whisper exact timing (`~0.05s`)**; non-Edge audio uses `tiny`/`tiny.en` on CPU with `batch_size=16` + live `%` progress.
 - **Stage 5 (Prompts):** `max_workers=6` + `[THUMB01]/[THUMB02]` generated in the same parallel pool.
 - **Stage 7 (Build):**
-  - `build_video.py` uses `1.1×` Lanczos canvas (`2112×1188`) for `zoompan` instead of wasteful 4K (`3840×2160`) — **3.3× fewer pixels**, identical 1080p sharpness.
+  - `build_video.py` uses a `3.0×` oversampled canvas (`5760×3240` for 1080p) for `zoompan` — NEVER drop `oversample` down to `1.1×` (`2112×1188`), because `zoompan` truncates `x/y` to integer pixels and `1.1×` causes visible `~1px` staircase jitter ("run run") on thin doodle outlines (`3.0×` reduces step variance `5.5×`). Similarly, `step_shorts.py` uses `3192×1800` (`3.0×` of `1064×600`) with a smooth cosine curve `0.5-0.5*cos(...)`.
   - `clean_watermarks.py` uses `ThreadPoolExecutor` + mtime skip cache + outline-immune Gemini star detector (3-tier check: `diff/corr` + high-diff + core-vs-bg median).
   - `verify_ffprobe_metadata()` uses **`-vn`** for `ebur128` LUFS (~4.7s instead of ~45s).
   - Preserves Stage 4's clean ground-truth `out/output.srt` (does NOT pass `--srt` when valid `output.srt` already exists).
@@ -102,9 +102,14 @@ Managed by `backend/pipeline/orchestrator.py` (`PipelineOrchestrator`), persiste
    - `GeminiClient.generate_text(prompt, *, model, system_instruction, temperature)` does NOT accept `thinking` or `json_mode` kwargs; use `GeminiClient.generate_json(...)` for JSON mode.
    - Direct Mistral (`api.mistral.ai`) requires billing (`402`) and `mistralai/mistral-small-3.1-24b-instruct:free` on OpenRouter returns `404`. Route `seo_optimizer` & `:free` fallback through `openrouter/free` → `google/gemma-4-26b-a4b-it:free` → `google/gemma-4-31b-it:free` → `nvidia/nemotron-3-ultra-550b-a55b:free` → Groq → Gemini, and strip `<think>...</think>` tags before `json.loads()`.
 17. **Natural Pinned Comments, TikTok Full 9:16 & Publish Checklist:**
-   - Pinned first comments (`pinned_comment` in `youtube_metadata.json` & `short_metadata.json`) must pass `_qa_evaluate_pinned_comments` (`qa_critic`) + `_strip_excess_emojis(..., max_emojis=1)` so they sound like a real creator (0–1 subtle emoji, zero AI emoji spam).
+   - Pinned first comments (`pinned_comment` in `youtube_metadata.json` & `short_metadata.json`) MUST be **ultra-short (1 casual sentence, <= 16 words, <= 95 chars)** with 0–1 subtle emoji and **zero AI clichés** (ban `"It blows my mind"`, `"Makes you wonder"`, `"Do you ever feel"`, `"Watch the full video linked below to see"`, `"Ai trong các bạn"`, `"Vào xem cùng mình"`), passing `_qa_evaluate_pinned_comments` + `_strip_excess_emojis(..., max_emojis=1)`.
    - `generate_tiktok_full_video` exports the entire `out/output.mp4` into `out/tiktok_full.mp4` (`1080×1920`, `bt709`, burned ASS captions) when `generate_tiktok=True` or triggered on demand.
    - `publish_checklist` tracks 7 deliverable states (`in_review`, `uploaded_main`, `waiting_schedule`, `uploaded_main_no_short`, `comment_pending`, `commented`, `needs_check`) and is filterable in the sidebar's compact multi-select filter popover.
+18. **Zero-Jitter `zoompan` Motion Rule (Never Regress):**
+   - Never run FFmpeg `zoompan` on a `1.1×` canvas (`2112×1188` in `build_video.py` or `1134×638` in `step_shorts.py`) or with `-loop 1` + `abs(sin(...))` reversals. Always oversample `3.0×` (`5760×3240` for 1080p, `3192×1800` for Shorts `1064×600`) so `zoompan`'s integer `x/y` truncation stays sub-pixel (`<= 0.33px`) with zero shaky/jittery outlines.
+19. **Image Context-Mismatch & Format Role Guard (`#005`):**
+   - Never ship a video with `[Image Guard] Duplicate MD5` warnings on key story beats — inspect flagged slots against `image_prompts_*.txt` and regenerate any mismatched/duplicated frames before final render.
+   - Shorts (`short_promo.mp4`) must start at `0.0s` (or a complete opening sentence, never mid-hook like `5.0s`); `tiktok_full.mp4` (> 3 min 9:16) is strictly for TikTok, whereas YouTube main episodes must always be 16:9 (`output.mp4`).
 
 ---
 

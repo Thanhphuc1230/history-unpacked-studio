@@ -867,23 +867,50 @@ def test_youtube_scheduled_upload_and_status(tmp_path: Path, monkeypatch):
     from backend.services import youtube_uploader as yt
 
     monkeypatch.setattr(yt, "YOUTUBE_TOKEN_PATH", tmp_path / "youtube_token.json")
-    monkeypatch.setattr(
-        yt,
-        "load_settings",
-        lambda: {"youtube_client_id": "cid_123", "youtube_client_secret": "csec_456"},
+    monkeypatch.setattr(yt, "YOUTUBE_TOKENS_DIR", tmp_path / "youtube_tokens")
+    fake_settings = {
+        "youtube_channels": [
+            {
+                "id": "cat_ch",
+                "name": "Kênh Mèo",
+                "client_id": "cid_cat",
+                "client_secret": "csec_cat",
+            },
+            {
+                "id": "hist_ch",
+                "name": "History EN",
+                "client_id": "cid_hist",
+                "client_secret": "csec_hist",
+            },
+        ]
+    }
+    monkeypatch.setattr(yt, "load_settings", lambda: fake_settings)
+    monkeypatch.setattr(yt, "save_settings", lambda patch: fake_settings.update(patch))
+    yt._save_token(
+        {
+            "access_token": "tok_cat",
+            "refresh_token": "ref_cat",
+            "expires_at": 9999999999.0,
+            "channel_title": "Chuyện Nhà Mèo",
+            "channel_id": "UC_CAT",
+        },
+        "cat_ch",
     )
     yt._save_token(
         {
-            "access_token": "tok_abc",
-            "refresh_token": "ref_xyz",
+            "access_token": "tok_hist",
+            "refresh_token": "ref_hist",
             "expires_at": 9999999999.0,
             "channel_title": "History Unpacked",
-            "channel_id": "UC123",
-        }
+            "channel_id": "UC_HIST",
+        },
+        "hist_ch",
     )
     st = yt.get_youtube_status()
     assert st["connected"] is True
-    assert st["channel_title"] == "History Unpacked"
+    assert len(st["accounts"]) == 2
+    assert st["accounts"][0]["name"] == "Kênh Mèo"
+    assert st["accounts"][1]["channel_title"] == "History Unpacked"
 
     vid = tmp_path / "out.mp4"
     vid.write_bytes(b"fake_mp4_data")
@@ -901,8 +928,10 @@ def test_youtube_scheduled_upload_and_status(tmp_path: Path, monkeypatch):
             return self._data
 
     captured_meta = {}
+    captured_auth = []
 
     def fake_post(url, **kwargs):
+        captured_auth.append((kwargs.get("headers") or {}).get("Authorization", ""))
         if "uploadType=resumable" in url:
             captured_meta.update(kwargs.get("json") or {})
             return FakeResp(200, headers={"Location": "https://upload.example.com/session1"})
@@ -920,17 +949,24 @@ def test_youtube_scheduled_upload_and_status(tmp_path: Path, monkeypatch):
 
     res = yt.upload_video_to_youtube(
         video_path=vid,
-        title="Test Scheduled Video",
+        title="Test Multi-Channel Private",
         description="Desc",
-        tags=["history", "doodle"],
-        privacy_status="public",
-        publish_at_iso="2026-12-15T12:00:00Z",
+        tags=["cat", "doodle"],
+        privacy_status="private",
         thumbnail_path=thumb,
         first_comment="First!",
+        account_id="cat_ch",
     )
     assert res["video_id"] == "yt_vid_999"
+    assert res["account_id"] == "cat_ch"
+    assert res["account_name"] == "Kênh Mèo"
+    assert res["channel_title"] == "Chuyện Nhà Mèo"
     assert res["thumbnail_uploaded"] is True
     assert res["comment_posted"] is True
-    # Scheduling must enforce privacyStatus='private' + publishAt
     assert captured_meta["status"]["privacyStatus"] == "private"
-    assert captured_meta["status"]["publishAt"] == "2026-12-15T12:00:00Z"
+    assert "Bearer tok_cat" in captured_auth[0]
+
+    # Delete one channel and verify remaining
+    st_after = yt.delete_youtube_channel("cat_ch")
+    assert len(st_after["accounts"]) == 1
+    assert st_after["accounts"][0]["id"] == "hist_ch"

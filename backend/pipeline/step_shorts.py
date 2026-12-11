@@ -341,7 +341,7 @@ Return ONLY valid JSON with:
 - "headline": punchy 4-7 word top banner text for the 9:16 Short (no hashtags)
 - "short_title": viral YouTube Shorts title (< 65 chars, include #shorts)
 - "short_description": 2-line curiosity teaser pointing viewers to the full video + 6 relevant hashtags
-- "pinned_comment": Natural, human-sounding FIRST COMMENT to pin under the Short (1-2 casual sentences: ask a relatable question + mention tapping the related full video below). STRICT: maximum 1 subtle emoji or 0 emojis, NO spammy AI emoji chains, NO generic hype clichés.
+- "pinned_comment": Ultra-short, casual FIRST COMMENT to pin under the Short. STRICT: ONE short sentence only (<= 14 words, e.g. "Full video's linked right below." or "Bản đầy đủ mình gắn ở dưới nha."), 0 or max 1 subtle emoji, NO AI clichés.
 - "reason": 1 sentence explaining why this clip hooks viewers"""
 
         res = client.generate_json(prompt, temperature=0.5, high_quality=False)
@@ -495,8 +495,8 @@ def generate_promo_short(
 
         if cta_tail_dur > 0 and cta_mp3.exists():
             vf = (
-                f"[0:v]scale=1134:638:flags=lanczos,"
-                f"zoompan=z='1+0.04*abs(sin(PI*in/90))':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d=1:s=1064x600:fps=30,"
+                f"[0:v]scale=3192:1800:flags=bicubic,"
+                f"zoompan=z='1+0.03*(0.5-0.5*cos(PI*in/180))':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d=1:s=1064x600:fps=30,"
                 f"pad=1072:608:4:4:color=#1E1E1E,"
                 f"pad=1080:1920:4:580:color=#F5F1E6{tpad_expr},"
                 f"ass='{ass_escaped}'[vout];"
@@ -542,8 +542,8 @@ def generate_promo_short(
             ]
         else:
             vf = (
-                f"[0:v]scale=1134:638:flags=lanczos,"
-                f"zoompan=z='1+0.04*abs(sin(PI*in/90))':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d=1:s=1064x600:fps=30,"
+                f"[0:v]scale=3192:1800:flags=bicubic,"
+                f"zoompan=z='1+0.03*(0.5-0.5*cos(PI*in/180))':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d=1:s=1064x600:fps=30,"
                 f"pad=1072:608:4:4:color=#1E1E1E,"
                 f"pad=1080:1920:4:580:color=#F5F1E6,"
                 f"ass='{ass_escaped}'[vout]"
@@ -710,8 +710,8 @@ def generate_tiktok_full_video(
         ass_escaped = ass_path.as_posix().replace(":", "\\:")
         enc_args = _get_best_short_encoder()
         vf = (
-            f"[0:v]scale=1134:638:flags=lanczos,"
-            f"zoompan=z='1+0.03*abs(sin(PI*in/120))':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d=1:s=1064x600:fps=30,"
+            f"[0:v]scale=3192:1800:flags=bicubic,"
+            f"zoompan=z='1+0.025*(0.5-0.5*cos(PI*in/240))':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d=1:s=1064x600:fps=30,"
             f"pad=1072:608:4:4:color=#1E1E1E,"
             f"pad=1080:1920:4:580:color=#F5F1E6,"
             f"ass='{ass_escaped}'[vout]"

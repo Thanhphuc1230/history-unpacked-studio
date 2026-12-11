@@ -160,11 +160,25 @@ class AddRuleRequest(BaseModel):
 
 
 class YouTubeConnectRequest(BaseModel):
+    account_id: str | None = None
+    name: str = ""
     client_id: str
     client_secret: str
 
 
+class YouTubeChannelSaveRequest(BaseModel):
+    id: str | None = None
+    name: str
+    client_id: str
+    client_secret: str
+
+
+class YouTubeDisconnectRequest(BaseModel):
+    account_id: str | None = None
+
+
 class YouTubeUploadRequest(BaseModel):
+    account_id: str | None = None
     target: str = "main"  # "main" | "short"
     privacy_status: str = "private"  # "private" | "unlisted" | "public"
     publish_at: str | None = None  # ISO-8601 UTC e.g. "2026-12-13T12:00:00Z"

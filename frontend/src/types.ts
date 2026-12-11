@@ -207,6 +207,25 @@ export interface PromptProfile {
   content: string;
 }
 
+export interface YouTubeChannelAccount {
+  id: string;
+  name: string;
+  client_id: string;
+  client_secret: string;
+  has_client_creds?: boolean;
+  connected?: boolean;
+  channel_title?: string;
+  channel_id?: string;
+}
+
+export interface YouTubeStatus {
+  accounts: YouTubeChannelAccount[];
+  has_client_creds: boolean;
+  connected: boolean;
+  channel_title: string;
+  channel_id: string;
+}
+
 export interface StudioSettings {
   ai_provider: "gemini" | "openai_compat" | "anthropic" | "cli_agent";
   gemini_api_key: string;
@@ -230,6 +249,7 @@ export interface StudioSettings {
   zoom_factor?: number;
   youtube_client_id?: string;
   youtube_client_secret?: string;
+  youtube_channels?: YouTubeChannelAccount[];
   tts_engine: "gemini_tts" | "vieneu_tts" | "edge_tts_pro";
   gemini_tts_model: string;
   gemini_tts_voice: string;

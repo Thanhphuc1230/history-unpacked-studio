@@ -749,9 +749,9 @@ def render_zoom_segments(
     seg_dir.mkdir(parents=True, exist_ok=True)
     enc_args = build_encoder_args(encoder, fps, preset, crf, stillimage=False)
 
-    # Use a crisp ~1.10x oversampled canvas (e.g. 2112x1188 for 1080p) instead of 4K 3840x2160:
-    # 3.3x fewer pixels for zoompan while preserving 100% sharp 1080p Lanczos output!
-    oversample = max(1.10, zoom_factor + 0.04)
+    # Use a 3.0x oversampled canvas (5760x3240 for 1080p) so FFmpeg zoompan's integer x/y truncation
+    # steps by <= 0.33px instead of ~1.0px, eliminating staircase jitter ("run run") on thin doodle lines!
+    oversample = max(3.0, zoom_factor * 2.8)
     zw = int(round(width * oversample / 2.0)) * 2
     zh = int(round(height * oversample / 2.0)) * 2
 
@@ -782,7 +782,7 @@ def render_zoom_segments(
             y_expr = "ih/2-(ih/zoom/2)"
 
         vf = (
-            f"scale={zw}:{zh}:force_original_aspect_ratio=increase:flags=lanczos:out_color_matrix=bt709,"
+            f"scale={zw}:{zh}:force_original_aspect_ratio=increase:flags=bicubic:out_color_matrix=bt709,"
             f"crop={zw}:{zh},"
             f"zoompan=z='{z_expr}':x='{x_expr}':y='{y_expr}':d={frames}:s={width}x{height}:fps={fps},"
             f"setsar=1,setparams=color_primaries=bt709:color_trc=bt709:colorspace=bt709,format=yuv420p"
@@ -793,8 +793,6 @@ def render_zoom_segments(
             "-y",
             "-v",
             "error",
-            "-loop",
-            "1",
             "-i",
             str(img_path),
             "-vf",

@@ -1,4 +1,4 @@
-"""YouTube Data API v3 OAuth2 Loopback + Resumable Scheduled Upload Service."""
+"""YouTube Data API v3 OAuth2 Loopback + Multi-Channel Resumable Upload Service."""
 
 from __future__ import annotations
 
@@ -6,9 +6,11 @@ import html
 import http.server
 import json
 import os
+import re
 import threading
 import time
 import urllib.parse
+import uuid
 import webbrowser
 from pathlib import Path
 from typing import Any, Callable
@@ -18,6 +20,7 @@ import httpx
 from backend.config import DATA_DIR, load_settings, save_settings
 
 YOUTUBE_TOKEN_PATH = DATA_DIR / "youtube_token.json"
+YOUTUBE_TOKENS_DIR = DATA_DIR / "youtube_tokens"
 YOUTUBE_SCOPES = " ".join(
     [
         "https://www.googleapis.com/auth/youtube.upload",
@@ -37,10 +40,26 @@ class YouTubeUploadError(RuntimeError):
     """Raised when YouTube OAuth2 or upload fails."""
 
 
-def _load_token() -> dict[str, Any]:
-    if YOUTUBE_TOKEN_PATH.exists():
+def _safe_account_id(account_id: str | None) -> str:
+    raw = (account_id or "").strip()
+    cleaned = re.sub(r"[^a-zA-Z0-9_-]", "_", raw)
+    return cleaned or "default"
+
+
+def _token_path_for(account_id: str | None) -> Path:
+    if not account_id or account_id == "default":
+        per_acc = YOUTUBE_TOKENS_DIR / "default.json"
+        if per_acc.exists():
+            return per_acc
+        return YOUTUBE_TOKEN_PATH
+    return YOUTUBE_TOKENS_DIR / f"{_safe_account_id(account_id)}.json"
+
+
+def _load_token(account_id: str | None = None) -> dict[str, Any]:
+    path = _token_path_for(account_id)
+    if path.exists():
         try:
-            data = json.loads(YOUTUBE_TOKEN_PATH.read_text(encoding="utf-8"))
+            data = json.loads(path.read_text(encoding="utf-8"))
             if isinstance(data, dict):
                 return data
         except Exception:
@@ -48,33 +67,175 @@ def _load_token() -> dict[str, Any]:
     return {}
 
 
-def _save_token(data: dict[str, Any]) -> None:
-    DATA_DIR.mkdir(parents=True, exist_ok=True)
-    tmp = YOUTUBE_TOKEN_PATH.with_suffix(".tmp")
+def _save_token(data: dict[str, Any], account_id: str | None = None) -> None:
+    if not account_id or account_id == "default":
+        path = YOUTUBE_TOKEN_PATH
+    else:
+        path = YOUTUBE_TOKENS_DIR / f"{_safe_account_id(account_id)}.json"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(".tmp")
     tmp.write_text(json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8")
-    os.replace(tmp, YOUTUBE_TOKEN_PATH)
+    os.replace(tmp, path)
 
 
-def disconnect_youtube() -> None:
+def _get_configured_channels(settings: dict[str, Any] | None = None) -> list[dict[str, str]]:
+    s = settings if settings is not None else load_settings()
+    raw_list = s.get("youtube_channels")
+    channels: list[dict[str, str]] = []
+    if isinstance(raw_list, list):
+        for item in raw_list:
+            if not isinstance(item, dict):
+                continue
+            cid = str(item.get("client_id") or "").strip()
+            csec = str(item.get("client_secret") or "").strip()
+            acc_id = _safe_account_id(str(item.get("id") or ""))
+            name = str(item.get("name") or "").strip() or f"Channel {len(channels) + 1}"
+            channels.append(
+                {
+                    "id": acc_id,
+                    "name": name,
+                    "client_id": cid,
+                    "client_secret": csec,
+                }
+            )
+    # Backward compatibility: migrate legacy single-channel settings into virtual "default"
+    if not channels:
+        leg_cid = str(s.get("youtube_client_id") or "").strip()
+        leg_csec = str(s.get("youtube_client_secret") or "").strip()
+        leg_tok = _load_token("default")
+        if leg_cid or leg_csec or leg_tok:
+            channels.append(
+                {
+                    "id": "default",
+                    "name": str(leg_tok.get("channel_title") or "Kênh mặc định"),
+                    "client_id": leg_cid,
+                    "client_secret": leg_csec,
+                }
+            )
+    return channels
+
+
+def save_youtube_channel(
+    *,
+    name: str,
+    client_id: str,
+    client_secret: str,
+    account_id: str | None = None,
+) -> dict[str, Any]:
+    """Create or update a YouTube channel credential entry in settings."""
+    s = load_settings()
+    channels = _get_configured_channels(s)
+    acc_id = _safe_account_id(account_id) if account_id else f"ch_{uuid.uuid4().hex[:10]}"
+    clean_name = (name or "").strip() or "YouTube Channel"
+    cid = (client_id or "").strip()
+    csec = (client_secret or "").strip()
+
+    updated = False
+    for ch in channels:
+        if ch["id"] == acc_id:
+            ch["name"] = clean_name
+            ch["client_id"] = cid
+            ch["client_secret"] = csec
+            updated = True
+            break
+    if not updated:
+        channels.append(
+            {
+                "id": acc_id,
+                "name": clean_name,
+                "client_id": cid,
+                "client_secret": csec,
+            }
+        )
+    save_settings({"youtube_channels": channels})
+    return {"id": acc_id, "name": clean_name, "status": get_youtube_status()}
+
+
+def delete_youtube_channel(account_id: str) -> dict[str, Any]:
+    """Delete a YouTube channel entry and remove its saved OAuth token."""
+    acc_id = _safe_account_id(account_id)
+    disconnect_youtube(acc_id)
+    s = load_settings()
+    channels = [ch for ch in _get_configured_channels(s) if ch["id"] != acc_id]
+    patch: dict[str, Any] = {"youtube_channels": channels}
+    if acc_id == "default":
+        patch["youtube_client_id"] = ""
+        patch["youtube_client_secret"] = ""
+    save_settings(patch)
+    return get_youtube_status()
+
+
+def disconnect_youtube(account_id: str | None = None) -> None:
+    if account_id:
+        p = _token_path_for(account_id)
+        if p.exists():
+            p.unlink(missing_ok=True)
+        return
     if YOUTUBE_TOKEN_PATH.exists():
         YOUTUBE_TOKEN_PATH.unlink(missing_ok=True)
+    if YOUTUBE_TOKENS_DIR.exists():
+        for f in YOUTUBE_TOKENS_DIR.glob("*.json"):
+            f.unlink(missing_ok=True)
 
 
 def get_youtube_status() -> dict[str, Any]:
-    tok = _load_token()
     s = load_settings()
-    has_creds = bool(str(s.get("youtube_client_id") or "").strip() and str(s.get("youtube_client_secret") or "").strip())
-    connected = bool(tok.get("refresh_token") or tok.get("access_token"))
+    channels = _get_configured_channels(s)
+    accounts: list[dict[str, Any]] = []
+    for ch in channels:
+        tok = _load_token(ch["id"])
+        has_creds = bool(ch["client_id"] and ch["client_secret"])
+        connected = bool(tok.get("refresh_token") or tok.get("access_token"))
+        accounts.append(
+            {
+                "id": ch["id"],
+                "name": ch["name"],
+                "client_id": ch["client_id"],
+                "client_secret": ch["client_secret"],
+                "has_client_creds": has_creds,
+                "connected": connected,
+                "channel_title": tok.get("channel_title") or "",
+                "channel_id": tok.get("channel_id") or "",
+            }
+        )
+
+    primary = next((a for a in accounts if a["connected"]), accounts[0] if accounts else None)
     return {
-        "has_client_creds": has_creds,
-        "connected": connected,
-        "channel_title": tok.get("channel_title") or "",
-        "channel_id": tok.get("channel_id") or "",
+        "accounts": accounts,
+        "has_client_creds": bool(primary["has_client_creds"]) if primary else False,
+        "connected": any(a["connected"] for a in accounts),
+        "channel_title": primary["channel_title"] if primary else "",
+        "channel_id": primary["channel_id"] if primary else "",
     }
 
 
-def _refresh_access_token(client_id: str, client_secret: str) -> str:
-    tok = _load_token()
+def _resolve_account(account_id: str | None = None) -> tuple[dict[str, str], dict[str, Any]]:
+    s = load_settings()
+    channels = _get_configured_channels(s)
+    if not channels:
+        raise YouTubeUploadError("Chưa cấu hình kênh YouTube nào trong Settings.")
+
+    target: dict[str, str] | None = None
+    if account_id:
+        acc_id = _safe_account_id(account_id)
+        target = next((c for c in channels if c["id"] == acc_id), None)
+        if not target:
+            raise YouTubeUploadError(f"Không tìm thấy cấu hình kênh YouTube '{account_id}'.")
+    else:
+        for c in channels:
+            tok = _load_token(c["id"])
+            if tok.get("refresh_token") or tok.get("access_token"):
+                target = c
+                break
+        if target is None:
+            target = channels[0]
+
+    tok = _load_token(target["id"])
+    return target, tok
+
+
+def _refresh_access_token(client_id: str, client_secret: str, account_id: str | None = None) -> str:
+    tok = _load_token(account_id)
     access = str(tok.get("access_token") or "")
     expires_at = float(tok.get("expires_at") or 0)
     if access and time.time() < expires_at - 60:
@@ -82,7 +243,7 @@ def _refresh_access_token(client_id: str, client_secret: str) -> str:
 
     refresh = str(tok.get("refresh_token") or "")
     if not refresh:
-        raise YouTubeUploadError("YouTube chưa được kết nối. Vui lòng bấm 'Kết nối Kênh YouTube' trong Settings.")
+        raise YouTubeUploadError("Kênh YouTube này chưa được kết nối. Vui lòng bấm 'Kết nối' trong Settings.")
 
     resp = httpx.post(
         GOOGLE_TOKEN_URL,
@@ -99,18 +260,31 @@ def _refresh_access_token(client_id: str, client_secret: str) -> str:
     new_data = resp.json()
     tok["access_token"] = new_data["access_token"]
     tok["expires_at"] = time.time() + int(new_data.get("expires_in", 3600))
-    _save_token(tok)
+    _save_token(tok, account_id)
     return tok["access_token"]
 
 
-def start_youtube_oauth_flow(client_id: str, client_secret: str, *, timeout_sec: int = 120) -> dict[str, Any]:
+def start_youtube_oauth_flow(
+    client_id: str,
+    client_secret: str,
+    *,
+    account_id: str | None = None,
+    name: str = "",
+    timeout_sec: int = 120,
+) -> dict[str, Any]:
     """Open browser OAuth2 consent flow, capture code via local loopback server, and save token."""
     cid = (client_id or "").strip()
     csec = (client_secret or "").strip()
     if not cid or not csec:
         raise YouTubeUploadError("Vui lòng nhập đầy đủ YouTube OAuth Client ID và Client Secret.")
 
-    save_settings({"youtube_client_id": cid, "youtube_client_secret": csec})
+    saved = save_youtube_channel(
+        account_id=account_id,
+        name=name or "YouTube Channel",
+        client_id=cid,
+        client_secret=csec,
+    )
+    resolved_id = saved["id"]
 
     code_box: dict[str, str] = {}
     done_ev = threading.Event()
@@ -198,7 +372,7 @@ def start_youtube_oauth_flow(client_id: str, client_secret: str, *, timeout_sec:
     except Exception:
         pass
 
-    _save_token(tok_data)
+    _save_token(tok_data, resolved_id)
     return get_youtube_status()
 
 
@@ -213,19 +387,20 @@ def upload_video_to_youtube(
     thumbnail_path: Path | None = None,
     first_comment: str | None = None,
     category_id: str = "27",
+    account_id: str | None = None,
     on_progress: Callable[[int, str], None] | None = None,
 ) -> dict[str, Any]:
-    """Resumable upload of MP4 to YouTube Data API v3 + optional schedule, thumbnail & first comment."""
+    """Resumable upload of MP4 to YouTube Data API v3 for a specific channel account."""
     if not video_path.exists():
         raise FileNotFoundError(f"Video file not found: {video_path}")
 
-    s = load_settings()
-    cid = str(s.get("youtube_client_id") or "").strip()
-    csec = str(s.get("youtube_client_secret") or "").strip()
+    account, tok = _resolve_account(account_id)
+    cid = account["client_id"]
+    csec = account["client_secret"]
     if not cid or not csec:
-        raise YouTubeUploadError("Chưa cấu hình YouTube Client ID / Secret trong Settings.")
+        raise YouTubeUploadError(f"Kênh '{account['name']}' chưa có Client ID / Secret trong Settings.")
 
-    access_token = _refresh_access_token(cid, csec)
+    access_token = _refresh_access_token(cid, csec, account["id"])
 
     # YouTube requires privacyStatus='private' when publishAt is specified
     eff_privacy = "private" if publish_at_iso else (privacy_status or "private")
@@ -248,7 +423,7 @@ def upload_video_to_youtube(
 
     file_size = video_path.stat().st_size
     if on_progress:
-        on_progress(5, "Initializing YouTube resumable upload...")
+        on_progress(5, f"Initializing upload to {account['name']}...")
 
     init_resp = httpx.post(
         f"{YT_UPLOAD_URL}?uploadType=resumable&part=snippet,status",
@@ -351,4 +526,7 @@ def upload_video_to_youtube(
         "publish_at": publish_at_iso or "",
         "thumbnail_uploaded": thumb_uploaded,
         "comment_posted": comment_posted,
+        "account_id": account["id"],
+        "account_name": account["name"],
+        "channel_title": tok.get("channel_title") or "",
     }

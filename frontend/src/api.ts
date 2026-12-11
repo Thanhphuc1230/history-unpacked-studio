@@ -32,22 +32,41 @@ export const api = {
       { method: "POST", body: JSON.stringify(payload) }
     ),
   getYouTubeStatus: () =>
-    req<{ has_client_creds: boolean; connected: boolean; channel_title: string; channel_id: string }>(
-      "/api/youtube/status"
+    req<import("./types").YouTubeStatus>("/api/youtube/status"),
+  saveYouTubeChannel: (payload: {
+    id?: string | null;
+    name: string;
+    client_id: string;
+    client_secret: string;
+  }) =>
+    req<{ id: string; name: string; status: import("./types").YouTubeStatus }>(
+      "/api/youtube/channels",
+      { method: "POST", body: JSON.stringify(payload) }
     ),
-  connectYouTube: (client_id: string, client_secret: string) =>
-    req<{ has_client_creds: boolean; connected: boolean; channel_title: string; channel_id: string }>(
-      "/api/youtube/connect",
-      { method: "POST", body: JSON.stringify({ client_id, client_secret }) }
+  deleteYouTubeChannel: (accountId: string) =>
+    req<import("./types").YouTubeStatus>(
+      `/api/youtube/channels/${encodeURIComponent(accountId)}`,
+      { method: "DELETE" }
     ),
-  disconnectYouTube: () =>
-    req<{ has_client_creds: boolean; connected: boolean; channel_title: string; channel_id: string }>(
-      "/api/youtube/disconnect",
-      { method: "POST" }
-    ),
+  connectYouTube: (payload: {
+    account_id?: string | null;
+    name?: string;
+    client_id: string;
+    client_secret: string;
+  }) =>
+    req<import("./types").YouTubeStatus>("/api/youtube/connect", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  disconnectYouTube: (account_id?: string | null) =>
+    req<import("./types").YouTubeStatus>("/api/youtube/disconnect", {
+      method: "POST",
+      body: JSON.stringify({ account_id: account_id || null }),
+    }),
   uploadToYouTube: (
     slug: string,
     payload: {
+      account_id?: string | null;
       target: "main" | "short";
       privacy_status: "private" | "unlisted" | "public";
       publish_at?: string | null;
@@ -63,6 +82,9 @@ export const api = {
       publish_at: string;
       thumbnail_uploaded: boolean;
       comment_posted: boolean;
+      account_id?: string;
+      account_name?: string;
+      channel_title?: string;
     }>(`/api/projects/${slug}/youtube/upload`, {
       method: "POST",
       body: JSON.stringify(payload),

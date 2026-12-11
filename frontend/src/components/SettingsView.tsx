@@ -63,13 +63,12 @@ export const SettingsView: React.FC<Props> = ({ lang, settings, onSaved }) => {
   const [newRuleInput, setNewRuleInput] = useState("");
   const [savingMem, setSavingMem] = useState(false);
   const [savedMemOk, setSavedMemOk] = useState(false);
-  const [ytStatus, setYtStatus] = useState<{
-    has_client_creds: boolean;
-    connected: boolean;
-    channel_title: string;
-  } | null>(null);
-  const [ytConnecting, setYtConnecting] = useState(false);
+  const [ytStatus, setYtStatus] = useState<import("../types").YouTubeStatus | null>(null);
+  const [ytConnectingId, setYtConnectingId] = useState<string | null>(null);
   const [ytErr, setYtErr] = useState("");
+  const [newYtName, setNewYtName] = useState("");
+  const [newYtClientId, setNewYtClientId] = useState("");
+  const [newYtClientSecret, setNewYtClientSecret] = useState("");
 
   useEffect(() => {
     api.getYouTubeStatus().then(setYtStatus).catch(() => {});
@@ -897,95 +896,205 @@ export const SettingsView: React.FC<Props> = ({ lang, settings, onSaved }) => {
         </div>
       </div>
 
-      {/* YouTube Auto-Upload & Scheduled Publishing */}
+      {/* YouTube Auto-Upload & Multi-Channel Accounts */}
       <div className="bg-surface dark:bg-graphite-surface border border-line dark:border-graphite-line rounded-lg p-5 space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <div className="text-xs font-semibold uppercase tracking-wider text-muted">
-              {activeLang === "vi"
-                ? "YouTube Auto-Upload & Hẹn giờ đăng (Data API v3)"
-                : "YouTube Auto-Upload & Scheduled Publishing (Data API v3)"}
+        <div>
+          <div className="text-xs font-semibold uppercase tracking-wider text-muted">
+            {activeLang === "vi"
+              ? "Quản lý Nhiều Kênh YouTube (Data API v3)"
+              : "Multi-Channel YouTube Accounts (Data API v3)"}
+          </div>
+          <p className="text-[11px] text-muted mt-0.5">
+            {activeLang === "vi"
+              ? "Thêm từng kênh (đặt tên riêng + OAuth Client ID/Secret) rồi bấm Kết nối để xác thực đúng kênh YouTube đó."
+              : "Add each channel with a custom name and Desktop App OAuth Client ID/Secret, then connect individually."}
+          </p>
+        </div>
+
+        {(ytStatus?.accounts || []).length > 0 && (
+          <div className="space-y-2.5">
+            {(ytStatus?.accounts || []).map((acc) => (
+              <div
+                key={acc.id}
+                className="p-3 rounded-md border border-line dark:border-graphite-line bg-paper dark:bg-graphite space-y-2"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <span className="text-xs font-semibold text-ink dark:text-stone-100">
+                      {acc.name}
+                    </span>
+                    {acc.connected ? (
+                      <span className="px-2 py-0.5 rounded-full text-[10px] font-medium bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300">
+                        ✓ {acc.channel_title || "Connected"}
+                      </span>
+                    ) : (
+                      <span className="px-2 py-0.5 rounded-full text-[10px] font-medium bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300">
+                        {activeLang === "vi" ? "Chưa kết nối" : "Not connected"}
+                      </span>
+                    )}
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      disabled={ytConnectingId === acc.id || !acc.client_id || !acc.client_secret}
+                      onClick={async () => {
+                        setYtErr("");
+                        setYtConnectingId(acc.id);
+                        try {
+                          const st = await api.connectYouTube({
+                            account_id: acc.id,
+                            name: acc.name,
+                            client_id: acc.client_id,
+                            client_secret: acc.client_secret,
+                          });
+                          setYtStatus(st);
+                        } catch (e: any) {
+                          setYtErr(e.message || "YouTube OAuth failed");
+                        } finally {
+                          setYtConnectingId(null);
+                        }
+                      }}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-red-600 text-white text-[11px] font-medium hover:bg-red-700 disabled:opacity-50"
+                    >
+                      {ytConnectingId === acc.id && <Loader2 className="w-3 h-3 animate-spin" />}
+                      {acc.connected
+                        ? activeLang === "vi"
+                          ? "Kết nối lại"
+                          : "Reconnect"
+                        : activeLang === "vi"
+                        ? "Kết nối"
+                        : "Connect"}
+                    </button>
+                    {acc.connected && (
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          const st = await api.disconnectYouTube(acc.id);
+                          setYtStatus(st);
+                        }}
+                        className="px-2.5 py-1 rounded border border-line dark:border-graphite-line text-[11px] text-muted hover:text-amber-600"
+                      >
+                        {activeLang === "vi" ? "Ngắt" : "Disconnect"}
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        const st = await api.deleteYouTubeChannel(acc.id);
+                        setYtStatus(st);
+                      }}
+                      className="px-2.5 py-1 rounded border border-line dark:border-graphite-line text-[11px] text-muted hover:text-red-600"
+                    >
+                      {activeLang === "vi" ? "Xóa" : "Delete"}
+                    </button>
+                  </div>
+                </div>
+                <div className="text-[11px] font-mono text-muted truncate">
+                  Client ID: {acc.client_id || "—"}
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+
+        <div className="p-3 rounded-md border border-dashed border-line dark:border-graphite-line space-y-2.5">
+          <div className="text-xs font-medium text-ink dark:text-stone-200">
+            {activeLang === "vi" ? "+ Thêm Kênh YouTube mới" : "+ Add New YouTube Channel"}
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5">
+            <div className="space-y-1">
+              <label className="text-[11px] font-medium">
+                {activeLang === "vi" ? "Tên gợi nhớ kênh" : "Channel Name"}
+              </label>
+              <input
+                type="text"
+                value={newYtName}
+                onChange={(e) => setNewYtName(e.target.value)}
+                placeholder={activeLang === "vi" ? "VD: Kênh Mèo, Kênh Lịch Sử EN..." : "e.g. Cat Channel, History EN"}
+                className="w-full px-2.5 py-1.5 text-xs rounded-md border border-line dark:border-graphite-line bg-paper dark:bg-graphite"
+              />
             </div>
-            <p className="text-[11px] text-muted mt-0.5">
-              {activeLang === "vi"
-                ? "Tạo OAuth Client ID (Desktop App) tại Google Cloud Console → bật YouTube Data API v3 → dán vào đây và kết nối 1 lần."
-                : "Create a Desktop App OAuth Client in Google Cloud Console (YouTube Data API v3 enabled) and connect once."}
-            </p>
+            <div className="space-y-1">
+              <label className="text-[11px] font-medium">Google OAuth Client ID</label>
+              <input
+                type="text"
+                value={newYtClientId}
+                onChange={(e) => setNewYtClientId(e.target.value)}
+                placeholder="123456789-xxxx.apps.googleusercontent.com"
+                className="w-full px-2.5 py-1.5 text-xs font-mono rounded-md border border-line dark:border-graphite-line bg-paper dark:bg-graphite"
+              />
+            </div>
+            <div className="space-y-1">
+              <label className="text-[11px] font-medium">Google OAuth Client Secret</label>
+              <input
+                type="password"
+                value={newYtClientSecret}
+                onChange={(e) => setNewYtClientSecret(e.target.value)}
+                placeholder="GOCSPX-..."
+                className="w-full px-2.5 py-1.5 text-xs font-mono rounded-md border border-line dark:border-graphite-line bg-paper dark:bg-graphite"
+              />
+            </div>
           </div>
-          {ytStatus?.connected && (
-            <span className="px-2.5 py-1 rounded-full text-[11px] font-medium bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300">
-              ✓ {ytStatus.channel_title || "Connected"}
-            </span>
-          )}
-        </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-          <div className="space-y-1">
-            <label className="text-xs font-medium">Google OAuth Client ID</label>
-            <input
-              type="text"
-              value={form.youtube_client_id || ""}
-              onChange={(e) => setForm({ ...form, youtube_client_id: e.target.value })}
-              placeholder="123456789-xxxx.apps.googleusercontent.com"
-              className="w-full px-3 py-1.5 text-xs font-mono rounded-md border border-line dark:border-graphite-line bg-paper dark:bg-graphite"
-            />
-          </div>
-          <div className="space-y-1">
-            <label className="text-xs font-medium">Google OAuth Client Secret</label>
-            <input
-              type="password"
-              value={form.youtube_client_secret || ""}
-              onChange={(e) => setForm({ ...form, youtube_client_secret: e.target.value })}
-              placeholder="GOCSPX-..."
-              className="w-full px-3 py-1.5 text-xs font-mono rounded-md border border-line dark:border-graphite-line bg-paper dark:bg-graphite"
-            />
-          </div>
-        </div>
+          {ytErr && <div className="text-xs text-red-600">{ytErr}</div>}
 
-        {ytErr && <div className="text-xs text-red-600">{ytErr}</div>}
-
-        <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            disabled={ytConnecting || !form.youtube_client_id || !form.youtube_client_secret}
-            onClick={async () => {
-              setYtErr("");
-              setYtConnecting(true);
-              try {
-                const st = await api.connectYouTube(
-                  form.youtube_client_id || "",
-                  form.youtube_client_secret || ""
-                );
-                setYtStatus(st);
-              } catch (e: any) {
-                setYtErr(e.message || "YouTube OAuth failed");
-              } finally {
-                setYtConnecting(false);
-              }
-            }}
-            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-md bg-red-600 text-white text-xs font-medium hover:bg-red-700 disabled:opacity-50"
-          >
-            {ytConnecting && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-            {ytStatus?.connected
-              ? activeLang === "vi"
-                ? "Kết nối lại Kênh YouTube"
-                : "Reconnect YouTube Channel"
-              : activeLang === "vi"
-              ? "Kết nối Kênh YouTube"
-              : "Connect YouTube Channel"}
-          </button>
-          {ytStatus?.connected && (
+          <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
+              disabled={!newYtName.trim() || !newYtClientId.trim() || !newYtClientSecret.trim()}
               onClick={async () => {
-                const st = await api.disconnectYouTube();
-                setYtStatus(st);
+                setYtErr("");
+                try {
+                  const res = await api.saveYouTubeChannel({
+                    name: newYtName.trim(),
+                    client_id: newYtClientId.trim(),
+                    client_secret: newYtClientSecret.trim(),
+                  });
+                  setYtStatus(res.status);
+                  setNewYtName("");
+                  setNewYtClientId("");
+                  setNewYtClientSecret("");
+                } catch (e: any) {
+                  setYtErr(e.message || "Failed to save channel");
+                }
               }}
-              className="px-3 py-1.5 rounded-md border border-line dark:border-graphite-line text-xs text-muted hover:text-red-600"
+              className="px-3 py-1.5 rounded-md border border-line dark:border-graphite-line text-xs font-medium hover:bg-muted/10 disabled:opacity-50"
             >
-              {activeLang === "vi" ? "Ngắt kết nối" : "Disconnect"}
+              {activeLang === "vi" ? "Lưu Kênh" : "Save Channel"}
             </button>
-          )}
+            <button
+              type="button"
+              disabled={
+                ytConnectingId === "__new__" ||
+                !newYtName.trim() ||
+                !newYtClientId.trim() ||
+                !newYtClientSecret.trim()
+              }
+              onClick={async () => {
+                setYtErr("");
+                setYtConnectingId("__new__");
+                try {
+                  const st = await api.connectYouTube({
+                    name: newYtName.trim(),
+                    client_id: newYtClientId.trim(),
+                    client_secret: newYtClientSecret.trim(),
+                  });
+                  setYtStatus(st);
+                  setNewYtName("");
+                  setNewYtClientId("");
+                  setNewYtClientSecret("");
+                } catch (e: any) {
+                  setYtErr(e.message || "YouTube OAuth failed");
+                } finally {
+                  setYtConnectingId(null);
+                }
+              }}
+              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-md bg-red-600 text-white text-xs font-medium hover:bg-red-700 disabled:opacity-50"
+            >
+              {ytConnectingId === "__new__" && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+              {activeLang === "vi" ? "Lưu & Kết nối ngay" : "Save & Connect"}
+            </button>
+          </div>
         </div>
       </div>
     </div>

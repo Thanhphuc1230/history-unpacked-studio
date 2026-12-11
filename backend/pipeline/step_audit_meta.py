@@ -175,7 +175,7 @@ TASKS:
    - `description`: Full SEO YouTube description opening with a curiosity question, 2–3 sentence summary, the real timestamp chapters above, and CTA.
    - `tags`: 25–35 comma-separated SEO keywords (no # symbols).
    - `hashtags`: Array of 15–20 hashtags (each starting with `#`).
-   - `pinned_comment`: Natural, human-sounding FIRST COMMENT to pin under the main YouTube video (1-2 casual sentences sparking real discussion). STRICT: 0 or max 1 subtle emoji, NO AI emoji spam, NO generic clichés like "Drop your thoughts below".
+   - `pinned_comment`: Ultra-short, casual FIRST COMMENT to pin under the main YouTube video. STRICT: ONE short sentence only (<= 16 words), 0 or max 1 subtle emoji, NO AI clichés ("It blows my mind", "Makes you wonder", "Drop your thoughts", "Ai trong các bạn", "Hãy chia sẻ suy nghĩ").
    - `thumbnail_prompt`: 1 detailed 16:9 Google Flow High-CTR doodle thumbnail prompt with clean open upper space, absurd/paradoxical instant-read contrast scene, large bold yellow ALL-CAPS text at top center, chalk-white circular heads, thin black ink stick limbs, flat solid colors, no gradients, no drop shadows, 16:9 widescreen, punchy clickable YouTube thumbnail style.
 
 Return ONLY valid JSON:
@@ -554,12 +554,12 @@ Evaluate these 2 pinned comments for the video "{title}" in {lang_note}:
 - SHORT COMMENT: {short_clean}
 
 STRICT QA RULES:
-1. Must sound like a real human YouTuber typing casually — NOT an AI bot.
-2. Zero or at most 1 subtle emoji total. Never stack emojis like 👇💬 or 🤔🧠.
-3. No robotic hype ("Drop your theory!", "Chia sẻ suy nghĩ của bạn nhé!", "Mua link").
-4. Short comment must naturally point viewers to the related full video below without sounding salesy.
+1. Must be ULTRA-SHORT: ONE casual sentence only (<= 16 words, <= 95 chars) — like a real creator typing fast on their phone.
+2. Zero AI clichés or robotic phrasing ("It blows my mind", "Makes you wonder", "Do you ever feel", "Watch the full video linked below to see", "Ai trong các bạn", "Vào xem cùng mình", "Drop your theory", "Drop your thoughts").
+3. Zero or at most 1 subtle emoji total. Never stack emojis.
+4. Short comment must point to the full video in 5-12 casual words (e.g. "Full video's linked right below." or "Bản đầy đủ mình gắn ở dưới nha.").
 
-Score 0-10 (`qa_score`). If `qa_score < 8` or any rule is violated, provide much more natural `revised_main` and `revised_short` (otherwise echo the clean originals).
+Score 0-10 (`qa_score`). If `qa_score < 8` or any rule is violated (including being > 16 words or sounding like AI), rewrite `revised_main` and `revised_short` to be crisp, short, and 100% human.
 
 Return ONLY valid JSON:
 {{
@@ -600,35 +600,36 @@ def generate_pinned_comments_for_project(
     is_vi = (language or "").lower().startswith("vi") or any(ch in (title + script_sample[:500]) for ch in "ăâđêôơưĂÂĐÊÔƠƯ")
 
     main_default = (
-        "Bạn thấy chi tiết nào bất ngờ nhất trong video này? Kể thử trải nghiệm của bạn bên dưới nhé."
+        "Bạn thấy chi tiết nào bất ngờ nhất?"
         if is_vi
-        else "Which part of this breakdown actually caught you off guard?"
+        else "Which part of this actually caught you off guard?"
     )
     short_default = (
-        "Đoạn này mới là phần mở đầu thôi, bạn bấm vào video liên quan bên dưới xem hết cho đã nhé. Bạn từng gặp kiểu này chưa?"
+        "Bản đầy đủ mình gắn ở dưới nha."
         if is_vi
-        else "This was just the warm-up — tap the related video below for the full story. Which part surprised you most?"
+        else "Full video's linked right below."
     )
 
     main_comment = main_default
     short_comment = short_default
     router = LLMRouter(settings)
     if router._provider_chain("seo_optimizer"):
-        lang_rule = "100% natural, casual Vietnamese (like a real Vietnamese YouTuber talking to viewers)" if is_vi else "100% natural, casual English"
-        prompt = f"""Write 2 realistic, human-sounding YouTube pinned first comments in {lang_rule}:
+        lang_rule = "100% natural, casual Vietnamese (like a real Vietnamese YouTuber typing quickly)" if is_vi else "100% natural, casual English"
+        prompt = f"""Write 2 ultra-short, human-sounding YouTube pinned comments in {lang_rule}:
 TITLE: {title}
 SCRIPT EXCERPT:
 {script_sample[:1800]}
 
 STRICT RULES:
-- Sound like a real creator, NOT an AI bot.
-- Use 0 emojis or at most 1 subtle emoji. NEVER use emoji pairs (no 👇💬, no 🤔🧠, no 🌿💀).
-- Avoid clichés ("Drop your thoughts", "Hãy chia sẻ suy nghĩ của bạn nhé").
+- ONE short sentence each (<= 16 words, <= 95 chars). NEVER write 2-3 wordy sentences.
+- Sound like a real creator typing casually, NOT an AI summary.
+- 0 emojis (or at most 1 subtle emoji).
+- NO AI clichés ("It blows my mind", "Makes you wonder", "Do you ever feel", "Watch the full video linked below to see", "Ai trong các bạn", "Vào xem cùng mình", "Drop your thoughts").
 
 Return ONLY valid JSON:
 {{
-  "main_pinned_comment": "1-2 casual sentences for the MAIN video sparking real discussion",
-  "short_pinned_comment": "1-2 casual sentences for the SHORT hooking viewers to tap the related full video below"
+  "main_pinned_comment": "1 short casual sentence (<= 16 words) sparking real replies",
+  "short_pinned_comment": "1 short casual sentence (<= 14 words) pointing to the full video below"
 }}"""
         try:
             data, _ = router.generate_json("seo_optimizer", prompt, temperature=0.55, use_cache=False)

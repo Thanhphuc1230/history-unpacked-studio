@@ -125,6 +125,20 @@ def generate_all_image_prompts(
             f"saved ~{total_saved:,} tokens via prompt distillation + prefix cache)..."
         )
 
+    has_custom_char_lock = any(
+        marker in master_prompt
+        for marker in ("VERBATIM LOCK STRING", "KHÓA NHẤT QUÁN NHÂN VẬT", "CHUỖI KHÓA NGUYÊN VĂN")
+    )
+    char_lock_block = (
+        '- STRICT CHARACTER LOCK (COPY VERBATIM from the system instructions whenever any character appears — '
+        'NEVER shorten them, and NEVER use words like "no pants" or "bare" which trigger image safety filters).'
+        if has_custom_char_lock
+        else '- STRICT CHARACTER LOCK (COPY VERBATIM whenever a character appears — NEVER shorten to "a stick figure", and NEVER use words like "no pants" or "bare" which trigger image safety filters):\n'
+        '  * Main character ("you" / narrator — matches channel avatar): "a minimalist whiteboard stick-figure doodle with a large circular pure chalk-white (#FFFFFF) paper head, small white C-shaped ears, blank white circle face without a nose, chunky spiky bright red hair swept upward, oversized round black-rimmed glasses with small vertical black oval pupils inside the lenses, thin expressive black eyebrows above the glasses, a simple single-line mouth, wearing a plain flat white boxy short-sleeve t-shirt with thin black single-line ink stick arms ending in simple white cartoon hands and thin black single-line ink stick legs"\n'
+        '  * Ancient / prehistoric human: "a minimalist whiteboard stick-figure doodle with a large circular pure chalk-white (#FFFFFF) paper head, blank white circle face without a nose, shaggy messy brown hair, simple oval white eyes with black dot pupils, wearing a simple flat brown tunic with thin black single-line ink stick arms and stick legs"\n'
+        '  * Secondary neutral figure: "a minimalist bald whiteboard stick-figure doodle with a large circular pure chalk-white (#FFFFFF) paper head, blank white circle face without a nose, simple oval eyes, and thin black single-line ink stick body and limbs"'
+    )
+
     def _run_batch(b_idx: int) -> tuple[int, list[str]]:
         start = b_idx * batch_size
         batch = entries[start : start + batch_size]
@@ -173,10 +187,7 @@ STRICT OUTPUT RULES:
 - Return ONLY the {len(batch)} prompt lines (no markdown fences, no intro, no batch header, no commentary).
 - Every line MUST start with its exact `[MM:SS]` timestamp followed by `{STYLE_ANCHOR}`
 - Every line MUST end with `{eff_lock}`
-- STRICT CHARACTER LOCK (COPY VERBATIM whenever a character appears — NEVER shorten to "a stick figure", and NEVER use words like "no pants" or "bare" which trigger image safety filters):
-  * Main character ("you" / narrator — matches channel avatar): "a minimalist whiteboard stick-figure doodle with a large circular pure chalk-white (#FFFFFF) paper head, small white C-shaped ears, blank white circle face without a nose, chunky spiky bright red hair swept upward, oversized round black-rimmed glasses with small vertical black oval pupils inside the lenses, thin expressive black eyebrows above the glasses, a simple single-line mouth, wearing a plain flat white boxy short-sleeve t-shirt with thin black single-line ink stick arms ending in simple white cartoon hands and thin black single-line ink stick legs"
-  * Ancient / prehistoric human: "a minimalist whiteboard stick-figure doodle with a large circular pure chalk-white (#FFFFFF) paper head, blank white circle face without a nose, shaggy messy brown hair, simple oval white eyes with black dot pupils, wearing a simple flat brown tunic with thin black single-line ink stick arms and stick legs"
-  * Secondary neutral figure: "a minimalist bald whiteboard stick-figure doodle with a large circular pure chalk-white (#FFFFFF) paper head, blank white circle face without a nose, simple oval eyes, and thin black single-line ink stick body and limbs"
+{char_lock_block}
 - Describe exact expression, objects, flat background color, and bold hand-lettered text when appropriate.{vi_text_rule}
 - Hold scenes across consecutive timestamps describing the same moment (adjust expression or add 1 element).
 
