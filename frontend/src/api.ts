@@ -31,6 +31,42 @@ export const api = {
       "/api/settings/test-key",
       { method: "POST", body: JSON.stringify(payload) }
     ),
+  getYouTubeStatus: () =>
+    req<{ has_client_creds: boolean; connected: boolean; channel_title: string; channel_id: string }>(
+      "/api/youtube/status"
+    ),
+  connectYouTube: (client_id: string, client_secret: string) =>
+    req<{ has_client_creds: boolean; connected: boolean; channel_title: string; channel_id: string }>(
+      "/api/youtube/connect",
+      { method: "POST", body: JSON.stringify({ client_id, client_secret }) }
+    ),
+  disconnectYouTube: () =>
+    req<{ has_client_creds: boolean; connected: boolean; channel_title: string; channel_id: string }>(
+      "/api/youtube/disconnect",
+      { method: "POST" }
+    ),
+  uploadToYouTube: (
+    slug: string,
+    payload: {
+      target: "main" | "short";
+      privacy_status: "private" | "unlisted" | "public";
+      publish_at?: string | null;
+      thumbnail_filename?: string | null;
+      post_first_comment?: boolean;
+    }
+  ) =>
+    req<{
+      video_id: string;
+      url: string;
+      studio_url: string;
+      privacy_status: string;
+      publish_at: string;
+      thumbnail_uploaded: boolean;
+      comment_posted: boolean;
+    }>(`/api/projects/${slug}/youtube/upload`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
   getChannelProfiles: () => req<import("./types").ChannelProfile[]>("/api/channel-profiles"),
   getChannelMemory: (profileId: string) =>
     req<import("./types").ChannelMemory>(`/api/channel-memory/${encodeURIComponent(profileId)}`),

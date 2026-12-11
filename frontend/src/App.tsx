@@ -483,6 +483,15 @@ export default function App() {
                       <span className="shrink-0 font-mono text-[10px] font-semibold px-1 py-0.5 rounded bg-stone-200/80 dark:bg-stone-700/80 text-ink dark:text-stone-200">
                         {sttLabel}
                       </span>
+                      <span
+                        className={`shrink-0 font-mono text-[9px] font-bold px-1 py-0.5 rounded ${
+                          (p.language || "en") === "vi"
+                            ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300"
+                            : "bg-sky-100 text-sky-800 dark:bg-sky-950/60 dark:text-sky-300"
+                        }`}
+                      >
+                        {(p.language || "en").toUpperCase()}
+                      </span>
                       <span className="text-xs font-medium truncate">{p.title}</span>
                     </div>
                     <span

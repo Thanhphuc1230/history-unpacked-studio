@@ -228,6 +228,8 @@ export interface StudioSettings {
   openrouter_base_url?: string;
   subtle_motion?: boolean;
   zoom_factor?: number;
+  youtube_client_id?: string;
+  youtube_client_secret?: string;
   tts_engine: "gemini_tts" | "vieneu_tts" | "edge_tts_pro";
   gemini_tts_model: string;
   gemini_tts_voice: string;

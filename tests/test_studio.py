@@ -860,3 +860,77 @@ def test_tiktok_metadata_generation():
     en_meta = _generate_tiktok_metadata("Why Ancient Humans Survived", "Ice age survival tactics.", is_vi=False, settings={})
     assert vi_meta["tiktok_title"] and "#kienthuc" in vi_meta["tiktok_caption"]
     assert en_meta["tiktok_title"] and "#fyp" in en_meta["tiktok_caption"]
+
+
+def test_youtube_scheduled_upload_and_status(tmp_path: Path, monkeypatch):
+    import json
+    from backend.services import youtube_uploader as yt
+
+    monkeypatch.setattr(yt, "YOUTUBE_TOKEN_PATH", tmp_path / "youtube_token.json")
+    monkeypatch.setattr(
+        yt,
+        "load_settings",
+        lambda: {"youtube_client_id": "cid_123", "youtube_client_secret": "csec_456"},
+    )
+    yt._save_token(
+        {
+            "access_token": "tok_abc",
+            "refresh_token": "ref_xyz",
+            "expires_at": 9999999999.0,
+            "channel_title": "History Unpacked",
+            "channel_id": "UC123",
+        }
+    )
+    st = yt.get_youtube_status()
+    assert st["connected"] is True
+    assert st["channel_title"] == "History Unpacked"
+
+    vid = tmp_path / "out.mp4"
+    vid.write_bytes(b"fake_mp4_data")
+    thumb = tmp_path / "thumb.png"
+    thumb.write_bytes(b"fake_png")
+
+    class FakeResp:
+        def __init__(self, code, data=None, headers=None):
+            self.status_code = code
+            self._data = data or {}
+            self.headers = headers or {}
+            self.text = json.dumps(self._data)
+
+        def json(self):
+            return self._data
+
+    captured_meta = {}
+
+    def fake_post(url, **kwargs):
+        if "uploadType=resumable" in url:
+            captured_meta.update(kwargs.get("json") or {})
+            return FakeResp(200, headers={"Location": "https://upload.example.com/session1"})
+        if "thumbnails/set" in url:
+            return FakeResp(200, {"items": []})
+        if "commentThreads" in url:
+            return FakeResp(200, {"id": "cmt_1"})
+        return FakeResp(400)
+
+    def fake_put(url, **kwargs):
+        return FakeResp(200, {"id": "yt_vid_999"})
+
+    monkeypatch.setattr(yt.httpx, "post", fake_post)
+    monkeypatch.setattr(yt.httpx, "put", fake_put)
+
+    res = yt.upload_video_to_youtube(
+        video_path=vid,
+        title="Test Scheduled Video",
+        description="Desc",
+        tags=["history", "doodle"],
+        privacy_status="public",
+        publish_at_iso="2026-12-15T12:00:00Z",
+        thumbnail_path=thumb,
+        first_comment="First!",
+    )
+    assert res["video_id"] == "yt_vid_999"
+    assert res["thumbnail_uploaded"] is True
+    assert res["comment_posted"] is True
+    # Scheduling must enforce privacyStatus='private' + publishAt
+    assert captured_meta["status"]["privacyStatus"] == "private"
+    assert captured_meta["status"]["publishAt"] == "2026-12-15T12:00:00Z"

@@ -157,3 +157,16 @@ class ProfileMemoryUpdateRequest(BaseModel):
 class AddRuleRequest(BaseModel):
     rule: str
     auto: bool = False
+
+
+class YouTubeConnectRequest(BaseModel):
+    client_id: str
+    client_secret: str
+
+
+class YouTubeUploadRequest(BaseModel):
+    target: str = "main"  # "main" | "short"
+    privacy_status: str = "private"  # "private" | "unlisted" | "public"
+    publish_at: str | None = None  # ISO-8601 UTC e.g. "2026-12-13T12:00:00Z"
+    thumbnail_filename: str | None = None
+    post_first_comment: bool = True

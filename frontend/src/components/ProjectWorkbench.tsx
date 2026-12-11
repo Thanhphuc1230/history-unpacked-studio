@@ -110,6 +110,19 @@ export const ProjectWorkbench: React.FC<Props> = ({
   const [busyRegenComment, setBusyRegenComment] = useState(false);
   const [commentQaMsg, setCommentQaMsg] = useState("");
   const [busyTiktok, setBusyTiktok] = useState(false);
+  const [ytStatus, setYtStatus] = useState<{ connected: boolean; channel_title: string } | null>(null);
+  const [ytTarget, setYtTarget] = useState<"main" | "short">("main");
+  const [ytMode, setYtMode] = useState<"schedule" | "private" | "unlisted" | "public">("schedule");
+  const [ytScheduleLocal, setYtScheduleLocal] = useState("");
+  const [ytThumb, setYtThumb] = useState("");
+  const [ytPostComment, setYtPostComment] = useState(true);
+  const [ytUploading, setYtUploading] = useState(false);
+  const [ytResult, setYtResult] = useState<{ url: string; studio_url: string; publish_at: string } | null>(null);
+  const [ytErr, setYtErr] = useState("");
+
+  useEffect(() => {
+    api.getYouTubeStatus().then(setYtStatus).catch(() => {});
+  }, []);
   const [syncingFlow, setSyncingFlow] = useState(false);
   const [copiedFolder, setCopiedFolder] = useState(false);
   const [showLogs, setShowLogs] = useState(true);
@@ -818,6 +831,161 @@ export const ProjectWorkbench: React.FC<Props> = ({
                   );
                 })}
               </div>
+            </div>
+
+            {/* YouTube Auto-Upload & Scheduled Publishing Card */}
+            <div className="bg-surface dark:bg-graphite-surface border border-line dark:border-graphite-line rounded-lg p-4 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <span className="text-xs font-semibold uppercase tracking-wider text-muted">
+                    {lang === "vi" ? "Upload Tự Động & Hẹn Giờ Lên YouTube" : "YouTube Auto-Upload & Schedule"}
+                  </span>
+                  {ytStatus?.connected ? (
+                    <span className="px-2 py-0.5 rounded-full text-[10px] font-medium bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300">
+                      ✓ {ytStatus.channel_title || "Connected"}
+                    </span>
+                  ) : (
+                    <span className="px-2 py-0.5 rounded-full text-[10px] font-medium bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300">
+                      {lang === "vi" ? "Chưa kết nối YouTube (vào Settings)" : "Not connected (open Settings)"}
+                    </span>
+                  )}
+                </div>
+                {ytResult && (
+                  <div className="flex items-center gap-2 text-xs">
+                    <a
+                      href={ytResult.url}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="text-emerald-600 dark:text-emerald-400 font-medium hover:underline"
+                    >
+                      ✓ {ytResult.url}
+                    </a>
+                    <a
+                      href={ytResult.studio_url}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="text-accent hover:underline"
+                    >
+                      YT Studio →
+                    </a>
+                  </div>
+                )}
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5 items-end">
+                <div className="space-y-1">
+                  <label className="text-[11px] text-muted">{lang === "vi" ? "Video cần đăng" : "Target Video"}</label>
+                  <select
+                    value={ytTarget}
+                    onChange={(e) => setYtTarget(e.target.value as "main" | "short")}
+                    className="w-full px-2.5 py-1.5 text-xs rounded border border-line dark:border-graphite-line bg-paper dark:bg-graphite"
+                  >
+                    <option value="main">Video chính (16:9)</option>
+                    <option value="short">YouTube Short (9:16)</option>
+                  </select>
+                </div>
+
+                <div className="space-y-1">
+                  <label className="text-[11px] text-muted">{lang === "vi" ? "Chế độ đăng" : "Publish Mode"}</label>
+                  <select
+                    value={ytMode}
+                    onChange={(e) => setYtMode(e.target.value as any)}
+                    className="w-full px-2.5 py-1.5 text-xs rounded border border-line dark:border-graphite-line bg-paper dark:bg-graphite"
+                  >
+                    <option value="schedule">{lang === "vi" ? "Hẹn giờ đăng" : "Schedule"}</option>
+                    <option value="private">{lang === "vi" ? "Riêng tư (Private)" : "Private"}</option>
+                    <option value="unlisted">{lang === "vi" ? "Không công khai" : "Unlisted"}</option>
+                    <option value="public">{lang === "vi" ? "Công khai ngay" : "Public Now"}</option>
+                  </select>
+                </div>
+
+                {ytMode === "schedule" ? (
+                  <div className="space-y-1">
+                    <label className="text-[11px] text-muted">{lang === "vi" ? "Ngày & giờ đăng" : "Publish Date/Time"}</label>
+                    <input
+                      type="datetime-local"
+                      value={ytScheduleLocal}
+                      onChange={(e) => setYtScheduleLocal(e.target.value)}
+                      className="w-full px-2 py-1.5 text-xs rounded border border-line dark:border-graphite-line bg-paper dark:bg-graphite"
+                    />
+                  </div>
+                ) : (
+                  <div className="space-y-1">
+                    <label className="text-[11px] text-muted">Thumbnail</label>
+                    <select
+                      value={ytThumb}
+                      onChange={(e) => setYtThumb(e.target.value)}
+                      disabled={ytTarget === "short"}
+                      className="w-full px-2.5 py-1.5 text-xs rounded border border-line dark:border-graphite-line bg-paper dark:bg-graphite disabled:opacity-40"
+                    >
+                      <option value="">{lang === "vi" ? "Tự động (#01)" : "Auto (#01)"}</option>
+                      {(artifacts.thumbnails || []).map((tname) => (
+                        <option key={tname} value={tname}>
+                          {tname}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
+
+                <label className="inline-flex items-center gap-1.5 text-xs text-ink dark:text-stone-200 cursor-pointer pb-1.5">
+                  <input
+                    type="checkbox"
+                    checked={ytPostComment}
+                    onChange={(e) => setYtPostComment(e.target.checked)}
+                    className="rounded border-line accent-ink"
+                  />
+                  <span>{lang === "vi" ? "Kèm bình luận đầu" : "Post 1st comment"}</span>
+                </label>
+
+                <button
+                  type="button"
+                  disabled={
+                    ytUploading ||
+                    !ytStatus?.connected ||
+                    (ytTarget === "main" ? !artifacts.has_video : !artifacts.has_short) ||
+                    (ytMode === "schedule" && !ytScheduleLocal)
+                  }
+                  onClick={async () => {
+                    setYtErr("");
+                    setYtUploading(true);
+                    try {
+                      const publishAtIso =
+                        ytMode === "schedule" && ytScheduleLocal
+                          ? new Date(ytScheduleLocal).toISOString()
+                          : null;
+                      const res = await api.uploadToYouTube(slug, {
+                        target: ytTarget,
+                        privacy_status: ytMode === "schedule" ? "private" : ytMode,
+                        publish_at: publishAtIso,
+                        thumbnail_filename: ytThumb || null,
+                        post_first_comment: ytPostComment,
+                      });
+                      setYtResult(res);
+                      onRefresh();
+                    } catch (e: any) {
+                      setYtErr(e.message || "YouTube upload failed");
+                    } finally {
+                      setYtUploading(false);
+                    }
+                  }}
+                  className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-md bg-red-600 text-white text-xs font-medium hover:bg-red-700 disabled:opacity-40"
+                >
+                  {ytUploading && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                  {ytUploading
+                    ? lang === "vi"
+                      ? "Đang upload..."
+                      : "Uploading..."
+                    : ytMode === "schedule"
+                    ? lang === "vi"
+                      ? "Upload & Hẹn giờ"
+                      : "Upload & Schedule"
+                    : lang === "vi"
+                    ? "Upload lên YouTube"
+                    : "Upload to YouTube"}
+                </button>
+              </div>
+              {ytErr && <div className="text-xs text-red-600">{ytErr}</div>}
             </div>
 
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">

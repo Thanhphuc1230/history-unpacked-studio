@@ -53,6 +53,8 @@ from backend.models import (
     SetUploadedRequest,
     StepStatus,
     TestKeyRequest,
+    YouTubeConnectRequest,
+    YouTubeUploadRequest,
 )
 from backend.pipeline.orchestrator import orchestrator
 from backend.pipeline.step_audit_meta import generate_pinned_comments_for_project
@@ -61,6 +63,12 @@ from backend.pipeline.step_script_qa import apply_rewritten_opening, run_script_
 from backend.pipeline.step_shorts import generate_tiktok_full_video
 from backend.pipeline.step_topics import generate_topic_ideas
 from backend.services.llm_router import test_provider_key
+from backend.services.youtube_uploader import (
+    disconnect_youtube,
+    get_youtube_status,
+    start_youtube_oauth_flow,
+    upload_video_to_youtube,
+)
 from backend.providers.ai_cache import ai_cache
 from backend.providers.channel_memory import (
     add_learned_rule,
@@ -140,6 +148,25 @@ async def api_test_key(req: TestKeyRequest) -> dict[str, Any]:
         model=req.model,
         base_url=req.base_url,
     )
+
+
+@app.get("/api/youtube/status")
+def api_youtube_status() -> dict[str, Any]:
+    return get_youtube_status()
+
+
+@app.post("/api/youtube/connect")
+def api_youtube_connect(req: YouTubeConnectRequest) -> dict[str, Any]:
+    try:
+        return start_youtube_oauth_flow(req.client_id, req.client_secret)
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@app.post("/api/youtube/disconnect")
+def api_youtube_disconnect() -> dict[str, Any]:
+    disconnect_youtube()
+    return get_youtube_status()
 
 
 @app.get("/api/channel-profiles")
@@ -352,6 +379,76 @@ def api_generate_tiktok(slug: str) -> dict[str, Any]:
             st.metrics["tiktok_path"] = res["tiktok_path"]
             st.metrics["tiktok_duration_sec"] = res["duration_sec"]
         orchestrator.save_state(state)
+        return res
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@app.post("/api/projects/{slug}/youtube/upload")
+def api_upload_to_youtube(slug: str, req: YouTubeUploadRequest) -> dict[str, Any]:
+    try:
+        state = orchestrator.load_state(slug)
+        pdir = orchestrator.project_dir(slug)
+        out = pdir / "out"
+        is_short = (req.target or "main").lower() == "short"
+
+        if is_short:
+            video_path = out / "short_promo.mp4"
+            sm_path = out / "short_metadata.json"
+            sm = json.loads(sm_path.read_text(encoding="utf-8")) if sm_path.exists() else {}
+            title = str(sm.get("short_title") or f"{state.title[:58]} #shorts")
+            desc = str(sm.get("short_description") or state.title)
+            tags = ["shorts"]
+            thumb_path = None
+            first_cmt = str(sm.get("pinned_comment") or "") if req.post_first_comment else None
+        else:
+            video_path = out / "output.mp4"
+            ym_path = out / "youtube_metadata.json"
+            ym = json.loads(ym_path.read_text(encoding="utf-8")) if ym_path.exists() else {}
+            title = str(ym.get("recommended_title") or state.title)
+            desc = str(ym.get("description") or state.title)
+            raw_tags = str(ym.get("tags") or "")
+            tags = [t.strip() for t in raw_tags.split(",") if t.strip()]
+            thumb_path = None
+            if req.thumbnail_filename:
+                cand = out / req.thumbnail_filename
+                if cand.exists():
+                    thumb_path = cand
+            else:
+                thumbs = sorted([p for p in out.glob("thumbnail_*.*") if p.suffix.lower() in {".png", ".jpg", ".jpeg"}])
+                if thumbs:
+                    thumb_path = thumbs[0]
+            first_cmt = str(ym.get("pinned_comment") or "") if req.post_first_comment else None
+
+        res = upload_video_to_youtube(
+            video_path=video_path,
+            title=title,
+            description=desc,
+            tags=tags,
+            privacy_status=req.privacy_status,
+            publish_at_iso=req.publish_at,
+            thumbnail_path=thumb_path,
+            first_comment=first_cmt,
+        )
+
+        # Auto-update checklist & state
+        chk = dict(state.publish_checklist or {})
+        if is_short:
+            chk["uploaded_short"] = True
+            if res.get("comment_posted"):
+                chk["comment_short"] = True
+        else:
+            chk["uploaded_main"] = True
+            state.uploaded_to_youtube = True
+            if res.get("comment_posted"):
+                chk["comment_youtube"] = True
+        state.publish_checklist = chk
+        orchestrator.save_state(state)
+
+        record_path = out / "youtube_upload_result.json"
+        existing_rec = json.loads(record_path.read_text(encoding="utf-8")) if record_path.exists() else {}
+        existing_rec["short" if is_short else "main"] = res
+        record_path.write_text(json.dumps(existing_rec, indent=2, ensure_ascii=False), encoding="utf-8")
         return res
     except Exception as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
