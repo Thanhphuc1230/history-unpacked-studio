@@ -9,6 +9,7 @@ import {
   FolderOpen,
   Image as ImageIcon,
   Layers,
+  Loader2,
   Play,
   RefreshCw,
   Save,
