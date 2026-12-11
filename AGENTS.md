@@ -97,6 +97,14 @@ Managed by `backend/pipeline/orchestrator.py` (`PipelineOrchestrator`), persiste
    - `backend/providers/edge_tts_pro.py`: `_has_scientific_proper_noun` slows sentences containing Latin/scientific creature names (e.g. `Jaekelopterus`, `Meganeura`, `Arthropleura`, `Dunkleosteus`, `Anomalocaris`) to `+2%` (`+1Hz`, `0.26s` pause) instead of `+13%` so syllables are never swallowed.
 15. **Sequential Project Numbering:**
    - Ensure every project folder in `projects/` has a `001-`..`NNN-` prefix matching `pipeline_state.json["slug"]` so it displays its `#NNN` badge cleanly in the sidebar.
+16. **Multi-AI Router (`LLMRouter`) & `GeminiClient` Signature Gotchas (Must Not Regress):**
+   - `GeminiKeyPool` only exposes `ordered_keys(keys)` and `mark_rate_limited(key)` — NEVER call nonexistent `has_available_key` / `acquire_key`.
+   - `GeminiClient.generate_text(prompt, *, model, system_instruction, temperature)` does NOT accept `thinking` or `json_mode` kwargs; use `GeminiClient.generate_json(...)` for JSON mode.
+   - Direct Mistral (`api.mistral.ai`) requires billing (`402`) and `mistralai/mistral-small-3.1-24b-instruct:free` on OpenRouter returns `404`. Route `seo_optimizer` & `:free` fallback through `openrouter/free` → `google/gemma-4-26b-a4b-it:free` → `google/gemma-4-31b-it:free` → `nvidia/nemotron-3-ultra-550b-a55b:free` → Groq → Gemini, and strip `<think>...</think>` tags before `json.loads()`.
+17. **Natural Pinned Comments, TikTok Full 9:16 & Publish Checklist:**
+   - Pinned first comments (`pinned_comment` in `youtube_metadata.json` & `short_metadata.json`) must pass `_qa_evaluate_pinned_comments` (`qa_critic`) + `_strip_excess_emojis(..., max_emojis=1)` so they sound like a real creator (0–1 subtle emoji, zero AI emoji spam).
+   - `generate_tiktok_full_video` exports the entire `out/output.mp4` into `out/tiktok_full.mp4` (`1080×1920`, `bt709`, burned ASS captions) when `generate_tiktok=True` or triggered on demand.
+   - `publish_checklist` tracks 7 deliverable states (`in_review`, `uploaded_main`, `waiting_schedule`, `uploaded_main_no_short`, `comment_pending`, `commented`, `needs_check`) and is filterable in the sidebar's compact multi-select filter popover.
 
 ---
 

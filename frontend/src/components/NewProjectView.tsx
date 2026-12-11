@@ -114,6 +114,7 @@ export const NewProjectView: React.FC<Props> = ({
   const [customTitle, setCustomTitle] = useState("");
   const [scriptMode, setScriptMode] = useState<"ai" | "import">("ai");
   const [pauseAfterScript, setPauseAfterScript] = useState(false);
+  const [generateTiktok, setGenerateTiktok] = useState(false);
   const [customScript, setCustomScript] = useState("");
   const [importedFileName, setImportedFileName] = useState("");
   const scriptFileInputRef = useRef<HTMLInputElement | null>(null);
@@ -311,6 +312,7 @@ export const NewProjectView: React.FC<Props> = ({
         voice_name: voiceName,
         custom_script: scriptMode === "import" ? customScript.trim() : undefined,
         pause_after_script: scriptMode === "ai" ? pauseAfterScript : false,
+        generate_tiktok: generateTiktok,
         auto_run: true,
       });
       onCreated(state.slug);
@@ -685,6 +687,20 @@ export const NewProjectView: React.FC<Props> = ({
                 </span>
               </label>
             )}
+
+            <label className="flex items-center gap-2 text-xs text-muted cursor-pointer select-none pt-0.5">
+              <input
+                type="checkbox"
+                checked={generateTiktok}
+                onChange={(e) => setGenerateTiktok(e.target.checked)}
+                className="rounded border-line accent-accent"
+              />
+              <span>
+                {lang === "vi"
+                  ? "Tạo thêm bản TikTok Full (9:16 toàn bộ video) ở Stage 8"
+                  : "Also render Full-Length 9:16 TikTok Video at Stage 8"}
+              </span>
+            </label>
 
             {scriptMode === "import" && (
               <div className="p-3 rounded-lg border border-line dark:border-graphite-line bg-paper dark:bg-graphite space-y-2">

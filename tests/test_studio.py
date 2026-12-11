@@ -721,3 +721,28 @@ def test_main_and_short_pinned_comment_backfill(tmp_path: Path):
     sm = json.loads((out / "short_metadata.json").read_text(encoding="utf-8"))
     assert ym["pinned_comment"] == res["main_pinned_comment"]
     assert sm["pinned_comment"] == res["short_pinned_comment"]
+
+
+def test_publish_checklist_and_tiktok_option(tmp_path: Path, monkeypatch):
+    from fastapi.testclient import TestClient
+    from backend.main import app
+    from backend.pipeline.orchestrator import orchestrator
+
+    monkeypatch.setattr("backend.pipeline.orchestrator.get_projects_dir", lambda: tmp_path)
+    st = orchestrator.create_project("TikTok & Checklist Demo", language="vi", generate_tiktok=True)
+    assert st.generate_tiktok is True
+
+    tc = TestClient(app)
+    r = tc.post(
+        f"/api/projects/{st.slug}/checklist",
+        json={"checklist": {"in_review": True, "comment_pending": True, "uploaded_main": True}},
+    )
+    assert r.status_code == 200
+    body = r.json()
+    assert body["publish_checklist"]["in_review"] is True
+    assert body["publish_checklist"]["comment_pending"] is True
+    assert body["uploaded_to_youtube"] is True
+
+    listed = orchestrator.list_projects()
+    item = next(p for p in listed if p["slug"] == st.slug)
+    assert item["publish_checklist"]["in_review"] is True

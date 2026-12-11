@@ -107,6 +107,9 @@ export const ProjectWorkbench: React.FC<Props> = ({
   const [savingSrt, setSavingSrt] = useState(false);
   const [srtSavedMsg, setSrtSavedMsg] = useState("");
   const [qaActing, setQaActing] = useState(false);
+  const [busyRegenComment, setBusyRegenComment] = useState(false);
+  const [commentQaMsg, setCommentQaMsg] = useState("");
+  const [busyTiktok, setBusyTiktok] = useState(false);
   const [syncingFlow, setSyncingFlow] = useState(false);
   const [copiedFolder, setCopiedFolder] = useState(false);
   const [showLogs, setShowLogs] = useState(true);
@@ -737,6 +740,57 @@ export const ProjectWorkbench: React.FC<Props> = ({
 
         {/* TAB 1: Final Deliverables & YouTube Auditor */}
         {activeTab === "review" && (
+          <div className="space-y-4">
+            {/* Publish & Review Checklist */}
+            <div className="bg-surface dark:bg-graphite-surface border border-line dark:border-graphite-line rounded-lg p-4 space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-semibold uppercase tracking-wider text-muted">
+                  {lang === "vi" ? "Checklist Thành phẩm & Đăng tải" : "Deliverables & Publish Checklist"}
+                </span>
+                <span className="text-[11px] font-mono text-muted">
+                  {Object.values(liveState.publish_checklist || {}).filter(Boolean).length}/7
+                </span>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                {[
+                  { k: "in_review", vi: "Đang review", en: "In review" },
+                  { k: "uploaded_main", vi: "Đã đăng video gốc", en: "Main uploaded" },
+                  { k: "waiting_schedule", vi: "Đang đợi lịch đăng", en: "Waiting schedule" },
+                  { k: "uploaded_main_no_short", vi: "Đã đăng video chưa đăng short", en: "Main up, no Short" },
+                  { k: "comment_pending", vi: "Chưa comment", en: "Not commented" },
+                  { k: "commented", vi: "Đã comment", en: "Commented" },
+                  { k: "needs_check", vi: "Cần check", en: "Needs check" },
+                ].map((item) => {
+                  const checked = Boolean(liveState.publish_checklist?.[item.k]);
+                  return (
+                    <label
+                      key={item.k}
+                      className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border text-xs cursor-pointer transition-colors ${
+                        checked
+                          ? "border-emerald-400 dark:border-emerald-600 bg-emerald-50/70 dark:bg-emerald-950/30 text-emerald-800 dark:text-emerald-200 font-medium"
+                          : "border-line dark:border-graphite-line bg-paper dark:bg-graphite text-muted hover:text-ink dark:hover:text-stone-100"
+                      }`}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={checked}
+                        onChange={async () => {
+                          const next = {
+                            ...(liveState.publish_checklist || {}),
+                            [item.k]: !checked,
+                          };
+                          await api.setPublishChecklist(slug, next);
+                          onRefresh();
+                        }}
+                        className="rounded border-line accent-emerald-600"
+                      />
+                      <span>{lang === "vi" ? item.vi : item.en}</span>
+                    </label>
+                  );
+                })}
+              </div>
+            </div>
+
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
             {/* Main 16:9 Video + Short 9:16 Preview */}
             <div className="lg:col-span-7 space-y-4">
@@ -852,12 +906,41 @@ export const ProjectWorkbench: React.FC<Props> = ({
                       </div>
                       <p className="text-xs text-muted">{shortMeta.reason}</p>
                       {shortMeta.pinned_comment && (
-                        <div className="pt-2">
+                        <div className="pt-2 space-y-1.5">
                           <CopyBox
                             label={lang === "vi" ? "Bình luận đầu tiên để ghim (Short)" : "Pinned First Comment (Short)"}
                             value={shortMeta.pinned_comment}
                             rows={2}
                           />
+                          <div className="flex flex-wrap items-center gap-2">
+                            <button
+                              type="button"
+                              disabled={busyRegenComment}
+                              onClick={async () => {
+                                setBusyRegenComment(true);
+                                setCommentQaMsg("");
+                                try {
+                                  const res = await api.regeneratePinnedComments(slug);
+                                  setCommentQaMsg(`QA ${res.qa_score}/10 · ${res.qa_notes}`);
+                                  onRefresh();
+                                } finally {
+                                  setBusyRegenComment(false);
+                                }
+                              }}
+                              className="px-2.5 py-1 rounded border border-line dark:border-graphite-line bg-paper dark:bg-graphite text-[11px] font-medium hover:bg-stone-100 dark:hover:bg-stone-800 disabled:opacity-50"
+                            >
+                              {busyRegenComment
+                                ? "..."
+                                : lang === "vi"
+                                ? "Tạo lại & QA Bình luận"
+                                : "Regenerate & QA Comments"}
+                            </button>
+                            {commentQaMsg && (
+                              <span className="text-[11px] font-mono text-emerald-600 dark:text-emerald-400">
+                                {commentQaMsg}
+                              </span>
+                            )}
+                          </div>
                         </div>
                       )}
                     </>
@@ -867,6 +950,71 @@ export const ProjectWorkbench: React.FC<Props> = ({
                       captions and a channel CTA banner.
                     </p>
                   )}
+                </div>
+              </div>
+
+              {/* TikTok Full Video (9:16) */}
+              <div className="bg-surface dark:bg-graphite-surface border border-line dark:border-graphite-line rounded-lg p-4 flex flex-col sm:flex-row gap-4">
+                <div className="w-full sm:w-44 shrink-0">
+                  {artifacts.has_tiktok ? (
+                    <video
+                      controls
+                      src={`/api/projects/${slug}/media/tiktok?t=${cacheBust}`}
+                      className="w-full aspect-[9/16] rounded-md bg-black"
+                    />
+                  ) : (
+                    <div className="w-full aspect-[9/16] rounded-md bg-paper dark:bg-graphite border border-dashed border-line dark:border-graphite-line flex items-center justify-center text-center p-3 text-[11px] text-muted">
+                      TikTok Full 9:16
+                    </div>
+                  )}
+                </div>
+                <div className="flex-1 space-y-2.5">
+                  <div className="text-xs font-semibold uppercase tracking-wider text-muted">
+                    {lang === "vi" ? "TikTok Full Video (9:16 · Toàn bộ video)" : "TikTok Full Video (9:16 · Full Episode)"}
+                  </div>
+                  <p className="text-xs text-muted">
+                    {lang === "vi"
+                      ? "Xuất toàn bộ video gốc sang khung dọc 9:16 (1080×1920) kèm phụ đề burn-in để đăng thẳng lên TikTok."
+                      : "Converts the entire main episode into a 1080×1920 vertical video with burned-in captions for TikTok."}
+                  </p>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      disabled={busyTiktok || !artifacts.has_video}
+                      onClick={async () => {
+                        setBusyTiktok(true);
+                        try {
+                          await api.generateTiktokFull(slug);
+                          onRefresh();
+                        } finally {
+                          setBusyTiktok(false);
+                        }
+                      }}
+                      className="px-3 py-1.5 rounded-md bg-ink dark:bg-stone-100 text-white dark:text-ink text-xs font-medium hover:opacity-90 disabled:opacity-50"
+                    >
+                      {busyTiktok
+                        ? lang === "vi"
+                          ? "Đang render TikTok..."
+                          : "Rendering TikTok..."
+                        : artifacts.has_tiktok
+                        ? lang === "vi"
+                          ? "Render lại TikTok Full"
+                          : "Re-render TikTok Full"
+                        : lang === "vi"
+                        ? "Tạo TikTok Full (9:16)"
+                        : "Generate TikTok Full (9:16)"}
+                    </button>
+                    {artifacts.has_tiktok && (
+                      <a
+                        href={`/api/projects/${slug}/media/tiktok`}
+                        download={`${slug}_tiktok_full.mp4`}
+                        className="inline-flex items-center gap-1 px-3 py-1.5 rounded-md border border-line dark:border-graphite-line text-xs font-medium hover:bg-stone-100 dark:hover:bg-stone-800"
+                      >
+                        <Download className="w-3.5 h-3.5" />
+                        {lang === "vi" ? "Tải TikTok MP4" : "Download TikTok MP4"}
+                      </a>
+                    )}
+                  </div>
                 </div>
               </div>
             </div>
@@ -1027,6 +1175,7 @@ export const ProjectWorkbench: React.FC<Props> = ({
               )}
             </div>
           </div>
+          </div>
         )}
 
         {/* TAB 2: SEO Metadata & Short Pack */}
@@ -1058,6 +1207,40 @@ export const ProjectWorkbench: React.FC<Props> = ({
                 {seo.hashtags && seo.hashtags.length > 0 && (
                   <CopyBox label="YouTube Hashtags (15–20)" value={seo.hashtags.join(" ")} mono rows={2} />
                 )}
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-line dark:border-graphite-line">
+                  <span className="text-xs font-semibold uppercase tracking-wider text-muted">
+                    {lang === "vi" ? "Bình luận ghim (Video chính & Short)" : "Pinned Comments (Main & Short)"}
+                  </span>
+                  <div className="flex items-center gap-2">
+                    {commentQaMsg && (
+                      <span className="text-[11px] font-mono text-emerald-600 dark:text-emerald-400">
+                        {commentQaMsg}
+                      </span>
+                    )}
+                    <button
+                      type="button"
+                      disabled={busyRegenComment}
+                      onClick={async () => {
+                        setBusyRegenComment(true);
+                        setCommentQaMsg("");
+                        try {
+                          const res = await api.regeneratePinnedComments(slug);
+                          setCommentQaMsg(`QA ${res.qa_score}/10 · ${res.qa_notes}`);
+                          onRefresh();
+                        } finally {
+                          setBusyRegenComment(false);
+                        }
+                      }}
+                      className="px-2.5 py-1 rounded border border-line dark:border-graphite-line bg-paper dark:bg-graphite text-[11px] font-medium hover:bg-stone-100 dark:hover:bg-stone-800 disabled:opacity-50"
+                    >
+                      {busyRegenComment
+                        ? "..."
+                        : lang === "vi"
+                        ? "Tạo lại & QA Bình luận"
+                        : "Regenerate & QA Comments"}
+                    </button>
+                  </div>
+                </div>
                 {seo.pinned_comment && (
                   <CopyBox
                     label={lang === "vi" ? "Bình luận đầu tiên để ghim (Video chính)" : "Main Video Pinned First Comment"}
