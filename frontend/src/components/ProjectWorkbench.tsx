@@ -965,6 +965,9 @@ export const ProjectWorkbench: React.FC<Props> = ({
                       disabled={ytTarget === "short"}
                       className="w-full px-2.5 py-1.5 text-xs rounded border border-line dark:border-graphite-line bg-paper dark:bg-graphite disabled:opacity-40"
                     >
+                      <option value="__none__">
+                        {lang === "vi" ? "Không gửi (Mặc định YouTube)" : "None (YouTube Default)"}
+                      </option>
                       <option value="">{lang === "vi" ? "Tự động (#01)" : "Auto (#01)"}</option>
                       {(artifacts.thumbnails || []).map((tname) => (
                         <option key={tname} value={tname}>

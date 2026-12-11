@@ -444,7 +444,9 @@ def api_upload_to_youtube(slug: str, req: YouTubeUploadRequest) -> dict[str, Any
             raw_tags = str(ym.get("tags") or "")
             tags = [t.strip() for t in raw_tags.split(",") if t.strip()]
             thumb_path = None
-            if req.thumbnail_filename:
+            if req.thumbnail_filename == "__none__":
+                thumb_path = None
+            elif req.thumbnail_filename:
                 cand = out / req.thumbnail_filename
                 if cand.exists():
                     thumb_path = cand
