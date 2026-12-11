@@ -54,10 +54,8 @@ def open_url_in_preferred_browser(url: str) -> dict[str, str]:
     custom = str(s.get("custom_browser_path") or "")
     exe = _find_browser_exe(pref, custom)
     if exe:
-        kwargs: dict = {}
-        if sys.platform == "win32":
-            kwargs["creationflags"] = getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000)
-        subprocess.Popen([exe, url], **kwargs)
+        # Do not pass CREATE_NO_WINDOW to a GUI browser process
+        subprocess.Popen([exe, url])
         return {"ok": "true", "browser": exe}
     webbrowser.open(url)
     return {"ok": "true", "browser": "system_default"}
