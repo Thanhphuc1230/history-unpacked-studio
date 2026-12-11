@@ -90,6 +90,9 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     "youtube_client_id": "",
     "youtube_client_secret": "",
     "youtube_channels": [],  # list of {"id": str, "name": str, "client_id": str, "client_secret": str}
+    # Preferred external browser for OAuth & Studio links ("coccoc" | "default" | "chrome" | "edge")
+    "preferred_browser": "coccoc",
+    "custom_browser_path": "",
     # Expressive Voice Studio
     "tts_engine": "gemini_tts",  # "gemini_tts" | "vieneu_tts" | "edge_tts_pro"
     "gemini_tts_model": "gemini-3.8-flash-tts",

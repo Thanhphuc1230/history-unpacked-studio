@@ -11,13 +11,13 @@ import threading
 import time
 import urllib.parse
 import uuid
-import webbrowser
 from pathlib import Path
 from typing import Any, Callable
 
 import httpx
 
 from backend.config import DATA_DIR, load_settings, save_settings
+from backend.services.browser_helper import open_url_in_preferred_browser
 
 YOUTUBE_TOKEN_PATH = DATA_DIR / "youtube_token.json"
 YOUTUBE_TOKENS_DIR = DATA_DIR / "youtube_tokens"
@@ -270,7 +270,7 @@ def start_youtube_oauth_flow(
     *,
     account_id: str | None = None,
     name: str = "",
-    timeout_sec: int = 120,
+    timeout_sec: int = 180,
 ) -> dict[str, Any]:
     """Open browser OAuth2 consent flow, capture code via local loopback server, and save token."""
     cid = (client_id or "").strip()
@@ -326,9 +326,9 @@ def start_youtube_oauth_flow(
                 "prompt": "consent",
             }
         )
-        webbrowser.open(f"{GOOGLE_AUTH_URL}?{params}")
+        open_url_in_preferred_browser(f"{GOOGLE_AUTH_URL}?{params}")
         if not done_ev.wait(timeout=timeout_sec):
-            raise YouTubeUploadError("Hết thời gian chờ đăng nhập Google (120s).")
+            raise YouTubeUploadError("Hết thời gian chờ đăng nhập Google (180s). Hãy bấm Tiếp tục trên trình duyệt để hoàn tất.")
         if "error" in code_box:
             raise YouTubeUploadError(f"Google OAuth error: {code_box['error']}")
         auth_code = code_box.get("code", "")

@@ -348,8 +348,10 @@ export const ProjectWorkbench: React.FC<Props> = ({
           </button>
           <a
             href="https://studio.youtube.com"
-            target="_blank"
-            rel="noreferrer"
+            onClick={(e) => {
+              e.preventDefault();
+              api.openUrl("https://studio.youtube.com");
+            }}
             className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border border-line dark:border-graphite-line text-xs font-medium text-ink dark:text-stone-200 hover:bg-stone-50 dark:hover:bg-stone-800"
             title="YouTube Studio"
           >
@@ -873,16 +875,20 @@ export const ProjectWorkbench: React.FC<Props> = ({
                     )}
                     <a
                       href={ytResult.url}
-                      target="_blank"
-                      rel="noreferrer"
+                      onClick={(e) => {
+                        e.preventDefault();
+                        api.openUrl(ytResult.url);
+                      }}
                       className="text-emerald-600 dark:text-emerald-400 font-medium hover:underline"
                     >
                       ✓ {ytResult.url}
                     </a>
                     <a
                       href={ytResult.studio_url}
-                      target="_blank"
-                      rel="noreferrer"
+                      onClick={(e) => {
+                        e.preventDefault();
+                        api.openUrl(ytResult.studio_url);
+                      }}
                       className="text-accent hover:underline"
                     >
                       YT Studio →

@@ -175,7 +175,7 @@ TASKS:
    - `description`: Full SEO YouTube description opening with a curiosity question, 2–3 sentence summary, the real timestamp chapters above, and CTA.
    - `tags`: 25–35 comma-separated SEO keywords (no # symbols).
    - `hashtags`: Array of 15–20 hashtags (each starting with `#`).
-   - `pinned_comment`: Ultra-short, casual FIRST COMMENT to pin under the main YouTube video. STRICT: ONE short sentence only (<= 16 words), 0 or max 1 subtle emoji, NO AI clichés ("It blows my mind", "Makes you wonder", "Drop your thoughts", "Ai trong các bạn", "Hãy chia sẻ suy nghĩ").
+   - `pinned_comment`: Ultra-short, casual FIRST COMMENT to pin under the main YouTube video. STRICT: MUST be ONE short open-ended question (<= 16 words, ending with `?`) inviting viewers to share an experience or pick a choice — NEVER a statement, NEVER ask for likes/subscribes, 0 or max 1 subtle emoji, NO AI clichés ("It blows my mind", "Makes you wonder", "Drop your thoughts", "Ai trong các bạn", "Hãy chia sẻ suy nghĩ").
    - `thumbnail_prompt`: 1 detailed 16:9 Google Flow High-CTR doodle thumbnail prompt with clean open upper space, absurd/paradoxical instant-read contrast scene, large bold yellow ALL-CAPS text at top center, chalk-white circular heads, thin black ink stick limbs, flat solid colors, no gradients, no drop shadows, 16:9 widescreen, punchy clickable YouTube thumbnail style.
 
 Return ONLY valid JSON:
@@ -554,12 +554,12 @@ Evaluate these 2 pinned comments for the video "{title}" in {lang_note}:
 - SHORT COMMENT: {short_clean}
 
 STRICT QA RULES:
-1. Must be ULTRA-SHORT: ONE casual sentence only (<= 16 words, <= 95 chars) — like a real creator typing fast on their phone.
+1. MAIN COMMENT MUST be ONE short open-ended question (<= 16 words, <= 95 chars, ending with `?`) inviting viewers to share an experience or pick an option — NEVER a statement/summary and NEVER ask for likes/subscribes.
 2. Zero AI clichés or robotic phrasing ("It blows my mind", "Makes you wonder", "Do you ever feel", "Watch the full video linked below to see", "Ai trong các bạn", "Vào xem cùng mình", "Drop your theory", "Drop your thoughts").
 3. Zero or at most 1 subtle emoji total. Never stack emojis.
-4. Short comment must point to the full video in 5-12 casual words (e.g. "Full video's linked right below." or "Bản đầy đủ mình gắn ở dưới nha.").
+4. SHORT COMMENT must point to the full video in 5-12 casual words (e.g. "Full video's linked right below." or "Bản đầy đủ mình gắn ở dưới nha.").
 
-Score 0-10 (`qa_score`). If `qa_score < 8` or any rule is violated (including being > 16 words or sounding like AI), rewrite `revised_main` and `revised_short` to be crisp, short, and 100% human.
+Score 0-10 (`qa_score`). If `qa_score < 8` or any rule is violated (including MAIN COMMENT not ending with `?`, being > 16 words, or sounding like AI), rewrite `revised_main` (as 1 short question ending with `?`) and `revised_short` to be crisp, short, and 100% human.
 
 Return ONLY valid JSON:
 {{
@@ -621,14 +621,15 @@ SCRIPT EXCERPT:
 {script_sample[:1800]}
 
 STRICT RULES:
-- ONE short sentence each (<= 16 words, <= 95 chars). NEVER write 2-3 wordy sentences.
+- `main_pinned_comment`: MUST be ONE short open-ended question (<= 16 words, <= 95 chars, ending with `?`) inviting viewers to share their experience or pick an option — NEVER a statement and NEVER ask for likes/subscribes.
+- `short_pinned_comment`: ONE short casual sentence (<= 14 words) pointing to the full video below.
 - Sound like a real creator typing casually, NOT an AI summary.
 - 0 emojis (or at most 1 subtle emoji).
 - NO AI clichés ("It blows my mind", "Makes you wonder", "Do you ever feel", "Watch the full video linked below to see", "Ai trong các bạn", "Vào xem cùng mình", "Drop your thoughts").
 
 Return ONLY valid JSON:
 {{
-  "main_pinned_comment": "1 short casual sentence (<= 16 words) sparking real replies",
+  "main_pinned_comment": "1 short casual question (<= 16 words, ending with ?) sparking replies",
   "short_pinned_comment": "1 short casual sentence (<= 14 words) pointing to the full video below"
 }}"""
         try:

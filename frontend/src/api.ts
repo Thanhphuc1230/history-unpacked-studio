@@ -31,6 +31,11 @@ export const api = {
       "/api/settings/test-key",
       { method: "POST", body: JSON.stringify(payload) }
     ),
+  openUrl: (url: string) =>
+    req<{ ok: string; browser: string }>("/api/open-url", {
+      method: "POST",
+      body: JSON.stringify({ url }),
+    }),
   getYouTubeStatus: () =>
     req<import("./types").YouTubeStatus>("/api/youtube/status"),
   saveYouTubeChannel: (payload: {

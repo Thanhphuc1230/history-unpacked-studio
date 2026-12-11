@@ -1,5 +1,19 @@
 import React, { useEffect, useState } from "react";
-import { Check, Eye, EyeOff, Loader2, Plus, Save, Trash2, Volume2 } from "lucide-react";
+import {
+  Brain,
+  Check,
+  Cpu,
+  Eye,
+  EyeOff,
+  Globe,
+  Loader2,
+  Plus,
+  Save,
+  Settings2,
+  Trash2,
+  Volume2,
+  Youtube,
+} from "lucide-react";
 import { api } from "../api";
 import { dict, type Lang } from "../i18n";
 import type { ChannelMemory, StudioSettings } from "../types";
@@ -69,6 +83,7 @@ export const SettingsView: React.FC<Props> = ({ lang, settings, onSaved }) => {
   const [newYtName, setNewYtName] = useState("");
   const [newYtClientId, setNewYtClientId] = useState("");
   const [newYtClientSecret, setNewYtClientSecret] = useState("");
+  const [activeTab, setActiveTab] = useState<"general" | "ai" | "voice" | "youtube" | "memory">("general");
 
   useEffect(() => {
     api.getYouTubeStatus().then(setYtStatus).catch(() => {});
@@ -149,23 +164,95 @@ export const SettingsView: React.FC<Props> = ({ lang, settings, onSaved }) => {
     }
   };
 
-  return (
-    <div className="max-w-3xl mx-auto py-8 px-6 space-y-6">
-      <div className="flex items-center justify-between gap-4">
-        <div className="min-w-0">
-          <h1 className="text-xl font-semibold text-ink dark:text-stone-100">{t.settingsTitle}</h1>
-          <p className="text-xs text-muted mt-1">{t.settingsDesc}</p>
-        </div>
-        <button
-          onClick={handleSave}
-          disabled={saving}
-          className="shrink-0 whitespace-nowrap inline-flex items-center gap-1.5 px-4 py-2 rounded-md bg-ink dark:bg-stone-100 text-white dark:text-ink text-xs font-medium hover:opacity-90"
-        >
-          {savedOk ? <Check className="w-3.5 h-3.5 shrink-0" /> : <Save className="w-3.5 h-3.5 shrink-0" />}
-          <span>{savedOk ? t.saved : t.saveSettings}</span>
-        </button>
-      </div>
+  const navItems: {
+    id: "general" | "ai" | "voice" | "youtube" | "memory";
+    labelVi: string;
+    labelEn: string;
+    icon: React.ReactNode;
+  }[] = [
+    {
+      id: "general",
+      labelVi: "Chung & Trình duyệt",
+      labelEn: "General & Browser",
+      icon: <Settings2 className="w-4 h-4 shrink-0" />,
+    },
+    {
+      id: "ai",
+      labelVi: "AI & API Keys",
+      labelEn: "AI & API Keys",
+      icon: <Cpu className="w-4 h-4 shrink-0" />,
+    },
+    {
+      id: "voice",
+      labelVi: "Giọng đọc (TTS)",
+      labelEn: "Voice Studio",
+      icon: <Volume2 className="w-4 h-4 shrink-0" />,
+    },
+    {
+      id: "youtube",
+      labelVi: "Kênh YouTube",
+      labelEn: "YouTube Channels",
+      icon: <Youtube className="w-4 h-4 shrink-0 text-red-500" />,
+    },
+    {
+      id: "memory",
+      labelVi: "Channel Memory",
+      labelEn: "Channel Memory",
+      icon: <Brain className="w-4 h-4 shrink-0" />,
+    },
+  ];
 
+  return (
+    <div className="max-w-5xl mx-auto py-6 px-6">
+      <div className="flex flex-col md:flex-row gap-6 items-start">
+        {/* Left Settings Navbar (Antigravity-style) */}
+        <aside className="w-full md:w-56 shrink-0 md:sticky md:top-6 bg-surface dark:bg-graphite-surface border border-line dark:border-graphite-line rounded-lg p-2 space-y-1">
+          <div className="px-2.5 py-1.5 text-[11px] font-semibold uppercase tracking-wider text-muted">
+            {t.settingsTitle}
+          </div>
+          {navItems.map((item) => {
+            const active = activeTab === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => setActiveTab(item.id)}
+                className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-md text-xs font-medium transition-colors text-left ${
+                  active
+                    ? "bg-ink text-white dark:bg-stone-100 dark:text-ink"
+                    : "text-ink dark:text-stone-300 hover:bg-stone-100 dark:hover:bg-stone-800"
+                }`}
+              >
+                {item.icon}
+                <span className="truncate">{activeLang === "vi" ? item.labelVi : item.labelEn}</span>
+              </button>
+            );
+          })}
+        </aside>
+
+        {/* Right Content Area */}
+        <div className="flex-1 min-w-0 w-full space-y-5">
+          <div className="flex items-center justify-between gap-4 pb-2 border-b border-line dark:border-graphite-line">
+            <div className="min-w-0">
+              <h1 className="text-lg font-semibold text-ink dark:text-stone-100">
+                {activeLang === "vi"
+                  ? navItems.find((n) => n.id === activeTab)?.labelVi
+                  : navItems.find((n) => n.id === activeTab)?.labelEn}
+              </h1>
+              <p className="text-xs text-muted mt-0.5">{t.settingsDesc}</p>
+            </div>
+            <button
+              onClick={handleSave}
+              disabled={saving}
+              className="shrink-0 whitespace-nowrap inline-flex items-center gap-1.5 px-4 py-2 rounded-md bg-ink dark:bg-stone-100 text-white dark:text-ink text-xs font-medium hover:opacity-90"
+            >
+              {savedOk ? <Check className="w-3.5 h-3.5 shrink-0" /> : <Save className="w-3.5 h-3.5 shrink-0" />}
+              <span>{savedOk ? t.saved : t.saveSettings}</span>
+            </button>
+          </div>
+
+          {activeTab === "general" && (
+            <>
       {/* Appearance & Language */}
       <div className="bg-surface dark:bg-graphite-surface border border-line dark:border-graphite-line rounded-lg p-5 space-y-4">
         <div className="text-xs font-semibold uppercase tracking-wider text-muted">
@@ -240,9 +327,107 @@ export const SettingsView: React.FC<Props> = ({ lang, settings, onSaved }) => {
             {t.showGuideLabel}
           </label>
         </div>
+
+        {/* Preferred Browser */}
+        <div className="pt-3 border-t border-line dark:border-graphite-line grid grid-cols-1 md:grid-cols-2 gap-3">
+          <div className="space-y-1">
+            <label className="flex items-center gap-1.5 text-xs font-medium">
+              <Globe className="w-3.5 h-3.5 text-muted" />
+              {activeLang === "vi" ? "Trình duyệt mở liên kết & OAuth" : "Preferred Browser for Links & OAuth"}
+            </label>
+            <select
+              value={form.preferred_browser || "coccoc"}
+              onChange={(e) => setForm({ ...form, preferred_browser: e.target.value as any })}
+              className="w-full px-3 py-2 text-xs rounded-md border border-line dark:border-graphite-line bg-paper dark:bg-graphite"
+            >
+              <option value="coccoc">Cốc Cốc (Mặc định cho app)</option>
+              <option value="chrome">Google Chrome</option>
+              <option value="edge">Microsoft Edge</option>
+              <option value="default">
+                {activeLang === "vi" ? "Trình duyệt mặc định Windows" : "Windows System Default"}
+              </option>
+            </select>
+          </div>
+          <div className="space-y-1">
+            <label className="text-xs font-medium">
+              {activeLang === "vi" ? "Đường dẫn .exe tùy chỉnh (nếu cần)" : "Custom Browser .exe Path (optional)"}
+            </label>
+            <input
+              type="text"
+              value={form.custom_browser_path || ""}
+              onChange={(e) => setForm({ ...form, custom_browser_path: e.target.value })}
+              placeholder="C:\Users\...\CocCoc\Browser\Application\browser.exe"
+              className="w-full px-3 py-2 text-xs font-mono rounded-md border border-line dark:border-graphite-line bg-paper dark:bg-graphite"
+            />
+          </div>
+        </div>
       </div>
 
-      {/* Multi-Provider AI Brain */}
+      {/* Whisper & Flow Downloads (moved into General tab) */}
+      <div className="bg-surface dark:bg-graphite-surface border border-line dark:border-graphite-line rounded-lg p-5 space-y-4">
+        <div className="text-xs font-semibold uppercase tracking-wider text-muted">
+          {t.whisperFlowSection}
+        </div>
+        <div className="grid grid-cols-2 gap-3">
+          <div className="space-y-1">
+            <label className="text-xs font-medium">{t.whisperModelLabel}</label>
+            <select
+              value={form.whisper_model}
+              onChange={(e) => setForm({ ...form, whisper_model: e.target.value })}
+              className="w-full px-3 py-2 text-xs rounded-md border border-line dark:border-graphite-line bg-paper dark:bg-graphite"
+            >
+              <option value="tiny.en">tiny.en (Fastest)</option>
+              <option value="base.en">base.en (Recommended)</option>
+              <option value="small.en">small.en (Higher accuracy)</option>
+            </select>
+          </div>
+          <div className="space-y-1">
+            <label className="text-xs font-medium">{t.shortSecLabel}</label>
+            <input
+              type="number"
+              min={25}
+              max={58}
+              value={form.short_duration_sec}
+              onChange={(e) => setForm({ ...form, short_duration_sec: Number(e.target.value) })}
+              className="w-full px-3 py-2 text-xs font-mono rounded-md border border-line dark:border-graphite-line bg-paper dark:bg-graphite"
+            />
+          </div>
+        </div>
+        <div className="space-y-1">
+          <label className="text-xs font-medium">{t.projectsDirLabel}</label>
+          <input
+            type="text"
+            value={form.projects_dir || ""}
+            onChange={(e) => setForm({ ...form, projects_dir: e.target.value })}
+            className="w-full px-3 py-2 text-xs font-mono rounded-md border border-line dark:border-graphite-line bg-paper dark:bg-graphite"
+          />
+        </div>
+        <div className="space-y-1">
+          <label className="text-xs font-medium">{t.downloadsDirLabel}</label>
+          <input
+            type="text"
+            value={form.flow_downloads_dir}
+            onChange={(e) => setForm({ ...form, flow_downloads_dir: e.target.value })}
+            className="w-full px-3 py-2 text-xs font-mono rounded-md border border-line dark:border-graphite-line bg-paper dark:bg-graphite"
+          />
+        </div>
+        <label className="inline-flex items-center gap-2 text-xs text-ink dark:text-stone-200 cursor-pointer pt-1">
+          <input
+            type="checkbox"
+            checked={Boolean(form.subtle_motion)}
+            onChange={(e) => setForm({ ...form, subtle_motion: e.target.checked })}
+            className="rounded border-line accent-ink"
+          />
+          {activeLang === "vi"
+            ? "Bật Chuyển động nhẹ Ken Burns (zoom/pan 1.0 → 1.05) cho cảnh tĩnh ở Stage 7"
+            : "Enable Subtle Ken Burns Motion (1.0 → 1.05 zoom/pan) for static slides in Stage 7"}
+        </label>
+      </div>
+            </>
+          )}
+
+          {activeTab === "ai" && (
+      /* Multi-Provider AI Brain */
       <div className="bg-surface dark:bg-graphite-surface border border-line dark:border-graphite-line rounded-lg p-5 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="text-xs font-semibold uppercase tracking-wider text-muted">
@@ -600,8 +785,10 @@ export const SettingsView: React.FC<Props> = ({ lang, settings, onSaved }) => {
           </div>
         )}
       </div>
+          )}
 
-      {/* Expressive Narration Voice */}
+          {activeTab === "voice" && (
+      /* Expressive Narration Voice */
       <div className="bg-surface dark:bg-graphite-surface border border-line dark:border-graphite-line rounded-lg p-5 space-y-4">
         <div className="flex items-center justify-between gap-4">
           <div className="text-xs font-semibold uppercase tracking-wider text-muted">
@@ -706,69 +893,10 @@ export const SettingsView: React.FC<Props> = ({ lang, settings, onSaved }) => {
         {previewErr && <div className="text-xs text-red-600">{previewErr}</div>}
         {previewUrl && <audio controls autoPlay src={previewUrl} className="w-full h-9" />}
       </div>
+          )}
 
-      {/* Whisper & Flow Downloads */}
-      <div className="bg-surface dark:bg-graphite-surface border border-line dark:border-graphite-line rounded-lg p-5 space-y-4">
-        <div className="text-xs font-semibold uppercase tracking-wider text-muted">
-          {t.whisperFlowSection}
-        </div>
-        <div className="grid grid-cols-2 gap-3">
-          <div className="space-y-1">
-            <label className="text-xs font-medium">{t.whisperModelLabel}</label>
-            <select
-              value={form.whisper_model}
-              onChange={(e) => setForm({ ...form, whisper_model: e.target.value })}
-              className="w-full px-3 py-2 text-xs rounded-md border border-line dark:border-graphite-line bg-paper dark:bg-graphite"
-            >
-              <option value="tiny.en">tiny.en (Fastest)</option>
-              <option value="base.en">base.en (Recommended)</option>
-              <option value="small.en">small.en (Higher accuracy)</option>
-            </select>
-          </div>
-          <div className="space-y-1">
-            <label className="text-xs font-medium">{t.shortSecLabel}</label>
-            <input
-              type="number"
-              min={25}
-              max={58}
-              value={form.short_duration_sec}
-              onChange={(e) => setForm({ ...form, short_duration_sec: Number(e.target.value) })}
-              className="w-full px-3 py-2 text-xs font-mono rounded-md border border-line dark:border-graphite-line bg-paper dark:bg-graphite"
-            />
-          </div>
-        </div>
-        <div className="space-y-1">
-          <label className="text-xs font-medium">{t.projectsDirLabel}</label>
-          <input
-            type="text"
-            value={form.projects_dir || ""}
-            onChange={(e) => setForm({ ...form, projects_dir: e.target.value })}
-            className="w-full px-3 py-2 text-xs font-mono rounded-md border border-line dark:border-graphite-line bg-paper dark:bg-graphite"
-          />
-        </div>
-        <div className="space-y-1">
-          <label className="text-xs font-medium">{t.downloadsDirLabel}</label>
-          <input
-            type="text"
-            value={form.flow_downloads_dir}
-            onChange={(e) => setForm({ ...form, flow_downloads_dir: e.target.value })}
-            className="w-full px-3 py-2 text-xs font-mono rounded-md border border-line dark:border-graphite-line bg-paper dark:bg-graphite"
-          />
-        </div>
-        <label className="inline-flex items-center gap-2 text-xs text-ink dark:text-stone-200 cursor-pointer pt-1">
-          <input
-            type="checkbox"
-            checked={Boolean(form.subtle_motion)}
-            onChange={(e) => setForm({ ...form, subtle_motion: e.target.checked })}
-            className="rounded border-line accent-ink"
-          />
-          {activeLang === "vi"
-            ? "Bật Chuyển động nhẹ Ken Burns (zoom/pan 1.0 → 1.05) cho cảnh tĩnh ở Stage 7"
-            : "Enable Subtle Ken Burns Motion (1.0 → 1.05 zoom/pan) for static slides in Stage 7"}
-        </label>
-      </div>
-
-      {/* Channel Memory & Self-Learning Rules */}
+          {activeTab === "memory" && (
+      /* Channel Memory & Self-Learning Rules */
       <div className="bg-surface dark:bg-graphite-surface border border-line dark:border-graphite-line rounded-lg p-5 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
@@ -895,8 +1023,10 @@ export const SettingsView: React.FC<Props> = ({ lang, settings, onSaved }) => {
           </div>
         </div>
       </div>
+          )}
 
-      {/* YouTube Auto-Upload & Multi-Channel Accounts */}
+          {activeTab === "youtube" && (
+      /* YouTube Auto-Upload & Multi-Channel Accounts */
       <div className="bg-surface dark:bg-graphite-surface border border-line dark:border-graphite-line rounded-lg p-5 space-y-4">
         <div>
           <div className="text-xs font-semibold uppercase tracking-wider text-muted">
@@ -1036,6 +1166,13 @@ export const SettingsView: React.FC<Props> = ({ lang, settings, onSaved }) => {
             </div>
           </div>
 
+          {ytConnectingId && (
+            <div className="p-2.5 rounded-md bg-blue-50 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-900 text-xs text-blue-700 dark:text-blue-300">
+              {activeLang === "vi"
+                ? "Đang chờ xác nhận trên trình duyệt... Hãy bấm nút 'Tiếp tục' (Continue) ở cuối trang Google để hoàn tất kết nối."
+                : "Waiting for browser consent... Click 'Continue' on the Google page to complete connection."}
+            </div>
+          )}
           {ytErr && <div className="text-xs text-red-600">{ytErr}</div>}
 
           <div className="flex flex-wrap items-center gap-2">
@@ -1095,6 +1232,9 @@ export const SettingsView: React.FC<Props> = ({ lang, settings, onSaved }) => {
               {activeLang === "vi" ? "Lưu & Kết nối ngay" : "Save & Connect"}
             </button>
           </div>
+        </div>
+      </div>
+          )}
         </div>
       </div>
     </div>

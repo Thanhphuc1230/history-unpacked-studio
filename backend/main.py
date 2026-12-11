@@ -53,6 +53,7 @@ from backend.models import (
     SetUploadedRequest,
     StepStatus,
     TestKeyRequest,
+    OpenUrlRequest,
     YouTubeChannelSaveRequest,
     YouTubeConnectRequest,
     YouTubeDisconnectRequest,
@@ -65,6 +66,7 @@ from backend.pipeline.step_script_qa import apply_rewritten_opening, run_script_
 from backend.pipeline.step_shorts import generate_tiktok_full_video
 from backend.pipeline.step_topics import generate_topic_ideas
 from backend.services.llm_router import test_provider_key
+from backend.services.browser_helper import open_url_in_preferred_browser
 from backend.services.youtube_uploader import (
     delete_youtube_channel,
     disconnect_youtube,
@@ -152,6 +154,14 @@ async def api_test_key(req: TestKeyRequest) -> dict[str, Any]:
         model=req.model,
         base_url=req.base_url,
     )
+
+
+@app.post("/api/open-url")
+def api_open_url(req: OpenUrlRequest) -> dict[str, Any]:
+    url = (req.url or "").strip()
+    if not (url.startswith("http://") or url.startswith("https://")):
+        raise HTTPException(status_code=400, detail="Only http/https URLs are allowed.")
+    return open_url_in_preferred_browser(url)
 
 
 @app.get("/api/youtube/status")

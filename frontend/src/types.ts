@@ -250,6 +250,8 @@ export interface StudioSettings {
   youtube_client_id?: string;
   youtube_client_secret?: string;
   youtube_channels?: YouTubeChannelAccount[];
+  preferred_browser?: "coccoc" | "default" | "chrome" | "edge";
+  custom_browser_path?: string;
   tts_engine: "gemini_tts" | "vieneu_tts" | "edge_tts_pro";
   gemini_tts_model: string;
   gemini_tts_voice: string;
