@@ -46,6 +46,8 @@ from backend.models import (
     RunPipelineRequest,
     SaveProfileRequest,
     SaveScriptRequest,
+    AddRuleRequest,
+    ProfileMemoryUpdateRequest,
     SetProjectStatusRequest,
     SetPublishChecklistRequest,
     SetUploadedRequest,
@@ -60,7 +62,13 @@ from backend.pipeline.step_shorts import generate_tiktok_full_video
 from backend.pipeline.step_topics import generate_topic_ideas
 from backend.services.llm_router import test_provider_key
 from backend.providers.ai_cache import ai_cache
-from backend.providers.channel_memory import load_channel_memory
+from backend.providers.channel_memory import (
+    add_learned_rule,
+    load_channel_memory,
+    load_profile_memory,
+    remove_learned_rule,
+    save_profile_memory,
+)
 from backend.providers.edge_tts_pro import synthesize_dynamic_edge_tts
 from backend.providers.gemini_client import GeminiClient
 from backend.providers.vieneu_tts import DEFAULT_VIENEU_VOICE, synthesize_vieneu_tts
@@ -139,6 +147,27 @@ def api_get_channel_profiles() -> list[dict[str, Any]]:
     return get_channel_profiles()
 
 
+@app.get("/api/channel-memory/{profile_id}")
+def api_get_profile_memory(profile_id: str) -> dict[str, Any]:
+    return load_profile_memory(profile_id)
+
+
+@app.put("/api/channel-memory/{profile_id}")
+def api_update_profile_memory(profile_id: str, req: ProfileMemoryUpdateRequest) -> dict[str, Any]:
+    return save_profile_memory(profile_id, req.model_dump(exclude_none=True))
+
+
+@app.post("/api/channel-memory/{profile_id}/rules")
+def api_add_profile_rule(profile_id: str, req: AddRuleRequest) -> dict[str, Any]:
+    mem, added = add_learned_rule(profile_id, req.rule, auto=req.auto)
+    return {"memory": mem, "added": added}
+
+
+@app.post("/api/channel-memory/{profile_id}/rules/remove")
+def api_remove_profile_rule(profile_id: str, req: AddRuleRequest) -> dict[str, Any]:
+    return load_profile_memory(profile_id) if not req.rule.strip() else remove_learned_rule(profile_id, req.rule)
+
+
 @app.get("/api/profiles")
 def api_get_profiles() -> list[dict[str, str]]:
     return list_prompt_profiles()
@@ -172,6 +201,7 @@ def api_generate_topics(req: GenerateTopicsRequest) -> dict[str, Any]:
             settings=settings,
             niche_hint=req.niche_hint,
             language=req.language,
+            channel_profile=req.channel_profile,
             completed_topics=load_completed_topics(),
         )
         return {"ideas": ideas}
@@ -337,6 +367,7 @@ def api_apply_hook(slug: str, req: ApplyHookRequest) -> dict[str, Any]:
             settings=settings,
             language=state.language,
             channel_profile=state.channel_profile,
+            extract_rule=True,
         )
         st = state.steps["script_qa"]
         st.metrics = qa
@@ -376,6 +407,7 @@ def api_polish_script_from_qa(slug: str, req: PolishScriptRequest) -> dict[str, 
             settings=settings,
             language=state.language,
             channel_profile=state.channel_profile,
+            extract_rule=True,
         )
         st = state.steps["script_qa"]
         st.metrics = qa

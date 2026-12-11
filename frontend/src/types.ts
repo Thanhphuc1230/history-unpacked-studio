@@ -124,6 +124,7 @@ export interface ProjectArtifacts {
     rewritten_opening: string;
     clarity_notes: string;
     cut_merge_suggestions: string[];
+    new_rules_learned?: string[];
     critic_provider: string;
     clarity_provider: string;
   } | null;
@@ -175,7 +176,23 @@ export interface TopicIdea {
   title: string;
   angle: string;
   hook_preview: string;
+  why_it_works?: string;
   slug: string;
+}
+
+export interface ChannelCompetitor {
+  name: string;
+  url: string;
+  notes: string;
+}
+
+export interface ChannelMemory {
+  profile_id: string;
+  niche_keywords: string[];
+  competitor_channels: ChannelCompetitor[];
+  breakout_examples: string[];
+  learned_rules: string[];
+  updated_at?: string;
 }
 
 export interface PromptProfile {

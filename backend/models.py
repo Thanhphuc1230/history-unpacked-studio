@@ -72,6 +72,7 @@ class GenerateTopicsRequest(BaseModel):
     master_prompt_text: str
     niche_hint: str = ""
     language: str = ""  # "en" | "vi" | "" (auto-detect)
+    channel_profile: str = ""
 
 
 class CreateProjectRequest(BaseModel):
@@ -144,3 +145,15 @@ class PolishScriptRequest(BaseModel):
 
 class SetPublishChecklistRequest(BaseModel):
     checklist: dict[str, bool]
+
+
+class ProfileMemoryUpdateRequest(BaseModel):
+    niche_keywords: list[str] | None = None
+    competitor_channels: list[dict[str, str]] | None = None
+    breakout_examples: list[str] | None = None
+    learned_rules: list[str] | None = None
+
+
+class AddRuleRequest(BaseModel):
+    rule: str
+    auto: bool = False

@@ -32,13 +32,38 @@ export const api = {
       { method: "POST", body: JSON.stringify(payload) }
     ),
   getChannelProfiles: () => req<import("./types").ChannelProfile[]>("/api/channel-profiles"),
+  getChannelMemory: (profileId: string) =>
+    req<import("./types").ChannelMemory>(`/api/channel-memory/${encodeURIComponent(profileId)}`),
+  saveChannelMemory: (
+    profileId: string,
+    payload: Partial<import("./types").ChannelMemory>
+  ) =>
+    req<import("./types").ChannelMemory>(`/api/channel-memory/${encodeURIComponent(profileId)}`, {
+      method: "PUT",
+      body: JSON.stringify(payload),
+    }),
+  addChannelRule: (profileId: string, rule: string, auto = false) =>
+    req<{ memory: import("./types").ChannelMemory; added: string | null }>(
+      `/api/channel-memory/${encodeURIComponent(profileId)}/rules`,
+      { method: "POST", body: JSON.stringify({ rule, auto }) }
+    ),
+  removeChannelRule: (profileId: string, rule: string) =>
+    req<import("./types").ChannelMemory>(
+      `/api/channel-memory/${encodeURIComponent(profileId)}/rules/remove`,
+      { method: "POST", body: JSON.stringify({ rule }) }
+    ),
   getProfiles: () => req<PromptProfile[]>("/api/profiles"),
   saveProfile: (profile: PromptProfile) =>
     req<PromptProfile>("/api/profiles", { method: "POST", body: JSON.stringify(profile) }),
-  generateTopics: (master_prompt_text: string, niche_hint = "", language = "") =>
+  generateTopics: (
+    master_prompt_text: string,
+    niche_hint = "",
+    language = "",
+    channel_profile = ""
+  ) =>
     req<{ ideas: TopicIdea[] }>("/api/topics/generate", {
       method: "POST",
-      body: JSON.stringify({ master_prompt_text, niche_hint, language }),
+      body: JSON.stringify({ master_prompt_text, niche_hint, language, channel_profile }),
     }),
   listProjects: () => req<ProjectSummary[]>("/api/projects"),
   createProject: (payload: {

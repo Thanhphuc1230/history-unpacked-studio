@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import Any, Callable
 
 from backend.config import get_channel_profile
+from backend.providers.channel_memory import add_learned_rule
 from backend.services.llm_router import LLMRouter, LLMRouterError
 
 
@@ -131,6 +132,39 @@ Return ONLY valid JSON:
     )
 
 
+def _distill_general_rule(
+    router: LLMRouter,
+    flaws: list[str],
+    clarity_notes: str,
+    language: str,
+) -> str:
+    """Distill 1 generalizable, channel-wide rule (<= 1 sentence, no video-specific names) from QA flaws."""
+    if not flaws:
+        return ""
+    is_vi = (language or "en").lower().startswith("vi")
+    fallback_rule = flaws[0].strip().rstrip(".") + "."
+    if not router._provider_chain("qa_critic"):
+        return fallback_rule[:180]
+
+    lang_note = "100% Vietnamese" if is_vi else "100% English"
+    prompt = f"""Convert the most critical script flaw below into ONE short, generalizable channel rule (1 sentence max, {lang_note}) that applies to ALL future videos on this channel.
+DO NOT mention any specific video title or topic name.
+
+FLAWS:
+{chr(10).join(f'- {f}' for f in flaws[:4])}
+CLARITY NOTE: {clarity_notes}
+
+Return ONLY valid JSON:
+{{"rule": "one concise actionable rule"}}"""
+    try:
+        data, _ = router.generate_json("qa_critic", prompt, temperature=0.2, use_cache=False)
+        if isinstance(data, dict) and str(data.get("rule") or "").strip():
+            return str(data["rule"]).strip()[:200]
+    except Exception:
+        pass
+    return fallback_rule[:180]
+
+
 def run_script_qa_gate(
     project_dir: Path,
     title: str,
@@ -138,6 +172,7 @@ def run_script_qa_gate(
     settings: dict[str, Any],
     language: str = "en",
     channel_profile: str | None = None,
+    extract_rule: bool = False,
     log: Callable[[str], None] | None = None,
     on_progress: Callable[[int, str], None] | None = None,
 ) -> dict[str, Any]:
@@ -223,6 +258,21 @@ def run_script_qa_gate(
     )
     passed = total_score >= 80
 
+    new_rules_learned: list[str] = []
+    if (not passed or extract_rule) and groq_res["script_flaws"]:
+        rule_text = _distill_general_rule(
+            router,
+            groq_res["script_flaws"],
+            mistral_res.get("clarity_notes", ""),
+            language,
+        )
+        if rule_text:
+            _, added_rule = add_learned_rule(profile["id"], rule_text, auto=True)
+            if added_rule:
+                new_rules_learned.append(added_rule)
+                if log:
+                    log(f"[Stage 2.5] Learned new channel rule ({profile['id']}): {added_rule}")
+
     report = {
         "total_score": total_score,
         "max_score": 100,
@@ -240,6 +290,7 @@ def run_script_qa_gate(
         "rewritten_opening": groq_res["rewritten_opening"],
         "clarity_notes": mistral_res["clarity_notes"],
         "cut_merge_suggestions": mistral_res["cut_merge_suggestions"],
+        "new_rules_learned": new_rules_learned,
         "critic_provider": groq_res["provider"],
         "clarity_provider": mistral_res["provider"],
     }

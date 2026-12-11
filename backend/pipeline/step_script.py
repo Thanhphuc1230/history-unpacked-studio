@@ -10,7 +10,7 @@ from backend.config import QA_DIR, get_channel_profile
 from backend.engine_runner import run_engine_script
 from backend.providers.ai_cache import ai_cache
 from backend.providers.ai_router import AITextClient
-from backend.providers.channel_memory import build_compact_memory_context
+from backend.providers.channel_memory import build_compact_memory_context, build_profile_rules_block
 from backend.providers.token_optimizer import distill_master_prompt
 from backend.services.llm_router import LLMRouter
 
@@ -136,8 +136,12 @@ def generate_optimized_script(
 
     system_dna, saved_tok = distill_master_prompt(master_prompt, "script")
     mem_ctx = build_compact_memory_context("script")
+    eff_profile = get_channel_profile(channel_profile, language)["id"]
+    learned_block = build_profile_rules_block(eff_profile)
     if mem_ctx:
         system_dna = f"{system_dna}\n\n{mem_ctx}"
+    if learned_block:
+        system_dna = f"{system_dna}\n\n{learned_block}"
     ai_cache.record_compression_savings(saved_tok * 2)
 
     if is_vi:

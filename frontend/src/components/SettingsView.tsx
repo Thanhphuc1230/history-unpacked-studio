@@ -1,8 +1,8 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { Check, Eye, EyeOff, Loader2, Plus, Save, Trash2, Volume2 } from "lucide-react";
 import { api } from "../api";
 import { dict, type Lang } from "../i18n";
-import type { StudioSettings } from "../types";
+import type { ChannelMemory, StudioSettings } from "../types";
 
 interface Props {
   lang: Lang;
@@ -56,6 +56,21 @@ export const SettingsView: React.FC<Props> = ({ lang, settings, onSaved }) => {
   const [testResults, setTestResults] = useState<
     Record<string, { ok: boolean; message: string; latency_ms?: number }>
   >({});
+  const [memProfile, setMemProfile] = useState<string>("vi_short_edutainment");
+  const [channelMem, setChannelMem] = useState<ChannelMemory | null>(null);
+  const [keywordsText, setKeywordsText] = useState("");
+  const [breakoutText, setBreakoutText] = useState("");
+  const [newRuleInput, setNewRuleInput] = useState("");
+  const [savingMem, setSavingMem] = useState(false);
+  const [savedMemOk, setSavedMemOk] = useState(false);
+
+  useEffect(() => {
+    api.getChannelMemory(memProfile).then((m) => {
+      setChannelMem(m);
+      setKeywordsText((m.niche_keywords || []).join("\n"));
+      setBreakoutText((m.breakout_examples || []).join("\n"));
+    });
+  }, [memProfile]);
 
   const handleTestKey = async (
     provider: string,
@@ -741,6 +756,134 @@ export const SettingsView: React.FC<Props> = ({ lang, settings, onSaved }) => {
             ? "Bật Chuyển động nhẹ Ken Burns (zoom/pan 1.0 → 1.05) cho cảnh tĩnh ở Stage 7"
             : "Enable Subtle Ken Burns Motion (1.0 → 1.05 zoom/pan) for static slides in Stage 7"}
         </label>
+      </div>
+
+      {/* Channel Memory & Self-Learning Rules */}
+      <div className="bg-surface dark:bg-graphite-surface border border-line dark:border-graphite-line rounded-lg p-5 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <div className="text-xs font-semibold uppercase tracking-wider text-muted">
+              {activeLang === "vi"
+                ? "Channel Memory & Self-Learning Rules (Stage 1 & 2/2.5)"
+                : "Channel Memory & Self-Learning Rules (Stage 1 & 2/2.5)"}
+            </div>
+            <p className="text-[11px] text-muted mt-0.5">
+              {activeLang === "vi"
+                ? "Lưu từ khóa ngách, tiêu đề breakout đối thủ và quy tắc tự rút kinh nghiệm cho từng profile kênh."
+                : "Stores niche keywords, competitor breakout titles, and self-learned script rules per channel profile."}
+            </p>
+          </div>
+          <select
+            value={memProfile}
+            onChange={(e) => setMemProfile(e.target.value)}
+            className="px-2.5 py-1.5 text-xs font-mono rounded-md border border-line dark:border-graphite-line bg-paper dark:bg-graphite"
+          >
+            <option value="vi_short_edutainment">vi_short_edutainment</option>
+            <option value="en_history_survival">en_history_survival</option>
+          </select>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+          <div className="space-y-1">
+            <label className="text-xs font-medium">
+              {activeLang === "vi" ? "Từ khóa ngách (mỗi dòng 1 từ khóa)" : "Niche Keywords (1 per line)"}
+            </label>
+            <textarea
+              rows={4}
+              value={keywordsText}
+              onChange={(e) => setKeywordsText(e.target.value)}
+              className="w-full p-2.5 text-xs font-mono rounded-md border border-line dark:border-graphite-line bg-paper dark:bg-graphite"
+            />
+          </div>
+          <div className="space-y-1">
+            <label className="text-xs font-medium">
+              {activeLang === "vi" ? "Tiêu đề Breakout đối thủ (mỗi dòng 1 tiêu đề)" : "Breakout Titles (1 per line)"}
+            </label>
+            <textarea
+              rows={4}
+              value={breakoutText}
+              onChange={(e) => setBreakoutText(e.target.value)}
+              className="w-full p-2.5 text-xs font-mono rounded-md border border-line dark:border-graphite-line bg-paper dark:bg-graphite"
+            />
+          </div>
+        </div>
+
+        <div className="space-y-2">
+          <div className="text-xs font-medium">
+            {activeLang === "vi"
+              ? `Learned Rules (${channelMem?.learned_rules?.length || 0}/20)`
+              : `Learned Rules (${channelMem?.learned_rules?.length || 0}/20)`}
+          </div>
+          <div className="space-y-1.5">
+            {(channelMem?.learned_rules || []).map((rule, idx) => (
+              <div
+                key={idx}
+                className="flex items-center justify-between gap-2 px-3 py-1.5 rounded border border-line dark:border-graphite-line bg-paper dark:bg-graphite text-xs"
+              >
+                <span className="text-ink dark:text-stone-200">{rule}</span>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    const next = await api.removeChannelRule(memProfile, rule);
+                    setChannelMem(next);
+                  }}
+                  className="shrink-0 p-1 rounded text-muted hover:text-red-600"
+                  title={activeLang === "vi" ? "Xóa rule" : "Delete rule"}
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            ))}
+          </div>
+          <div className="flex items-center gap-2">
+            <input
+              type="text"
+              value={newRuleInput}
+              onChange={(e) => setNewRuleInput(e.target.value)}
+              placeholder={activeLang === "vi" ? "Thêm quy tắc mới cho kênh..." : "Add a new channel rule..."}
+              className="flex-1 px-3 py-1.5 text-xs rounded-md border border-line dark:border-graphite-line bg-paper dark:bg-graphite"
+            />
+            <button
+              type="button"
+              disabled={!newRuleInput.trim()}
+              onClick={async () => {
+                const res = await api.addChannelRule(memProfile, newRuleInput.trim(), false);
+                setChannelMem(res.memory);
+                setNewRuleInput("");
+              }}
+              className="px-3 py-1.5 rounded-md border border-line dark:border-graphite-line text-xs font-medium hover:bg-stone-100 dark:hover:bg-stone-800 disabled:opacity-40"
+            >
+              {activeLang === "vi" ? "Thêm rule" : "Add Rule"}
+            </button>
+            <button
+              type="button"
+              disabled={savingMem}
+              onClick={async () => {
+                setSavingMem(true);
+                try {
+                  const updated = await api.saveChannelMemory(memProfile, {
+                    niche_keywords: keywordsText.split("\n").map((s) => s.trim()).filter(Boolean),
+                    breakout_examples: breakoutText.split("\n").map((s) => s.trim()).filter(Boolean),
+                  });
+                  setChannelMem(updated);
+                  setSavedMemOk(true);
+                  setTimeout(() => setSavedMemOk(false), 1800);
+                } finally {
+                  setSavingMem(false);
+                }
+              }}
+              className="px-3 py-1.5 rounded-md bg-ink dark:bg-stone-100 text-white dark:text-ink text-xs font-medium hover:opacity-90"
+            >
+              {savedMemOk
+                ? activeLang === "vi"
+                  ? "Đã lưu ✓"
+                  : "Saved ✓"
+                : activeLang === "vi"
+                ? "Lưu cấu hình kênh"
+                : "Save Channel Memory"}
+            </button>
+          </div>
+        </div>
       </div>
     </div>
   );

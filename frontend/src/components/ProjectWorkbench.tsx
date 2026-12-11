@@ -472,8 +472,31 @@ export const ProjectWorkbench: React.FC<Props> = ({
 
             {scriptQa.clarity_notes && (
               <div className="text-xs text-muted bg-paper dark:bg-graphite p-2.5 rounded border border-line dark:border-graphite-line">
-                <span className="font-semibold text-ink dark:text-stone-200">Mistral Clarity: </span>
+                <span className="font-semibold text-ink dark:text-stone-200">OpenRouter Clarity: </span>
                 {scriptQa.clarity_notes}
+              </div>
+            )}
+
+            {scriptQa.new_rules_learned && scriptQa.new_rules_learned.length > 0 && (
+              <div className="text-xs bg-emerald-50/70 dark:bg-emerald-950/25 border border-emerald-300 dark:border-emerald-800 rounded p-2.5 space-y-1.5">
+                <div className="font-semibold text-emerald-800 dark:text-emerald-300">
+                  {lang === "vi" ? "Đã lưu vào bộ nhớ kênh (Self-Learning Rules):" : "Saved to Channel Memory:"}
+                </div>
+                {scriptQa.new_rules_learned.map((rule: string, idx: number) => (
+                  <div key={idx} className="flex items-center justify-between gap-2 text-ink dark:text-stone-200">
+                    <span>{rule}</span>
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        await api.removeChannelRule(scriptQa.channel_profile || "en_history_survival", rule);
+                        onRefresh();
+                      }}
+                      className="shrink-0 px-2 py-0.5 rounded border border-red-300 dark:border-red-800 text-[11px] text-red-700 dark:text-red-300 hover:bg-red-50 dark:hover:bg-red-950/40"
+                    >
+                      {lang === "vi" ? "Bỏ qua / Xóa rule này" : "Dismiss / Delete Rule"}
+                    </button>
+                  </div>
+                ))}
               </div>
             )}
 

@@ -1,15 +1,19 @@
-"""Persistent Channel Memory ('không bị quên') — tracks character bible, winning hooks, and QA lessons."""
+"""Persistent Channel Memory ('không bị quên') — global bible + per-profile competitor research & self-learning rules."""
 
 from __future__ import annotations
 
 import json
+import os
+import re
 from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-from backend.config import DATA_DIR, load_completed_topics
+from backend.config import BUNDLE_ROOT, DATA_DIR, load_completed_topics
 
 MEMORY_PATH = DATA_DIR / "channel_memory.json"
+CHANNEL_MEMORY_DIR = DATA_DIR / "channel_memory"
+SEED_CHANNEL_MEMORY_DIR = BUNDLE_ROOT / "data" / "channel_memory"
 
 DEFAULT_MEMORY: dict[str, Any] = {
     "character_bible": (
@@ -27,6 +31,207 @@ DEFAULT_MEMORY: dict[str, Any] = {
     ],
     "updated_at": "",
 }
+
+DEFAULT_PROFILE_MEMORIES: dict[str, dict[str, Any]] = {
+    "vi_short_edutainment": {
+        "profile_id": "vi_short_edutainment",
+        "niche_keywords": [
+            "giải mã hiện tượng đời thường",
+            "tâm lý học hành vi",
+            "sự thật ít biết về cơ thể",
+        ],
+        "competitor_channels": [
+            {
+                "name": "Vui Vẻ / Explainer VN",
+                "url": "https://www.youtube.com/",
+                "notes": "Hook lạnh 5 giây đầu bằng tình huống đời thường, bẻ lái hài hước, văn nói gần gũi",
+            }
+        ],
+        "breakout_examples": [
+            "Tại sao bạn luôn tỉnh dậy đúng 3 giờ sáng?",
+            "Thứ gì đang âm thầm hủy hoại trí nhớ của bạn mỗi tối?",
+            "Vì sao não bạn thích tua lại ký ức xấu hổ lúc nửa đêm?",
+        ],
+        "learned_rules": [
+            "Không mở đầu bằng lời chào hoặc định nghĩa từ điển dài quá 15 từ.",
+            "Mỗi 45-60 giây phải có một câu hỏi chuyển nhịp hoặc cú twist nhỏ.",
+        ],
+        "updated_at": "",
+    },
+    "en_history_survival": {
+        "profile_id": "en_history_survival",
+        "niche_keywords": [
+            "ancient human survival",
+            "ice age daily life",
+            "prehistory weird facts",
+        ],
+        "competitor_channels": [
+            {
+                "name": "History / Survival Doodle Explainers",
+                "url": "https://www.youtube.com/",
+                "notes": "2nd-person POV immersion in the first 5 seconds, stark survival contrast, dry humor",
+            }
+        ],
+        "breakout_examples": [
+            "Why You Wouldn't Last 24 HOURS in the Ice Age",
+            "The CRAZIEST Survival Methods Used by Ancient Humans",
+            "How Ancient Humans Survived WITHOUT Medicine",
+        ],
+        "learned_rules": [
+            "Drop straight into a vivid 2nd-person survival dilemma in the first 4 lines.",
+            "Plant a counterintuitive twist or real archaeological detail every 45-60 seconds.",
+        ],
+        "updated_at": "",
+    },
+}
+
+
+def _safe_profile_id(profile_id: str) -> str:
+    cleaned = re.sub(r"[^a-zA-Z0-9_-]+", "_", (profile_id or "").strip()).strip("_")
+    return cleaned or "en_history_survival"
+
+
+def _norm_rule_key(text: str) -> str:
+    s = re.sub(r"^\[Auto\]\s*", "", (text or "").strip(), flags=re.IGNORECASE)
+    s = re.sub(r"[^\w\s]", "", s.lower())
+    return re.sub(r"\s+", " ", s).strip()
+
+
+def load_profile_memory(profile_id: str) -> dict[str, Any]:
+    """Load per-profile competitor research & learned_rules, seeding defaults if missing."""
+    pid = _safe_profile_id(profile_id)
+    CHANNEL_MEMORY_DIR.mkdir(parents=True, exist_ok=True)
+    target = CHANNEL_MEMORY_DIR / f"{pid}.json"
+
+    base: dict[str, Any] = dict(
+        DEFAULT_PROFILE_MEMORIES.get(
+            pid,
+            {
+                "profile_id": pid,
+                "niche_keywords": [],
+                "competitor_channels": [],
+                "breakout_examples": [],
+                "learned_rules": [],
+                "updated_at": "",
+            },
+        )
+    )
+
+    if not target.exists():
+        seed = SEED_CHANNEL_MEMORY_DIR / f"{pid}.json"
+        if seed.exists():
+            try:
+                seed_data = json.loads(seed.read_text(encoding="utf-8"))
+                if isinstance(seed_data, dict):
+                    base.update(seed_data)
+            except Exception:
+                pass
+        base["profile_id"] = pid
+        target.write_text(json.dumps(base, indent=2, ensure_ascii=False), encoding="utf-8")
+        return base
+
+    try:
+        saved = json.loads(target.read_text(encoding="utf-8"))
+        if isinstance(saved, dict):
+            base.update(saved)
+    except Exception:
+        pass
+    base["profile_id"] = pid
+    return base
+
+
+def save_profile_memory(profile_id: str, payload: dict[str, Any], *, max_rules: int = 20) -> dict[str, Any]:
+    """Persist normalized per-profile channel memory atomically."""
+    pid = _safe_profile_id(profile_id)
+    CHANNEL_MEMORY_DIR.mkdir(parents=True, exist_ok=True)
+    cur = load_profile_memory(pid)
+
+    if "niche_keywords" in payload and isinstance(payload["niche_keywords"], list):
+        cur["niche_keywords"] = [str(x).strip() for x in payload["niche_keywords"] if str(x).strip()][:20]
+    if "breakout_examples" in payload and isinstance(payload["breakout_examples"], list):
+        cur["breakout_examples"] = [str(x).strip() for x in payload["breakout_examples"] if str(x).strip()][:20]
+    if "competitor_channels" in payload and isinstance(payload["competitor_channels"], list):
+        chans = []
+        for item in payload["competitor_channels"]:
+            if isinstance(item, dict) and str(item.get("name") or "").strip():
+                chans.append(
+                    {
+                        "name": str(item.get("name") or "").strip(),
+                        "url": str(item.get("url") or "").strip(),
+                        "notes": str(item.get("notes") or "").strip(),
+                    }
+                )
+        cur["competitor_channels"] = chans[:15]
+    if "learned_rules" in payload and isinstance(payload["learned_rules"], list):
+        seen: set[str] = set()
+        deduped: list[str] = []
+        for r in payload["learned_rules"]:
+            rs = str(r).strip()
+            nk = _norm_rule_key(rs)
+            if nk and nk not in seen:
+                seen.add(nk)
+                deduped.append(rs)
+        cur["learned_rules"] = deduped[-max_rules:]
+
+    cur["profile_id"] = pid
+    cur["updated_at"] = datetime.now().strftime("%Y-%m-%dT%H:%M:%S")
+    target = CHANNEL_MEMORY_DIR / f"{pid}.json"
+    tmp = target.with_suffix(".tmp")
+    tmp.write_text(json.dumps(cur, indent=2, ensure_ascii=False), encoding="utf-8")
+    os.replace(tmp, target)
+    return cur
+
+
+def add_learned_rule(
+    profile_id: str,
+    rule: str,
+    *,
+    auto: bool = False,
+    max_rules: int = 20,
+) -> tuple[dict[str, Any], str | None]:
+    """Add a deduplicated learned rule to profile memory (capped at max_rules). Returns (memory, added_rule)."""
+    raw = (rule or "").strip()
+    if not raw:
+        return load_profile_memory(profile_id), None
+    if auto and not raw.lower().startswith("[auto]"):
+        formatted = f"[Auto] {raw}"
+    else:
+        formatted = raw
+
+    mem = load_profile_memory(profile_id)
+    rules = list(mem.get("learned_rules") or [])
+    new_key = _norm_rule_key(formatted)
+    if not new_key:
+        return mem, None
+    for existing in rules:
+        ek = _norm_rule_key(existing)
+        if ek == new_key or (len(new_key) > 18 and (new_key in ek or ek in new_key)):
+            return mem, None
+
+    rules.append(formatted)
+    updated = save_profile_memory(profile_id, {"learned_rules": rules}, max_rules=max_rules)
+    return updated, formatted
+
+
+def remove_learned_rule(profile_id: str, rule: str) -> dict[str, Any]:
+    """Remove a rule from profile memory by exact match or normalized key."""
+    mem = load_profile_memory(profile_id)
+    target_key = _norm_rule_key(rule)
+    remaining = [
+        r for r in (mem.get("learned_rules") or [])
+        if r != rule and _norm_rule_key(r) != target_key
+    ]
+    return save_profile_memory(profile_id, {"learned_rules": remaining})
+
+
+def build_profile_rules_block(profile_id: str) -> str:
+    """Return compact [CHANNEL SELF-LEARNING RULES] block for Stage 2 script prompts."""
+    mem = load_profile_memory(profile_id)
+    rules = [str(r).strip() for r in (mem.get("learned_rules") or []) if str(r).strip()]
+    if not rules:
+        return ""
+    lines = "\n".join(f"- {r}" for r in rules[-15:])
+    return f"[CHANNEL SELF-LEARNING RULES - BẮT BUỘC TUÂN THỦ]\n{lines}"
 
 
 def load_channel_memory() -> dict[str, Any]:
@@ -56,7 +261,7 @@ def record_video_memory(
         entry = f"{title}: {hook_opening.strip()[:160]}"
         if entry not in hooks:
             hooks.append(entry)
-        mem["winning_hooks"] = hooks[-8:]  # Keep compact top-8 memory window
+        mem["winning_hooks"] = hooks[-8:]
 
     if lessons:
         cur = list(mem.get("qa_lessons") or [])

@@ -6,8 +6,10 @@ import re
 import unicodedata
 from typing import Any
 
+from backend.config import get_channel_profile
 from backend.providers.ai_cache import ai_cache
 from backend.providers.ai_router import AITextClient
+from backend.providers.channel_memory import load_profile_memory
 from backend.providers.token_optimizer import distill_master_prompt
 
 
@@ -31,17 +33,42 @@ def _detect_prompt_language(master_prompt: str, requested_language: str = "") ->
     return "vi" if hits >= 2 else "en"
 
 
+def _build_competitor_research_block(profile_id: str) -> str:
+    """Build compact competitor outlier & breakout title reference block for Stage 1."""
+    mem = load_profile_memory(profile_id)
+    keywords = [str(k).strip() for k in (mem.get("niche_keywords") or []) if str(k).strip()]
+    breakouts = [str(b).strip() for b in (mem.get("breakout_examples") or []) if str(b).strip()]
+    competitors = [
+        f"{c.get('name', '')}: {c.get('notes', '')}".strip(": ")
+        for c in (mem.get("competitor_channels") or [])
+        if isinstance(c, dict) and (c.get("name") or c.get("notes"))
+    ]
+    parts: list[str] = []
+    if keywords:
+        parts.append("Niche Keywords: " + ", ".join(keywords[:8]))
+    if competitors:
+        parts.append("Competitor Style Notes: " + " | ".join(competitors[:5]))
+    if breakouts:
+        parts.append("Breakout Titles (analyze curiosity gap & hook, DO NOT copy verbatim):\n- " + "\n- ".join(breakouts[:8]))
+    if not parts:
+        return ""
+    return "[COMPETITOR & BREAKOUT REFERENCE]\n" + "\n".join(parts)
+
+
 def generate_topic_ideas(
     master_prompt: str,
     *,
     settings: dict[str, Any],
     niche_hint: str = "",
     language: str = "",
+    channel_profile: str = "",
     completed_topics: list[dict[str, str]] | None = None,
 ) -> list[dict[str, str]]:
-    """Return 5 structured viral topic ideas in the requested/detected language, excluding completed topics."""
+    """Return 5 structured viral topic ideas from competitor breakout research, excluding completed topics."""
     client = AITextClient(settings)
     eff_lang = _detect_prompt_language(master_prompt, language)
+    eff_profile = get_channel_profile(channel_profile, eff_lang)["id"]
+    research_block = _build_competitor_research_block(eff_profile)
     extra = f"\nAdditional focus requested by creator: {niche_hint.strip()}" if niche_hint.strip() else ""
 
     avoid_block = ""
@@ -60,34 +87,39 @@ All 5 new ideas MUST explore completely fresh, distinct topics and angles (do NO
     ai_cache.record_compression_savings(saved_tok)
 
     if eff_lang == "vi":
-        prompt = f"""Thực hiện GIAI ĐOẠN 1 (Đề xuất 5 Chủ đề Viral) cho kênh YouTube TIẾNG VIỆT dựa trên Master Prompt trong system instructions.
+        prompt = f"""Thực hiện GIAI ĐOẠN 1 (Nghiên cứu Đối thủ & Đề xuất 5 Chủ đề Viral) cho kênh YouTube TIẾNG VIỆT dựa trên Master Prompt trong system instructions.
+{research_block}
 {extra}
 {avoid_block}
 
-QUY TẮC NGÔN NGỮ & TIÊU ĐỀ VIRAL BẮT BUỘC:
-- Toàn bộ "title", "angle", và "hook_preview" PHẢI viết 100% bằng TIẾNG VIỆT tự nhiên, cuốn hút, kích thích tò mò (TUYỆT ĐỐI KHÔNG viết tiếng Anh).
-- TRONG MỖI TIÊU ĐỀ ("title"), PHẢI nhấn mạnh 1–2 từ khóa cảm xúc đắt giá bằng CHỮ IN HOA để kéo CTR cực mạnh (vd: "Những Cách Sinh Tồn ĐIÊN RỒ NHẤT Của Người Cổ Đại", "Chuyện Gì Xảy Ra Khi Bạn BỎ CÀ PHÊ 30 Ngày?", "Sự Thật ĐÁNG SỢ Đằng Sau Giấc Ngủ Lúc 2 Giờ Sáng").
-- "slug" viết bằng chữ thường không dấu nối bằng dấu gạch ngang "-" (4-7 từ, vd: tai-sao-nao-nhac-ky-uc-xau-ho).
+QUY TẮC NGÔN NGỮ & NGHIÊN CỨU ĐỘT PHÁ (OUTLIER RESEARCH):
+- Phân tích mô-típ gây tò mò (curiosity gap / contrarian hook) từ các tiêu đề breakout & đối thủ ở trên, sau đó đề xuất **5 ý tưởng MỚI có góc tiếp cận khác biệt** (KHÔNG sao chép nguyên văn tiêu đề mẫu, KHÔNG trùng với danh sách đã làm).
+- Toàn bộ "title", "angle", "hook_preview", "why_it_works" PHẢI viết 100% bằng TIẾNG VIỆT tự nhiên, cuốn hút.
+- TRONG MỖI TIÊU ĐỀ ("title"), nhấn mạnh 1–2 từ khóa cảm xúc đắt giá bằng CHỮ IN HOA để kéo CTR (< 75 ký tự).
 
 Trả về ĐÚNG 1 mảng JSON gồm 5 object, mỗi object có các trường:
 - "title": Tiêu đề YouTube tiếng Việt gây tò mò (< 75 ký tự)
-- "angle": Nhãn góc khai thác bằng tiếng Việt ngắn gọn (vd: "Bí mật Cơ thể", "Tâm lý Đời thường", "Góc nhìn Bất ngờ", "Thử nghiệm 30 Ngày", "POV Giả định")
-- "hook_preview": 1 câu mở đầu ngôi thứ 2 ("bạn") cực cuốn bằng tiếng Việt
+- "angle": 1 câu ngắn nêu góc khai thác khác biệt so với đối thủ
+- "hook_preview": Câu mở đầu 5 giây đầu tiên cực cuốn bằng tiếng Việt
+- "why_it_works": Lý do dễ đạt CTR/retention cao (tối đa 15 từ)
 - "slug": slug không dấu chữ thường nối bằng dấu gạch ngang "-"
 
 Chỉ trả về mảng JSON hợp lệ, không thêm chữ thừa."""
     else:
-        prompt = f"""Execute STAGE 1 (Topic Ideation) for this YouTube channel.
+        prompt = f"""Execute STAGE 1 (Competitor Outlier Research & Topic Ideation) for this YouTube channel.
+{research_block}
 {extra}
 {avoid_block}
 
-Generate exactly 5 high-CTR, viral English YouTube video topic ideas matching the Channel DNA and Proven Viral Topic Angles in your system instructions.
-TITLE CTR RULE: Every "title" MUST capitalize 1–2 explosive power words in ALL-CAPS for maximum scroll-stopping contrast (e.g., "The CRAZIEST Survival Methods Used by Ancient Humans", "How Ancient Humans Survived WITHOUT Fire", "Why You Wouldn't Last 24 HOURS in the Ice Age").
+OUTLIER RESEARCH & TITLE RULES:
+- Analyze the curiosity gap and contrarian hook patterns in the Breakout Titles & Competitor Notes above, then propose **5 FRESH, DISTINCT topic ideas** with a differentiated angle (DO NOT copy breakout titles verbatim).
+- Every "title" MUST capitalize 1–2 explosive power words in ALL-CAPS for scroll-stopping contrast (< 70 chars).
 Return a JSON array of 5 objects, each with:
-- "title": High-CTR curiosity-driven English title (< 70 chars) with 1–2 strategic ALL-CAPS power words
-- "angle": Short label of the viral angle (e.g., "Survival Hook", "Everyday Taboo", "Counterintuitive Twist", "POV Scenario", "What If")
-- "hook_preview": A punchy 1-sentence 2nd-person opening hook preview ("You wake up...")
-- "slug": Short lowercase-hyphen-slug (4-7 words max, e.g., how-ancient-humans-survived-ice-age)
+- "title": High-CTR curiosity-driven English title (< 70 chars)
+- "angle": 1 short sentence describing the differentiated angle vs competitors
+- "hook_preview": Punchy first-5-seconds opening line ("You wake up...")
+- "why_it_works": Max 15 words explaining why this drives high CTR & retention
+- "slug": Short lowercase-hyphen-slug (4-7 words max)
 
 Return ONLY valid JSON array."""
 
@@ -113,6 +145,7 @@ Return ONLY valid JSON array."""
                 "title": title,
                 "angle": str(item.get("angle", "Góc khai thác" if eff_lang == "vi" else "Viral Angle")).strip(),
                 "hook_preview": str(item.get("hook_preview", "")).strip(),
+                "why_it_works": str(item.get("why_it_works", "")).strip(),
                 "slug": slugify_topic(str(item.get("slug") or title)),
             }
         )

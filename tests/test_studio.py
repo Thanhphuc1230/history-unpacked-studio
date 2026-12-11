@@ -746,3 +746,108 @@ def test_publish_checklist_and_tiktok_option(tmp_path: Path, monkeypatch):
     listed = orchestrator.list_projects()
     item = next(p for p in listed if p["slug"] == st.slug)
     assert item["publish_checklist"]["in_review"] is True
+
+
+def test_profile_channel_memory_dedup_and_limit(tmp_path: Path, monkeypatch):
+    from backend.providers import channel_memory as cm
+
+    monkeypatch.setattr(cm, "CHANNEL_MEMORY_DIR", tmp_path / "channel_memory")
+    mem = cm.load_profile_memory("vi_short_edutainment")
+    assert mem["profile_id"] == "vi_short_edutainment"
+    assert len(mem["breakout_examples"]) >= 1
+    assert len(mem["learned_rules"]) >= 1
+
+    _, added1 = cm.add_learned_rule("vi_short_edutainment", "Không mở đầu bằng lời chào sáo rỗng.", auto=True)
+    assert added1 and added1.startswith("[Auto] ")
+    # Duplicate (even without [Auto]) must be ignored
+    _, added_dup = cm.add_learned_rule("vi_short_edutainment", "Không mở đầu bằng lời chào sáo rỗng", auto=False)
+    assert added_dup is None
+
+    # Cap at max_rules=20
+    for i in range(25):
+        cm.add_learned_rule("vi_short_edutainment", f"Unique test rule number {i} for pacing", auto=True, max_rules=20)
+    final_mem = cm.load_profile_memory("vi_short_edutainment")
+    assert len(final_mem["learned_rules"]) <= 20
+
+    after_rm = cm.remove_learned_rule("vi_short_edutainment", added1)
+    assert added1 not in after_rm["learned_rules"]
+
+
+def test_stage1_breakout_research_and_stage2_learned_rules_injection(tmp_path: Path, monkeypatch):
+    from backend.providers import channel_memory as cm
+    from backend.pipeline.step_topics import _build_competitor_research_block
+    from backend.pipeline.step_script import generate_optimized_script
+
+    monkeypatch.setattr(cm, "CHANNEL_MEMORY_DIR", tmp_path / "channel_memory")
+    cm.save_profile_memory(
+        "vi_short_edutainment",
+        {
+            "breakout_examples": ["Breakout Example XYZ"],
+            "learned_rules": ["Luôn chốt punchline trong 12 từ."],
+        },
+    )
+    block = _build_competitor_research_block("vi_short_edutainment")
+    assert "Breakout Example XYZ" in block
+
+    captured_sys: list[str] = []
+
+    def fake_writer(settings, prompt, *, system_instruction="", temperature=0.78):
+        captured_sys.append(system_instruction)
+        return " ".join(["Từ"] * 800)
+
+    monkeypatch.setattr("backend.pipeline.step_script._generate_writer_text", fake_writer)
+    generate_optimized_script(
+        "Test Title",
+        "test-slug",
+        "Master prompt",
+        tmp_path,
+        settings={},
+        language="vi",
+        channel_profile="vi_short_edutainment",
+    )
+    assert any("CHANNEL SELF-LEARNING RULES" in s and "Luôn chốt punchline trong 12 từ." in s for s in captured_sys)
+
+
+def test_stage25_auto_learns_rule_on_needs_polish(tmp_path: Path, monkeypatch):
+    from backend.providers import channel_memory as cm
+    from backend.pipeline.step_script_qa import run_script_qa_gate
+
+    monkeypatch.setattr(cm, "CHANNEL_MEMORY_DIR", tmp_path / "channel_memory")
+    src = tmp_path / "src"
+    src.mkdir(parents=True)
+    (src / "script_demo.txt").write_text("Xin chào các bạn.", encoding="utf-8")
+
+    def fake_gen_json(self, role, prompt, **kwargs):
+        if role == "qa_critic":
+            if "Convert the most critical script flaw" in prompt:
+                return ({"rule": "Luôn mở đầu bằng tình huống đối thoại bất ngờ trong 4 dòng đầu."}, "groq:test")
+            return (
+                {
+                    "script_flaws": ["Mở đầu chào hỏi sáo rỗng", "Thiếu dấu ...", "Quá ngắn"],
+                    "hook_score": 8,
+                    "spoken_rhythm_score": 12,
+                    "rewritten_opening": "Khoan đã...",
+                },
+                "groq:test",
+            )
+        return (
+            {
+                "clarity_score": 18,
+                "structure_pacing_score": 15,
+                "clarity_notes": "Cần thêm ví dụ.",
+                "cut_merge_suggestions": [],
+            },
+            "openrouter:test",
+        )
+
+    monkeypatch.setattr("backend.services.llm_router.LLMRouter.generate_json", fake_gen_json)
+    report = run_script_qa_gate(
+        tmp_path,
+        "Demo",
+        settings={"groq_api_key": "gsk_x", "openrouter_api_key": "or_x"},
+        language="vi",
+        channel_profile="vi_short_edutainment",
+    )
+    assert report["needs_polish"] is True
+    assert len(report["new_rules_learned"]) == 1
+    assert report["new_rules_learned"][0].startswith("[Auto] ")

@@ -221,7 +221,7 @@ export const NewProjectView: React.FC<Props> = ({
     setError("");
     setLoadingIdeas(true);
     try {
-      const res = await api.generateTopics(promptText, nicheHint, videoLang);
+      const res = await api.generateTopics(promptText, nicheHint, videoLang, channelProfile);
       setIdeas(res.ideas || []);
     } catch (e: any) {
       setError(e.message || "Failed to generate topics");
@@ -591,18 +591,25 @@ export const NewProjectView: React.FC<Props> = ({
                 className="flex items-center justify-between gap-4 p-3.5 hover:bg-stone-50 dark:hover:bg-stone-800/40 transition-colors"
               >
                 <div className="min-w-0">
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
                     <span className="font-mono text-xs text-muted">0{idx + 1}</span>
                     <span className="text-sm font-medium text-ink dark:text-stone-100">
                       {idea.title}
                     </span>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-1.5 mt-1 pl-6">
                     <span className="px-2 py-0.5 text-[10px] font-medium rounded bg-stone-100 dark:bg-stone-800 text-muted border border-line dark:border-graphite-line">
-                      {idea.angle}
+                      {lang === "vi" ? "Góc khai thác:" : "Angle:"} {idea.angle}
                     </span>
+                    {idea.why_it_works && (
+                      <span className="px-2 py-0.5 text-[10px] font-medium rounded bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800">
+                        {idea.why_it_works}
+                      </span>
+                    )}
                   </div>
                   {idea.hook_preview && (
-                    <p className="text-xs text-muted mt-1 line-clamp-1 pl-6">
-                      “{idea.hook_preview}”
+                    <p className="text-xs text-muted mt-1 line-clamp-2 pl-6">
+                      <span className="font-semibold text-ink/80 dark:text-stone-300">Hook 5s: </span>“{idea.hook_preview}”
                     </p>
                   )}
                 </div>
