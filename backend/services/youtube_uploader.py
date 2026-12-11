@@ -292,26 +292,36 @@ def start_youtube_oauth_flow(
     class _Handler(http.server.BaseHTTPRequestHandler):
         def do_GET(self) -> None:  # noqa: N802
             parsed = urllib.parse.urlparse(self.path)
+            if parsed.path == "/favicon.ico":
+                self.send_response(204)
+                self.end_headers()
+                return
             qs = urllib.parse.parse_qs(parsed.query)
             if "code" in qs:
                 code_box["code"] = qs["code"][0]
                 body = "<h2>Ket noi YouTube thanh cong! Ban co the dong tab nay va quay lai Studio Render Video AI.</h2>"
-            else:
+                should_finish = True
+            elif "error" in qs:
                 err = html.escape(str(qs.get("error", ["unknown"])[0]))
                 code_box["error"] = err
                 body = f"<h2>Ket noi that bai: {err}</h2>"
+                should_finish = True
+            else:
+                body = "<h2>Dang cho xac nhan OAuth...</h2>"
+                should_finish = False
             self.send_response(200)
             self.send_header("Content-Type", "text/html; charset=utf-8")
             self.end_headers()
             self.wfile.write(body.encode("utf-8"))
-            done_ev.set()
+            if should_finish:
+                done_ev.set()
 
         def log_message(self, format: str, *args: Any) -> None:
             return
 
-    server = http.server.HTTPServer(("127.0.0.1", 0), _Handler)
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), _Handler)
     port = server.server_address[1]
-    redirect_uri = f"http://127.0.0.1:{port}"
+    redirect_uri = f"http://localhost:{port}/"
 
     srv_thread = threading.Thread(target=server.serve_forever, daemon=True)
     srv_thread.start()
