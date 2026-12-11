@@ -449,6 +449,33 @@ class PipelineOrchestrator:
                 if state.steps[step_id].status == StepStatus.WAITING_FLOW and stop_ev.is_set():
                     break
                 idx += 1
+
+            # Render TikTok Full (9:16) LAST after YouTube Main, Short, and QA/SEO are all ready
+            if (
+                not stop_ev.is_set()
+                and state.generate_tiktok
+                and state.steps["audit_meta"].status == StepStatus.PASSED
+                and (pdir / "out" / "output.mp4").exists()
+                and not (pdir / "out" / "tiktok_full.mp4").exists()
+            ):
+                self._append_log(state, "YouTube Main, Short & QA/SEO ready — rendering TikTok Full (9:16) last...")
+                try:
+                    tt_res = generate_tiktok_full_video(
+                        pdir,
+                        state.title,
+                        settings,
+                        log=lambda m: self._append_log(state, m),
+                    )
+                    with self._lock:
+                        sh_st = state.steps["shorts"]
+                        sh_st.metrics["tiktok_path"] = tt_res["tiktok_path"]
+                        sh_st.metrics["tiktok_duration_sec"] = tt_res["duration_sec"]
+                        sh_st.metrics["tiktok_metadata"] = tt_res.get("tiktok_metadata")
+                        if "+ TikTok Full" not in sh_st.message:
+                            sh_st.message = f"{sh_st.message} + TikTok Full"
+                    self.save_state(state)
+                except Exception as exc:  # noqa: BLE001
+                    self._append_log(state, f"[WARN] TikTok Full render failed (YouTube deliverables unaffected): {exc}")
         finally:
             state.is_running = False
             state.current_step = None
@@ -664,16 +691,8 @@ class PipelineOrchestrator:
 
             elif step_id == "shorts":
                 res = generate_promo_short(pdir, state.title, settings, log=log_fn, on_progress=prog_fn)
-                if state.generate_tiktok:
-                    tt_res = generate_tiktok_full_video(pdir, state.title, settings, log=log_fn)
-                    res["tiktok_path"] = tt_res["tiktok_path"]
-                    res["tiktok_duration_sec"] = tt_res["duration_sec"]
                 st.metrics = res
-                st.message = (
-                    f"9:16 Short ({res['start_sec']}s–{res['end_sec']}s) + TikTok Full"
-                    if state.generate_tiktok
-                    else f"9:16 Promo Short ({res['start_sec']}s–{res['end_sec']}s)"
-                )
+                st.message = f"9:16 Promo Short ({res['start_sec']}s–{res['end_sec']}s)"
                 st.status = StepStatus.PASSED
 
             elif step_id == "audit_meta":
