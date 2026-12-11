@@ -418,9 +418,33 @@ def api_generate_tiktok(slug: str) -> dict[str, Any]:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
+_yt_upload_jobs: dict[str, dict[str, Any]] = {}
+
+
+@app.get("/api/projects/{slug}/youtube/upload-status")
+def api_upload_to_youtube_status(slug: str) -> dict[str, Any]:
+    job = _yt_upload_jobs.get(slug)
+    if job:
+        return job
+    try:
+        out = orchestrator.project_dir(slug) / "out"
+        rec_path = out / "youtube_upload_result.json"
+        if rec_path.exists():
+            rec = json.loads(rec_path.read_text(encoding="utf-8"))
+            latest = rec.get("main") or rec.get("short")
+            return {"status": "idle", "progress": 0, "message": "", "result": latest, "records": rec}
+    except Exception:
+        pass
+    return {"status": "idle", "progress": 0, "message": ""}
+
+
 @app.post("/api/projects/{slug}/youtube/upload")
 def api_upload_to_youtube(slug: str, req: YouTubeUploadRequest) -> dict[str, Any]:
     try:
+        existing = _yt_upload_jobs.get(slug)
+        if existing and existing.get("status") == "running":
+            return existing
+
         state = orchestrator.load_state(slug)
         pdir = orchestrator.project_dir(slug)
         out = pdir / "out"
@@ -456,37 +480,66 @@ def api_upload_to_youtube(slug: str, req: YouTubeUploadRequest) -> dict[str, Any
                     thumb_path = thumbs[0]
             first_cmt = str(ym.get("pinned_comment") or "") if req.post_first_comment else None
 
-        res = upload_video_to_youtube(
-            video_path=video_path,
-            title=title,
-            description=desc,
-            tags=tags,
-            privacy_status=req.privacy_status,
-            publish_at_iso=req.publish_at,
-            thumbnail_path=thumb_path,
-            first_comment=first_cmt,
-            account_id=req.account_id,
-        )
+        if not video_path.exists():
+            raise FileNotFoundError(f"Video file not found: {video_path.name}")
 
-        # Auto-update checklist & state
-        chk = dict(state.publish_checklist or {})
-        if is_short:
-            chk["uploaded_short"] = True
-            if res.get("comment_posted"):
-                chk["comment_short"] = True
-        else:
-            chk["uploaded_main"] = True
-            state.uploaded_to_youtube = True
-            if res.get("comment_posted"):
-                chk["comment_youtube"] = True
-        state.publish_checklist = chk
-        orchestrator.save_state(state)
+        job: dict[str, Any] = {
+            "status": "running",
+            "progress": 2,
+            "message": "Đang khởi tạo upload lên YouTube...",
+            "target": "short" if is_short else "main",
+        }
+        _yt_upload_jobs[slug] = job
 
-        record_path = out / "youtube_upload_result.json"
-        existing_rec = json.loads(record_path.read_text(encoding="utf-8")) if record_path.exists() else {}
-        existing_rec["short" if is_short else "main"] = res
-        record_path.write_text(json.dumps(existing_rec, indent=2, ensure_ascii=False), encoding="utf-8")
-        return res
+        def _worker() -> None:
+            try:
+                def _on_prog(pct: int, msg: str) -> None:
+                    job["progress"] = pct
+                    job["message"] = msg
+
+                res = upload_video_to_youtube(
+                    video_path=video_path,
+                    title=title,
+                    description=desc,
+                    tags=tags,
+                    privacy_status=req.privacy_status,
+                    publish_at_iso=req.publish_at,
+                    thumbnail_path=thumb_path,
+                    first_comment=first_cmt,
+                    account_id=req.account_id,
+                    on_progress=_on_prog,
+                )
+
+                cur_state = orchestrator.load_state(slug)
+                chk = dict(cur_state.publish_checklist or {})
+                if is_short:
+                    chk["uploaded_short"] = True
+                    if res.get("comment_posted"):
+                        chk["comment_short"] = True
+                else:
+                    chk["uploaded_main"] = True
+                    cur_state.uploaded_to_youtube = True
+                    if res.get("comment_posted"):
+                        chk["comment_youtube"] = True
+                cur_state.publish_checklist = chk
+                orchestrator.save_state(cur_state)
+
+                record_path = out / "youtube_upload_result.json"
+                existing_rec = json.loads(record_path.read_text(encoding="utf-8")) if record_path.exists() else {}
+                existing_rec["short" if is_short else "main"] = res
+                record_path.write_text(json.dumps(existing_rec, indent=2, ensure_ascii=False), encoding="utf-8")
+
+                job["status"] = "done"
+                job["progress"] = 100
+                job["message"] = f"Upload hoàn tất: {res['url']}"
+                job["result"] = res
+            except Exception as exc:
+                job["status"] = "error"
+                job["message"] = str(exc)
+                job["error"] = str(exc)
+
+        threading.Thread(target=_worker, daemon=True).start()
+        return job
     except Exception as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 

@@ -119,6 +119,8 @@ export const ProjectWorkbench: React.FC<Props> = ({
   const [ytThumb, setYtThumb] = useState("");
   const [ytPostComment, setYtPostComment] = useState(true);
   const [ytUploading, setYtUploading] = useState(false);
+  const [ytProgress, setYtProgress] = useState(0);
+  const [ytProgressMsg, setYtProgressMsg] = useState("");
   const [ytResult, setYtResult] = useState<{
     url: string;
     studio_url: string;
@@ -139,6 +141,49 @@ export const ProjectWorkbench: React.FC<Props> = ({
       })
       .catch(() => {});
   }, []);
+
+  useEffect(() => {
+    setYtResult(null);
+    setYtErr("");
+    setYtUploading(false);
+    setYtProgress(0);
+    setYtProgressMsg("");
+    api
+      .getYouTubeUploadStatus(slug)
+      .then((st) => {
+        if (st.result) setYtResult(st.result);
+        if (st.status === "running") {
+          setYtUploading(true);
+          setYtProgress(st.progress || 5);
+          setYtProgressMsg(st.message || "");
+        } else if (st.status === "error" && st.error) {
+          setYtErr(st.error);
+        }
+      })
+      .catch(() => {});
+  }, [slug]);
+
+  useEffect(() => {
+    if (!ytUploading) return;
+    const id = setInterval(() => {
+      api
+        .getYouTubeUploadStatus(slug)
+        .then((st) => {
+          setYtProgress(st.progress || 0);
+          setYtProgressMsg(st.message || "");
+          if (st.status === "done") {
+            setYtUploading(false);
+            if (st.result) setYtResult(st.result);
+            onRefresh();
+          } else if (st.status === "error") {
+            setYtUploading(false);
+            setYtErr(st.error || st.message || "YouTube upload failed");
+          }
+        })
+        .catch(() => {});
+    }, 1500);
+    return () => clearInterval(id);
+  }, [ytUploading, slug]);
   const [syncingFlow, setSyncingFlow] = useState(false);
   const [copiedFolder, setCopiedFolder] = useState(false);
   const [showLogs, setShowLogs] = useState(true);
@@ -1000,12 +1045,14 @@ export const ProjectWorkbench: React.FC<Props> = ({
                     onClick={async () => {
                       setYtErr("");
                       setYtUploading(true);
+                      setYtProgress(2);
+                      setYtProgressMsg(lang === "vi" ? "Đang khởi tạo upload..." : "Starting upload...");
                       try {
                         const publishAtIso =
                           ytMode === "schedule" && ytScheduleLocal
                             ? new Date(ytScheduleLocal).toISOString()
                             : null;
-                        const res = await api.uploadToYouTube(slug, {
+                        const st = await api.uploadToYouTube(slug, {
                           account_id: ytAccountId,
                           target: ytTarget,
                           privacy_status: ytMode === "schedule" ? "private" : ytMode,
@@ -1013,11 +1060,18 @@ export const ProjectWorkbench: React.FC<Props> = ({
                           thumbnail_filename: ytThumb || null,
                           post_first_comment: ytPostComment,
                         });
-                        setYtResult(res);
-                        onRefresh();
+                        setYtProgress(st.progress || 5);
+                        setYtProgressMsg(st.message || "");
+                        if (st.status === "done") {
+                          setYtUploading(false);
+                          if (st.result) setYtResult(st.result);
+                          onRefresh();
+                        } else if (st.status === "error") {
+                          setYtUploading(false);
+                          setYtErr(st.message || "YouTube upload failed");
+                        }
                       } catch (e: any) {
                         setYtErr(e.message || "YouTube upload failed");
-                      } finally {
                         setYtUploading(false);
                       }
                     }}
@@ -1042,6 +1096,20 @@ export const ProjectWorkbench: React.FC<Props> = ({
                   </button>
                 </div>
               </div>
+              {ytUploading && (
+                <div className="space-y-1 pt-1">
+                  <div className="flex items-center justify-between text-[11px] text-muted">
+                    <span>{ytProgressMsg || (lang === "vi" ? "Đang tải lên YouTube..." : "Uploading to YouTube...")}</span>
+                    <span className="font-mono font-semibold text-ink dark:text-stone-200">{ytProgress}%</span>
+                  </div>
+                  <div className="w-full h-1.5 rounded-full bg-stone-200 dark:bg-stone-800 overflow-hidden">
+                    <div
+                      className="h-full bg-red-600 transition-all duration-300"
+                      style={{ width: `${Math.max(4, Math.min(100, ytProgress))}%` }}
+                    />
+                  </div>
+                </div>
+              )}
               {ytErr && <div className="text-xs text-red-600">{ytErr}</div>}
             </div>
 

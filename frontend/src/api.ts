@@ -68,6 +68,26 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ account_id: account_id || null }),
     }),
+  getYouTubeUploadStatus: (slug: string) =>
+    req<{
+      status: "idle" | "running" | "done" | "error";
+      progress: number;
+      message: string;
+      target?: string;
+      error?: string;
+      result?: {
+        video_id: string;
+        url: string;
+        studio_url: string;
+        privacy_status: string;
+        publish_at: string;
+        thumbnail_uploaded: boolean;
+        comment_posted: boolean;
+        account_id?: string;
+        account_name?: string;
+        channel_title?: string;
+      };
+    }>(`/api/projects/${slug}/youtube/upload-status`),
   uploadToYouTube: (
     slug: string,
     payload: {
@@ -80,16 +100,10 @@ export const api = {
     }
   ) =>
     req<{
-      video_id: string;
-      url: string;
-      studio_url: string;
-      privacy_status: string;
-      publish_at: string;
-      thumbnail_uploaded: boolean;
-      comment_posted: boolean;
-      account_id?: string;
-      account_name?: string;
-      channel_title?: string;
+      status: "running" | "done" | "error";
+      progress: number;
+      message: string;
+      result?: any;
     }>(`/api/projects/${slug}/youtube/upload`, {
       method: "POST",
       body: JSON.stringify(payload),
