@@ -974,6 +974,7 @@ def test_youtube_scheduled_upload_and_status(tmp_path: Path, monkeypatch):
     assert res["caption_uploaded"] is True
     assert res["comment_posted"] is True
     assert captured_meta["status"]["privacyStatus"] == "private"
+    assert captured_meta["status"]["publicStatsViewable"] is False
     assert captured_meta["snippet"]["defaultLanguage"] == "vi"
     assert captured_meta["snippet"]["defaultAudioLanguage"] == "vi"
     assert captured_meta["recordingDetails"]["locationDescription"] == "Vietnam"

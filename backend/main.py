@@ -517,11 +517,14 @@ def api_upload_to_youtube(slug: str, req: YouTubeUploadRequest) -> dict[str, Any
                     location_coords=loc_coords,
                     caption_path=srt_path,
                     caption_language=lang_code,
+                    public_stats_viewable=req.public_stats_viewable,
                     on_progress=_on_prog,
                 )
 
                 cur_state = orchestrator.load_state(slug)
                 chk = dict(cur_state.publish_checklist or {})
+                if req.publish_at:
+                    chk["waiting_schedule"] = True
                 if is_short:
                     chk["uploaded_short"] = True
                     if res.get("comment_posted"):

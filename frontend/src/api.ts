@@ -97,6 +97,7 @@ export const api = {
       publish_at?: string | null;
       thumbnail_filename?: string | null;
       post_first_comment?: boolean;
+      public_stats_viewable?: boolean;
     }
   ) =>
     req<{

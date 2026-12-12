@@ -118,6 +118,7 @@ export const ProjectWorkbench: React.FC<Props> = ({
   const [ytScheduleLocal, setYtScheduleLocal] = useState("");
   const [ytThumb, setYtThumb] = useState("");
   const [ytPostComment, setYtPostComment] = useState(true);
+  const [ytShowLikes, setYtShowLikes] = useState(false);
   const [ytUploading, setYtUploading] = useState(false);
   const [ytProgress, setYtProgress] = useState(0);
   const [ytProgressMsg, setYtProgressMsg] = useState("");
@@ -991,9 +992,29 @@ export const ProjectWorkbench: React.FC<Props> = ({
                   </select>
                 </div>
 
-                {ytMode === "schedule" ? (
-                  <div className="space-y-1">
-                    <label className="text-[11px] text-muted">{lang === "vi" ? "Ngày & giờ đăng" : "Publish Date/Time"}</label>
+                <div className="space-y-1">
+                  <label className="text-[11px] text-muted">Thumbnail</label>
+                  <select
+                    value={ytThumb}
+                    onChange={(e) => setYtThumb(e.target.value)}
+                    disabled={ytTarget === "short"}
+                    className="w-full px-2.5 py-1.5 text-xs rounded border border-line dark:border-graphite-line bg-paper dark:bg-graphite disabled:opacity-40"
+                  >
+                    <option value="__none__">
+                      {lang === "vi" ? "Không gửi (Mặc định YouTube)" : "None (YouTube Default)"}
+                    </option>
+                    <option value="">{lang === "vi" ? "Tự động (#01)" : "Auto (#01)"}</option>
+                    {(artifacts.thumbnails || []).map((tname) => (
+                      <option key={tname} value={tname}>
+                        {tname}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                {ytMode === "schedule" && (
+                  <div className="space-y-1 lg:col-span-2">
+                    <label className="text-[11px] text-muted">{lang === "vi" ? "Ngày & giờ hẹn đăng" : "Schedule Date/Time"}</label>
                     <input
                       type="datetime-local"
                       value={ytScheduleLocal}
@@ -1001,38 +1022,29 @@ export const ProjectWorkbench: React.FC<Props> = ({
                       className="w-full px-2 py-1.5 text-xs rounded border border-line dark:border-graphite-line bg-paper dark:bg-graphite"
                     />
                   </div>
-                ) : (
-                  <div className="space-y-1">
-                    <label className="text-[11px] text-muted">Thumbnail</label>
-                    <select
-                      value={ytThumb}
-                      onChange={(e) => setYtThumb(e.target.value)}
-                      disabled={ytTarget === "short"}
-                      className="w-full px-2.5 py-1.5 text-xs rounded border border-line dark:border-graphite-line bg-paper dark:bg-graphite disabled:opacity-40"
-                    >
-                      <option value="__none__">
-                        {lang === "vi" ? "Không gửi (Mặc định YouTube)" : "None (YouTube Default)"}
-                      </option>
-                      <option value="">{lang === "vi" ? "Tự động (#01)" : "Auto (#01)"}</option>
-                      {(artifacts.thumbnails || []).map((tname) => (
-                        <option key={tname} value={tname}>
-                          {tname}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
                 )}
 
-                <div className="flex items-center justify-between gap-2 pb-0.5">
-                  <label className="inline-flex items-center gap-1.5 text-xs text-ink dark:text-stone-200 cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={ytPostComment}
-                      onChange={(e) => setYtPostComment(e.target.checked)}
-                      className="rounded border-line accent-ink"
-                    />
-                    <span>{lang === "vi" ? "Bình luận đầu" : "1st comment"}</span>
-                  </label>
+                <div className={`flex flex-wrap items-center justify-between gap-2 pb-0.5 ${ytMode === "schedule" ? "lg:col-span-4" : ""}`}>
+                  <div className="flex items-center gap-3">
+                    <label className="inline-flex items-center gap-1.5 text-xs text-ink dark:text-stone-200 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={ytPostComment}
+                        onChange={(e) => setYtPostComment(e.target.checked)}
+                        className="rounded border-line accent-ink"
+                      />
+                      <span>{lang === "vi" ? "Bình luận đầu" : "1st comment"}</span>
+                    </label>
+                    <label className="inline-flex items-center gap-1.5 text-xs text-ink dark:text-stone-200 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={ytShowLikes}
+                        onChange={(e) => setYtShowLikes(e.target.checked)}
+                        className="rounded border-line accent-ink"
+                      />
+                      <span>{lang === "vi" ? "Hiện lượt thích" : "Show likes"}</span>
+                    </label>
+                  </div>
 
                   <button
                     type="button"
@@ -1059,6 +1071,7 @@ export const ProjectWorkbench: React.FC<Props> = ({
                           publish_at: publishAtIso,
                           thumbnail_filename: ytThumb || null,
                           post_first_comment: ytPostComment,
+                          public_stats_viewable: ytShowLikes,
                         });
                         setYtProgress(st.progress || 5);
                         setYtProgressMsg(st.message || "");

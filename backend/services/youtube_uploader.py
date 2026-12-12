@@ -471,6 +471,7 @@ def upload_video_to_youtube(
     location_coords: tuple[float, float] | None = None,
     caption_path: Path | None = None,
     caption_language: str | None = None,
+    public_stats_viewable: bool = False,
     on_progress: Callable[[int, str], None] | None = None,
 ) -> dict[str, Any]:
     """Resumable upload of MP4 to YouTube Data API v3 for a specific channel account."""
@@ -490,6 +491,7 @@ def upload_video_to_youtube(
     status_obj: dict[str, Any] = {
         "privacyStatus": eff_privacy,
         "selfDeclaredMadeForKids": False,
+        "publicStatsViewable": bool(public_stats_viewable),
     }
     if publish_at_iso:
         status_obj["publishAt"] = publish_at_iso
