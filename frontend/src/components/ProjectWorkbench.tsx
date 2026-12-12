@@ -52,6 +52,8 @@ interface Props {
   definitions: StepDefinition[];
   liveState: ProjectState | null;
   artifacts: ProjectArtifacts | null;
+  categories?: string[];
+  onCategoriesUpdated?: (cats: string[]) => void;
   onRefresh: () => void;
 }
 
@@ -97,9 +99,13 @@ export const ProjectWorkbench: React.FC<Props> = ({
   definitions,
   liveState,
   artifacts,
+  categories = [],
+  onCategoriesUpdated,
   onRefresh,
 }) => {
   const t = dict[lang];
+  const [creatingCat, setCreatingCat] = useState(false);
+  const [newCatName, setNewCatName] = useState("");
   const [selectedStep, setSelectedStep] = useState<string>("audit_meta");
   const [activeTab, setActiveTab] = useState<"review" | "seo" | "script" | "srt">("review");
   const [scriptDraft, setScriptDraft] = useState("");
@@ -437,6 +443,71 @@ export const ProjectWorkbench: React.FC<Props> = ({
                 api.setProjectStatus(slug, nextStatus).then(onRefresh)
               }
             />
+            {creatingCat ? (
+              <div className="inline-flex items-center gap-1">
+                <input
+                  type="text"
+                  value={newCatName}
+                  onChange={(e) => setNewCatName(e.target.value)}
+                  placeholder={lang === "vi" ? "Tên danh mục..." : "Category name..."}
+                  className="px-2 py-0.5 text-[11px] rounded border border-line dark:border-graphite-line bg-paper dark:bg-graphite w-28"
+                  autoFocus
+                />
+                <button
+                  type="button"
+                  onClick={async () => {
+                    const name = newCatName.trim();
+                    if (name) {
+                      const nextCats = await api.createCategory(name);
+                      onCategoriesUpdated?.(nextCats);
+                      await api.setProjectCategory(slug, name);
+                      onRefresh();
+                    }
+                    setNewCatName("");
+                    setCreatingCat(false);
+                  }}
+                  className="px-1.5 py-0.5 rounded bg-ink dark:bg-stone-100 text-white dark:text-ink text-[10px] font-medium"
+                >
+                  {lang === "vi" ? "Lưu" : "Save"}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setNewCatName("");
+                    setCreatingCat(false);
+                  }}
+                  className="px-1 text-[11px] text-muted hover:text-ink"
+                >
+                  ×
+                </button>
+              </div>
+            ) : (
+              <select
+                value={liveState.category || ""}
+                onChange={async (e) => {
+                  const val = e.target.value;
+                  if (val === "__new__") {
+                    setCreatingCat(true);
+                    return;
+                  }
+                  await api.setProjectCategory(slug, val);
+                  onRefresh();
+                }}
+                title={lang === "vi" ? "Gán danh mục cho dự án" : "Assign project category"}
+                className="px-2 py-0.5 text-[11px] rounded border border-violet-300/70 dark:border-violet-800 bg-violet-50/70 dark:bg-violet-950/40 text-violet-900 dark:text-violet-200 font-medium"
+              >
+                <option value="">{lang === "vi" ? "📁 Chưa phân loại" : "📁 Uncategorized"}</option>
+                {categories.map((c) => (
+                  <option key={c} value={c}>
+                    📁 {c}
+                  </option>
+                ))}
+                {liveState.category && !categories.includes(liveState.category) && (
+                  <option value={liveState.category}>📁 {liveState.category}</option>
+                )}
+                <option value="__new__">{lang === "vi" ? "+ Tạo danh mục mới..." : "+ New category..."}</option>
+              </select>
+            )}
             <span className="font-mono text-[11px] px-2 py-0.5 rounded bg-stone-100 dark:bg-stone-800 text-muted border border-line dark:border-graphite-line">
               project/{liveState.slug}
             </span>

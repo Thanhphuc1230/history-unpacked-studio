@@ -53,6 +53,7 @@ export interface ProjectState {
   uploaded_to_youtube?: boolean;
   uploaded_at?: string | null;
   project_status?: ProjectStatusKey | "";
+  category?: string;
   publish_checklist?: Record<string, boolean>;
   steps: Record<string, StepState>;
   logs: string[];
@@ -69,6 +70,7 @@ export interface ProjectSummary {
   current_step?: string | null;
   uploaded_to_youtube?: boolean;
   project_status?: ProjectStatusKey;
+  category?: string;
   language?: string;
   publish_checklist?: Record<string, boolean>;
   passed_steps: number;
@@ -260,6 +262,7 @@ export interface StudioSettings {
   youtube_channels?: YouTubeChannelAccount[];
   preferred_browser?: "coccoc" | "default" | "chrome" | "edge";
   custom_browser_path?: string;
+  project_categories?: string[];
   flow_url?: string;
   flow_accounts?: FlowAccountProfile[];
   tts_engine: "gemini_tts" | "vieneu_tts" | "edge_tts_pro";

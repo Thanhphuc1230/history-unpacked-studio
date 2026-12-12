@@ -54,6 +54,8 @@ from backend.models import (
     StepStatus,
     TestKeyRequest,
     OpenUrlRequest,
+    CategoryCreateRequest,
+    SetProjectCategoryRequest,
     FlowOpenProfileRequest,
     FlowStartAutoRequest,
     YouTubeChannelSaveRequest,
@@ -854,6 +856,51 @@ def api_set_uploaded(slug: str, req: SetUploadedRequest) -> dict[str, Any]:
 
 
 VALID_PROJECT_STATUSES = {"not_started", "pending", "in_progress", "in_review", "approved", "cancelled"}
+
+
+@app.get("/api/categories")
+def api_get_categories() -> list[str]:
+    s = load_settings()
+    cats = s.get("project_categories") or []
+    return [str(c).strip() for c in cats if str(c).strip()]
+
+
+@app.post("/api/categories")
+def api_create_category(req: CategoryCreateRequest) -> list[str]:
+    name = (req.name or "").strip()
+    if not name:
+        raise HTTPException(status_code=400, detail="Category name is required")
+    s = load_settings()
+    cats = [str(c).strip() for c in (s.get("project_categories") or []) if str(c).strip()]
+    if not any(c.lower() == name.lower() for c in cats):
+        cats.append(name)
+        save_settings({"project_categories": cats})
+    return cats
+
+
+@app.delete("/api/categories/{name}")
+def api_delete_category(name: str) -> list[str]:
+    target = (name or "").strip().lower()
+    s = load_settings()
+    cats = [str(c).strip() for c in (s.get("project_categories") or []) if str(c).strip()]
+    cats = [c for c in cats if c.lower() != target]
+    save_settings({"project_categories": cats})
+    return cats
+
+
+@app.put("/api/projects/{slug}/category")
+def api_set_project_category(slug: str, req: SetProjectCategoryRequest) -> dict[str, Any]:
+    state = orchestrator.load_state(slug)
+    cat = (req.category or "").strip()
+    state.category = cat
+    orchestrator.save_state(state)
+    if cat:
+        s = load_settings()
+        cats = [str(c).strip() for c in (s.get("project_categories") or []) if str(c).strip()]
+        if not any(c.lower() == cat.lower() for c in cats):
+            cats.append(cat)
+            save_settings({"project_categories": cats})
+    return {"slug": slug, "category": cat}
 
 
 @app.post("/api/projects/{slug}/status")

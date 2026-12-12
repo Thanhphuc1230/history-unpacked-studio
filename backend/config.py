@@ -93,6 +93,7 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     # Preferred external browser for OAuth & Studio links ("coccoc" | "default" | "chrome" | "edge")
     "preferred_browser": "coccoc",
     "custom_browser_path": "",
+    "project_categories": [],
     # Google Flow Multi-Profile Auto-Rotation
     "flow_url": "https://labs.google/fx/tools/flow",
     "flow_accounts": [],  # [{"browser": "chrome", "profile_dir": "Profile 3", "name": "...", "email": "...", "enabled": true}]

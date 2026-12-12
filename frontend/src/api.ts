@@ -244,6 +244,21 @@ export const api = {
       method: "PUT",
       body: JSON.stringify({ content }),
     }),
+  getCategories: () => req<string[]>("/api/categories"),
+  createCategory: (name: string) =>
+    req<string[]>("/api/categories", {
+      method: "POST",
+      body: JSON.stringify({ name }),
+    }),
+  deleteCategory: (name: string) =>
+    req<string[]>(`/api/categories/${encodeURIComponent(name)}`, {
+      method: "DELETE",
+    }),
+  setProjectCategory: (slug: string, category: string) =>
+    req<{ slug: string; category: string }>(`/api/projects/${slug}/category`, {
+      method: "PUT",
+      body: JSON.stringify({ category }),
+    }),
   getImagesStatus: (slug: string) =>
     req<import("./types").ImagesStatus>(`/api/projects/${slug}/images/status`),
   exportMissingPrompts: (slug: string) =>

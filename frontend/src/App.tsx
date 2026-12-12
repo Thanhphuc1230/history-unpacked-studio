@@ -33,6 +33,10 @@ export default function App() {
   const [selectedStatuses, setSelectedStatuses] = useState<ProjectStatusKey[]>([]);
   const [selectedLanguages, setSelectedLanguages] = useState<string[]>([]);
   const [selectedChecklist, setSelectedChecklist] = useState<string[]>([]);
+  const [selectedCategories, setSelectedCategories] = useState<string[]>([]);
+  const [categories, setCategories] = useState<string[]>([]);
+  const [newCatInput, setNewCatInput] = useState("");
+  const [sortBy, setSortBy] = useState<"updated_desc" | "stt_asc" | "stt_desc" | "abc_asc">("updated_desc");
   const [showFilterPopup, setShowFilterPopup] = useState(false);
   const [sidebarWidth, setSidebarWidth] = useState<number>(() => {
     try {
@@ -78,16 +82,18 @@ export default function App() {
   const t = dict[lang];
 
   const loadGlobal = useCallback(async () => {
-    const [h, projs, profs, setts] = await Promise.all([
+    const [h, projs, profs, setts, cats] = await Promise.all([
       api.health(),
       api.listProjects(),
       api.getProfiles(),
       api.getSettings(),
+      api.getCategories().catch(() => []),
     ]);
     setDefinitions(h.steps);
     setProjects(projs);
     setProfiles(profs);
     setSettings(setts);
+    setCategories(cats);
     setThemeMode(
       setts.theme === "dark" || setts.theme === "light" || setts.theme === "system"
         ? setts.theme
@@ -281,26 +287,37 @@ export default function App() {
               placeholder={lang === "vi" ? "Tìm #007 hoặc tên dự án..." : "Search #007 or title..."}
               className="flex-1 min-w-0 px-2.5 py-1 text-[11px] rounded border border-line dark:border-graphite-line bg-paper dark:bg-graphite text-ink dark:text-stone-100 focus:outline-none focus:ring-1 focus:ring-ink/30"
             />
+            <select
+              value={sortBy}
+              onChange={(e) => setSortBy(e.target.value as any)}
+              title={lang === "vi" ? "Sắp xếp danh sách" : "Sort projects"}
+              className="shrink-0 max-w-[92px] px-1.5 py-1 text-[10px] rounded border border-line dark:border-graphite-line bg-paper dark:bg-graphite text-ink dark:text-stone-200"
+            >
+              <option value="updated_desc">{lang === "vi" ? "Mới nhất" : "Updated"}</option>
+              <option value="stt_asc">{lang === "vi" ? "STT ↑" : "STT ↑"}</option>
+              <option value="stt_desc">{lang === "vi" ? "STT ↓" : "STT ↓"}</option>
+              <option value="abc_asc">{lang === "vi" ? "A → Z" : "A → Z"}</option>
+            </select>
             <button
               type="button"
               onClick={() => setShowFilterPopup((v) => !v)}
-              title={lang === "vi" ? "Lọc theo trạng thái & checklist" : "Filter by status & checklist"}
+              title={lang === "vi" ? "Lọc theo danh mục, trạng thái & checklist" : "Filter by category, status & checklist"}
               className={`shrink-0 relative p-1.5 rounded border transition-colors ${
-                selectedStatuses.length + selectedLanguages.length + selectedChecklist.length > 0
+                selectedStatuses.length + selectedLanguages.length + selectedChecklist.length + selectedCategories.length > 0
                   ? "border-ink dark:border-stone-200 bg-ink dark:bg-stone-100 text-white dark:text-ink"
                   : "border-line dark:border-graphite-line bg-paper dark:bg-graphite text-muted hover:text-ink dark:hover:text-white"
               }`}
             >
               <SlidersHorizontal className="w-3.5 h-3.5" />
-              {selectedStatuses.length + selectedLanguages.length + selectedChecklist.length > 0 && (
+              {selectedStatuses.length + selectedLanguages.length + selectedChecklist.length + selectedCategories.length > 0 && (
                 <span className="absolute -top-1.5 -right-1.5 min-w-[14px] h-[14px] px-0.5 rounded-full bg-accent text-white text-[9px] font-bold flex items-center justify-center">
-                  {selectedStatuses.length + selectedLanguages.length + selectedChecklist.length}
+                  {selectedStatuses.length + selectedLanguages.length + selectedChecklist.length + selectedCategories.length}
                 </span>
               )}
             </button>
 
             {showFilterPopup && (
-              <div className="absolute right-0 top-full mt-1.5 w-64 z-50 rounded-lg border border-line dark:border-graphite-line bg-surface dark:bg-graphite-surface shadow-lg p-3 space-y-2.5">
+              <div className="absolute right-0 top-full mt-1.5 w-64 z-50 rounded-lg border border-line dark:border-graphite-line bg-surface dark:bg-graphite-surface shadow-lg p-3 space-y-2.5 max-h-[75vh] overflow-y-auto">
                 <div className="flex items-center justify-between">
                   <span className="text-[11px] font-semibold text-ink dark:text-stone-100">
                     {lang === "vi" ? "Lọc dự án (chọn nhiều)" : "Filter Projects"}
@@ -311,11 +328,80 @@ export default function App() {
                       setSelectedStatuses([]);
                       setSelectedLanguages([]);
                       setSelectedChecklist([]);
+                      setSelectedCategories([]);
                     }}
                     className="text-[10px] text-accent hover:underline"
                   >
                     {lang === "vi" ? "Tất cả" : "Reset"}
                   </button>
+                </div>
+
+                {/* Categories Filter & Quick Create */}
+                <div className="space-y-1.5 pb-2 border-b border-line dark:border-graphite-line">
+                  <div className="text-[10px] uppercase tracking-wider text-muted font-semibold">
+                    {lang === "vi" ? "Danh mục" : "Categories"}
+                  </div>
+                  {categories.length > 0 ? (
+                    <div className="space-y-1 max-h-24 overflow-y-auto">
+                      {categories.map((cat) => {
+                        const checked = selectedCategories.includes(cat);
+                        return (
+                          <div key={cat} className="flex items-center justify-between gap-1">
+                            <label className="flex items-center gap-1.5 text-[11px] text-ink dark:text-stone-200 cursor-pointer min-w-0">
+                              <input
+                                type="checkbox"
+                                checked={checked}
+                                onChange={() =>
+                                  setSelectedCategories((prev) =>
+                                    checked ? prev.filter((x) => x !== cat) : [...prev, cat]
+                                  )
+                                }
+                                className="rounded border-line accent-ink"
+                              />
+                              <span className="truncate">{cat}</span>
+                            </label>
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                const next = await api.deleteCategory(cat);
+                                setCategories(next);
+                                setSelectedCategories((prev) => prev.filter((x) => x !== cat));
+                              }}
+                              title={lang === "vi" ? "Xóa danh mục" : "Delete category"}
+                              className="text-[10px] text-muted hover:text-red-500 px-1"
+                            >
+                              ×
+                            </button>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  ) : (
+                    <div className="text-[10px] text-muted italic">
+                      {lang === "vi" ? "Chưa có danh mục nào" : "No categories yet"}
+                    </div>
+                  )}
+                  <div className="flex items-center gap-1 pt-0.5">
+                    <input
+                      type="text"
+                      value={newCatInput}
+                      onChange={(e) => setNewCatInput(e.target.value)}
+                      placeholder={lang === "vi" ? "Tên danh mục mới..." : "New category..."}
+                      className="flex-1 min-w-0 px-2 py-1 text-[10px] rounded border border-line dark:border-graphite-line bg-paper dark:bg-graphite"
+                    />
+                    <button
+                      type="button"
+                      disabled={!newCatInput.trim()}
+                      onClick={async () => {
+                        const next = await api.createCategory(newCatInput.trim());
+                        setCategories(next);
+                        setNewCatInput("");
+                      }}
+                      className="px-2 py-1 rounded bg-ink dark:bg-stone-100 text-white dark:text-ink text-[10px] font-medium disabled:opacity-40"
+                    >
+                      +
+                    </button>
+                  </div>
                 </div>
 
                 <div className="space-y-1">
@@ -452,13 +538,32 @@ export default function App() {
               ) {
                 return false;
               }
+              if (
+                selectedCategories.length > 0 &&
+                !selectedCategories.includes(p.category || "")
+              ) {
+                return false;
+              }
               const q = searchQuery.trim().toLowerCase();
               if (!q) return true;
               return (
                 p.title.toLowerCase().includes(q) ||
                 p.slug.toLowerCase().includes(q) ||
-                (p.number_label || "").toLowerCase().includes(q)
+                (p.number_label || "").toLowerCase().includes(q) ||
+                (p.category || "").toLowerCase().includes(q)
               );
+            })
+            .sort((a, b) => {
+              if (sortBy === "stt_asc") {
+                return (a.number ?? 999999) - (b.number ?? 999999);
+              }
+              if (sortBy === "stt_desc") {
+                return (b.number ?? 0) - (a.number ?? 0);
+              }
+              if (sortBy === "abc_asc") {
+                return a.title.localeCompare(b.title, "vi", { sensitivity: "base" });
+              }
+              return (b.updated_at || "").localeCompare(a.updated_at || "");
             })
             .map((p, idx) => {
               const active = view === "project" && activeSlug === p.slug;
@@ -503,7 +608,14 @@ export default function App() {
                     </span>
                   </div>
                   <div className="flex items-center justify-between gap-2 mt-1">
-                    <div className="text-[10px] font-mono text-muted truncate">{p.slug}</div>
+                    <div className="flex items-center gap-1.5 min-w-0">
+                      {p.category && (
+                        <span className="shrink-0 px-1.5 py-0.2 rounded bg-violet-100 text-violet-800 dark:bg-violet-950/60 dark:text-violet-300 text-[9px] font-medium truncate max-w-[90px]">
+                          {p.category}
+                        </span>
+                      )}
+                      <div className="text-[10px] font-mono text-muted truncate">{p.slug}</div>
+                    </div>
                     <StatusPill status={p.project_status} lang={lang} compact />
                   </div>
                 </button>
@@ -570,7 +682,12 @@ export default function App() {
             definitions={definitions}
             liveState={projectState}
             artifacts={artifacts}
-            onRefresh={() => loadProject(activeSlug)}
+            categories={categories}
+            onCategoriesUpdated={setCategories}
+            onRefresh={() => {
+              loadProject(activeSlug);
+              api.listProjects().then(setProjects);
+            }}
           />
         )}
 

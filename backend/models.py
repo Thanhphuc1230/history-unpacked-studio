@@ -63,6 +63,7 @@ class ProjectState(BaseModel):
     uploaded_to_youtube: bool = False
     uploaded_at: str | None = None
     project_status: str = ""  # "not_started" | "pending" | "in_progress" | "in_review" | "approved" | "cancelled"
+    category: str = ""
     publish_checklist: dict[str, bool] = Field(default_factory=dict)
     steps: dict[str, StepState] = Field(default_factory=dict)
     logs: list[str] = Field(default_factory=list)
@@ -189,6 +190,14 @@ class YouTubeUploadRequest(BaseModel):
 
 class OpenUrlRequest(BaseModel):
     url: str
+
+
+class SetProjectCategoryRequest(BaseModel):
+    category: str = ""
+
+
+class CategoryCreateRequest(BaseModel):
+    name: str
 
 
 class FlowOpenProfileRequest(BaseModel):
