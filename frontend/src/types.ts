@@ -226,6 +226,14 @@ export interface YouTubeStatus {
   channel_id: string;
 }
 
+export interface FlowAccountProfile {
+  browser: "chrome" | "coccoc" | "edge";
+  profile_dir: string;
+  name: string;
+  email?: string;
+  enabled?: boolean;
+}
+
 export interface StudioSettings {
   ai_provider: "gemini" | "openai_compat" | "anthropic" | "cli_agent";
   gemini_api_key: string;
@@ -252,6 +260,8 @@ export interface StudioSettings {
   youtube_channels?: YouTubeChannelAccount[];
   preferred_browser?: "coccoc" | "default" | "chrome" | "edge";
   custom_browser_path?: string;
+  flow_url?: string;
+  flow_accounts?: FlowAccountProfile[];
   tts_engine: "gemini_tts" | "vieneu_tts" | "edge_tts_pro";
   gemini_tts_model: string;
   gemini_tts_voice: string;

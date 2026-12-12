@@ -36,6 +36,35 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ url }),
     }),
+  getFlowProfiles: (browser = "chrome") =>
+    req<import("./types").FlowAccountProfile[]>(
+      `/api/flow/profiles?browser=${encodeURIComponent(browser)}`
+    ),
+  openFlowProfile: (browser: string, profile_dir: string, url = "") =>
+    req<{ ok: boolean; browser: string; profile_dir: string }>("/api/flow/open-profile", {
+      method: "POST",
+      body: JSON.stringify({ browser, profile_dir, url }),
+    }),
+  getFlowAutoStatus: (slug: string) =>
+    req<{
+      status: string;
+      slug?: string;
+      message?: string;
+      total?: number;
+      active_profile?: { name?: string; email?: string; profile_dir?: string; browser?: string };
+      limited_profiles?: string[];
+    }>(`/api/projects/${slug}/flow/auto-status`),
+  startFlowAuto: (slug: string, payload?: { browser?: string; profile_dir?: string; auto_build?: boolean }) =>
+    req<{
+      status: string;
+      slug: string;
+      message: string;
+      total: number;
+      active_profile?: { name?: string; email?: string; profile_dir?: string; browser?: string };
+    }>(`/api/projects/${slug}/flow/start-auto`, {
+      method: "POST",
+      body: JSON.stringify(payload || { auto_build: true }),
+    }),
   getYouTubeStatus: () =>
     req<import("./types").YouTubeStatus>("/api/youtube/status"),
   saveYouTubeChannel: (payload: {

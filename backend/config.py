@@ -93,6 +93,9 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     # Preferred external browser for OAuth & Studio links ("coccoc" | "default" | "chrome" | "edge")
     "preferred_browser": "coccoc",
     "custom_browser_path": "",
+    # Google Flow Multi-Profile Auto-Rotation
+    "flow_url": "https://labs.google/fx/tools/flow",
+    "flow_accounts": [],  # [{"browser": "chrome", "profile_dir": "Profile 3", "name": "...", "email": "...", "enabled": true}]
     # Expressive Voice Studio
     "tts_engine": "gemini_tts",  # "gemini_tts" | "vieneu_tts" | "edge_tts_pro"
     "gemini_tts_model": "gemini-3.8-flash-tts",

@@ -189,3 +189,15 @@ class YouTubeUploadRequest(BaseModel):
 
 class OpenUrlRequest(BaseModel):
     url: str
+
+
+class FlowOpenProfileRequest(BaseModel):
+    browser: str = "chrome"
+    profile_dir: str = "Default"
+    url: str = ""
+
+
+class FlowStartAutoRequest(BaseModel):
+    browser: str | None = None
+    profile_dir: str | None = None
+    auto_build: bool = True

@@ -210,6 +210,13 @@ export const ProjectWorkbench: React.FC<Props> = ({
   const [suppFolder, setSuppFolder] = useState("");
   const [flowActionMsg, setFlowActionMsg] = useState("");
   const [busyFlowAction, setBusyFlowAction] = useState(false);
+  const [flowProfiles, setFlowProfiles] = useState<import("../types").FlowAccountProfile[]>([]);
+  const [selectedFlowProfile, setSelectedFlowProfile] = useState<string>("");
+  const [flowAutoStatus, setFlowAutoStatus] = useState<{
+    status: string;
+    message?: string;
+    active_profile?: { name?: string; email?: string; profile_dir?: string; browser?: string };
+  } | null>(null);
   const prevStepStatusesRef = useRef<Record<string, string>>({});
   const logEndRef = useRef<HTMLDivElement>(null);
 
@@ -230,6 +237,43 @@ export const ProjectWorkbench: React.FC<Props> = ({
     setFlowActionMsg("");
     api.getImagesStatus(slug).then(setImgStatus).catch(() => setImgStatus(null));
   }, [slug, liveState?.updated_at]);
+
+  useEffect(() => {
+    api
+      .getSettings()
+      .then((s) => {
+        const enabled = (s.flow_accounts || []).filter((a) => a.enabled !== false);
+        if (enabled.length > 0) {
+          setFlowProfiles(enabled);
+          setSelectedFlowProfile((prev) => prev || enabled[0].profile_dir);
+        } else {
+          api.getFlowProfiles("chrome").then((list) => {
+            setFlowProfiles(list);
+            if (list.length > 0) setSelectedFlowProfile((prev) => prev || list[0].profile_dir);
+          });
+        }
+      })
+      .catch(() => {});
+  }, []);
+
+  useEffect(() => {
+    api.getFlowAutoStatus(slug).then(setFlowAutoStatus).catch(() => {});
+  }, [slug]);
+
+  useEffect(() => {
+    const st = flowAutoStatus?.status;
+    if (st !== "pending" && st !== "running" && st !== "switching") return;
+    const id = setInterval(() => {
+      api
+        .getFlowAutoStatus(slug)
+        .then((res) => {
+          setFlowAutoStatus(res);
+          if (res.status === "done") onRefresh();
+        })
+        .catch(() => {});
+    }, 2500);
+    return () => clearInterval(id);
+  }, [flowAutoStatus?.status, slug]);
 
   // Play gentle completion chime when Stage 5 -> waiting_flow or Stage 9 -> passed
   useEffect(() => {
@@ -705,6 +749,37 @@ export const ProjectWorkbench: React.FC<Props> = ({
                 </p>
               </div>
               <div className="flex flex-wrap items-center gap-2">
+                {flowProfiles.length > 0 && (
+                  <select
+                    value={selectedFlowProfile}
+                    onChange={(e) => setSelectedFlowProfile(e.target.value)}
+                    className="px-2.5 py-1.5 text-xs rounded-md border border-line dark:border-graphite-line bg-paper dark:bg-graphite text-ink dark:text-stone-200 max-w-[210px]"
+                    title={lang === "vi" ? "Chọn Chrome Profile / Gmail mở Google Flow" : "Select Chrome Profile"}
+                  >
+                    {flowProfiles.map((p) => (
+                      <option key={`${p.browser}:${p.profile_dir}`} value={p.profile_dir}>
+                        {p.name}
+                        {p.email ? ` (${p.email})` : ""}
+                      </option>
+                    ))}
+                  </select>
+                )}
+                <button
+                  type="button"
+                  onClick={async () => {
+                    const prof = flowProfiles.find((p) => p.profile_dir === selectedFlowProfile);
+                    const res = await api.startFlowAuto(slug, {
+                      browser: prof?.browser || "chrome",
+                      profile_dir: selectedFlowProfile || undefined,
+                      auto_build: true,
+                    });
+                    setFlowAutoStatus(res);
+                  }}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-sky-600 text-white text-xs font-medium hover:bg-sky-700"
+                >
+                  <Play className="w-3.5 h-3.5" />
+                  {lang === "vi" ? "Chạy Flow Tự Động" : "Auto-Run Flow"}
+                </button>
                 {artifacts.flow_queue_path && (
                   <a
                     href={`/api/projects/${slug}/media/flow_queue`}
@@ -731,6 +806,11 @@ export const ProjectWorkbench: React.FC<Props> = ({
                   {t.syncAndBuildNow}
                 </button>
               </div>
+              {flowAutoStatus && flowAutoStatus.status !== "idle" && (
+                <div className="w-full text-[11px] px-2.5 py-1.5 rounded bg-sky-50 dark:bg-sky-950/40 border border-sky-200 dark:border-sky-900 text-sky-800 dark:text-sky-200">
+                  <b>Google Flow Auto:</b> {flowAutoStatus.message || flowAutoStatus.status}
+                </div>
+              )}
             </div>
 
             {/* Smart Missing-Image Recovery & Thumbnail Gallery Controls */}

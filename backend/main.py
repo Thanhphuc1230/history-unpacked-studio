@@ -54,6 +54,8 @@ from backend.models import (
     StepStatus,
     TestKeyRequest,
     OpenUrlRequest,
+    FlowOpenProfileRequest,
+    FlowStartAutoRequest,
     YouTubeChannelSaveRequest,
     YouTubeConnectRequest,
     YouTubeDisconnectRequest,
@@ -66,7 +68,11 @@ from backend.pipeline.step_script_qa import apply_rewritten_opening, run_script_
 from backend.pipeline.step_shorts import generate_tiktok_full_video
 from backend.pipeline.step_topics import generate_topic_ideas
 from backend.services.llm_router import test_provider_key
-from backend.services.browser_helper import open_url_in_preferred_browser
+from backend.services.browser_helper import (
+    discover_browser_profiles,
+    open_url_in_browser_profile,
+    open_url_in_preferred_browser,
+)
 from backend.services.youtube_uploader import (
     delete_youtube_channel,
     disconnect_youtube,
@@ -162,6 +168,160 @@ def api_open_url(req: OpenUrlRequest) -> dict[str, Any]:
     if not (url.startswith("http://") or url.startswith("https://")):
         raise HTTPException(status_code=400, detail="Only http/https URLs are allowed.")
     return open_url_in_preferred_browser(url)
+
+
+_flow_bridge_job: dict[str, Any] = {"status": "idle"}
+
+
+@app.get("/api/flow/profiles")
+def api_flow_profiles(browser: str = "chrome") -> list[dict[str, str]]:
+    return discover_browser_profiles(browser)
+
+
+@app.post("/api/flow/open-profile")
+def api_flow_open_profile(req: FlowOpenProfileRequest) -> dict[str, Any]:
+    s = load_settings()
+    target_url = (req.url or "").strip() or str(s.get("flow_url") or "https://labs.google/fx/tools/flow")
+    return open_url_in_browser_profile(target_url, browser=req.browser, profile_dir=req.profile_dir)
+
+
+@app.get("/api/flow/pending-job")
+def api_flow_pending_job() -> dict[str, Any]:
+    return _flow_bridge_job
+
+
+@app.post("/api/flow/job-ack")
+def api_flow_job_ack(payload: dict[str, Any] | None = None) -> dict[str, Any]:
+    if _flow_bridge_job.get("status") in ("pending", "switching"):
+        _flow_bridge_job["status"] = "running"
+        prof = _flow_bridge_job.get("active_profile") or {}
+        _flow_bridge_job["message"] = f"Đang chạy trên {prof.get('name') or prof.get('profile_dir') or 'Chrome'}..."
+    return {"ok": True, "job": _flow_bridge_job}
+
+
+@app.post("/api/flow/report-limit")
+def api_flow_report_limit(payload: dict[str, Any]) -> dict[str, Any]:
+    global _flow_bridge_job
+    remaining = payload.get("remaining_prompts") or []
+    cur_prof = payload.get("profile_dir") or (_flow_bridge_job.get("active_profile") or {}).get("profile_dir") or ""
+    limited = list(_flow_bridge_job.get("limited_profiles") or [])
+    if cur_prof and cur_prof not in limited:
+        limited.append(cur_prof)
+    _flow_bridge_job["limited_profiles"] = limited
+    if isinstance(remaining, list) and remaining:
+        _flow_bridge_job["prompts"] = remaining
+
+    s = load_settings()
+    accounts = [a for a in (s.get("flow_accounts") or []) if isinstance(a, dict) and a.get("enabled", True)]
+    next_acc = next((a for a in accounts if a.get("profile_dir") not in limited), None)
+    if not next_acc:
+        _flow_bridge_job["status"] = "paused_limit"
+        _flow_bridge_job["message"] = "Tất cả tài khoản Google Flow đã chạm limit. Hãy thêm profile khác hoặc đợi hồi quota."
+        return {"switched": False, "job": _flow_bridge_job}
+
+    _flow_bridge_job["active_profile"] = next_acc
+    _flow_bridge_job["status"] = "switching"
+    _flow_bridge_job["message"] = f"Profile '{cur_prof}' bị limit -> đang chuyển sang '{next_acc.get('name') or next_acc.get('profile_dir')}'..."
+    flow_url = str(s.get("flow_url") or "https://labs.google/fx/tools/flow")
+    open_url_in_browser_profile(
+        flow_url,
+        browser=str(next_acc.get("browser") or "chrome"),
+        profile_dir=str(next_acc.get("profile_dir") or "Default"),
+    )
+    return {"switched": True, "next_profile": next_acc, "job": _flow_bridge_job}
+
+
+@app.post("/api/flow/complete-job")
+def api_flow_complete_job(payload: dict[str, Any] | None = None) -> dict[str, Any]:
+    slug = str((payload or {}).get("slug") or _flow_bridge_job.get("slug") or "")
+    _flow_bridge_job["status"] = "done"
+    _flow_bridge_job["message"] = "Đã tải xong toàn bộ ảnh từ Google Flow!"
+    if slug:
+        try:
+            api_sync_flow(slug, ImportFlowImagesRequest())
+        except Exception:
+            pass
+    return {"ok": True, "job": _flow_bridge_job}
+
+
+@app.get("/api/projects/{slug}/flow/auto-status")
+def api_project_flow_auto_status(slug: str) -> dict[str, Any]:
+    if _flow_bridge_job.get("slug") == slug:
+        return _flow_bridge_job
+    return {"status": "idle", "slug": slug}
+
+
+@app.post("/api/projects/{slug}/flow/start-auto")
+def api_project_flow_start_auto(slug: str, req: FlowStartAutoRequest | None = None) -> dict[str, Any]:
+    global _flow_bridge_job
+    state = orchestrator.load_state(slug)
+    pdir = orchestrator.project_dir(slug)
+    pr_files = sorted((pdir / "src").glob("image_prompts*.txt"))
+    if not pr_files:
+        raise HTTPException(status_code=400, detail="Chưa có file image_prompts_*.txt (cần chạy xong Stage 5 trước).")
+
+    # Parse prompt lines with serial numbers (skip [THUMB01/02] or include all)
+    raw_text = pr_files[0].read_text(encoding="utf-8")
+    parsed_prompts: list[dict[str, Any]] = []
+    import re as _re
+    for line in raw_text.splitlines():
+        line_s = line.strip()
+        if not line_s:
+            continue
+        m = _re.match(r"^\[(\d{2}):(\d{2})\]\s*(.+)$", line_s)
+        if m:
+            parsed_prompts.append({"serial": len(parsed_prompts) + 1, "prompt": m.group(3).strip()})
+    if not parsed_prompts:
+        raise HTTPException(status_code=400, detail="Không tìm thấy prompt ảnh nào trong file image_prompts.")
+
+    # Filter out prompts whose serial already exists in Downloads/<folder> or src/image/
+    existing_serials: set[int] = set()
+    img_dir = pdir / "src" / "image"
+    dl_dir = Path(load_settings().get("flow_downloads_dir") or (Path.home() / "Downloads")) / (state.flow_folder_name or slug)
+    for folder in (img_dir, dl_dir):
+        if folder.exists():
+            for f in folder.iterdir():
+                if f.is_file():
+                    sm = _re.match(r"^(\d{3,})[-_]", f.name)
+                    if sm:
+                        existing_serials.add(int(sm.group(1)))
+    pending_prompts = [p for p in parsed_prompts if p["serial"] not in existing_serials]
+    if not pending_prompts:
+        pending_prompts = parsed_prompts
+
+    s = load_settings()
+    accounts = [a for a in (s.get("flow_accounts") or []) if isinstance(a, dict) and a.get("enabled", True)]
+    chosen_prof = None
+    if req and req.profile_dir:
+        chosen_prof = next(
+            (a for a in accounts if a.get("profile_dir") == req.profile_dir),
+            {"browser": req.browser or "chrome", "profile_dir": req.profile_dir, "name": req.profile_dir},
+        )
+    elif accounts:
+        chosen_prof = accounts[0]
+    else:
+        discovered = discover_browser_profiles("chrome")
+        chosen_prof = discovered[0] if discovered else {"browser": "chrome", "profile_dir": "Default", "name": "Default"}
+
+    _flow_bridge_job = {
+        "slug": slug,
+        "folder_name": state.flow_folder_name or slug,
+        "prompts": pending_prompts,
+        "total": len(pending_prompts),
+        "active_profile": chosen_prof,
+        "limited_profiles": [],
+        "auto_build": bool(req.auto_build) if req else True,
+        "status": "pending",
+        "message": f"Đã mở {chosen_prof.get('name') or chosen_prof.get('profile_dir')} -> chờ h2dev_flow nhận {len(pending_prompts)} prompts...",
+    }
+
+    flow_url = str(s.get("flow_url") or "https://labs.google/fx/tools/flow")
+    open_url_in_browser_profile(
+        flow_url,
+        browser=str(chosen_prof.get("browser") or "chrome"),
+        profile_dir=str(chosen_prof.get("profile_dir") or "Default"),
+    )
+    return _flow_bridge_job
 
 
 @app.get("/api/youtube/status")

@@ -83,7 +83,10 @@ export const SettingsView: React.FC<Props> = ({ lang, settings, onSaved }) => {
   const [newYtName, setNewYtName] = useState("");
   const [newYtClientId, setNewYtClientId] = useState("");
   const [newYtClientSecret, setNewYtClientSecret] = useState("");
-  const [activeTab, setActiveTab] = useState<"general" | "ai" | "voice" | "youtube" | "memory">("general");
+  const [scanBrowser, setScanBrowser] = useState<"chrome" | "coccoc" | "edge">("chrome");
+  const [scannedProfiles, setScannedProfiles] = useState<import("../types").FlowAccountProfile[]>([]);
+  const [scanningProfiles, setScanningProfiles] = useState(false);
+  const [activeTab, setActiveTab] = useState<"general" | "ai" | "voice" | "youtube" | "flow" | "memory">("general");
 
   useEffect(() => {
     api.getYouTubeStatus().then(setYtStatus).catch(() => {});
@@ -165,7 +168,7 @@ export const SettingsView: React.FC<Props> = ({ lang, settings, onSaved }) => {
   };
 
   const navItems: {
-    id: "general" | "ai" | "voice" | "youtube" | "memory";
+    id: "general" | "ai" | "voice" | "youtube" | "flow" | "memory";
     labelVi: string;
     labelEn: string;
     icon: React.ReactNode;
@@ -193,6 +196,12 @@ export const SettingsView: React.FC<Props> = ({ lang, settings, onSaved }) => {
       labelVi: "Kênh YouTube",
       labelEn: "YouTube Channels",
       icon: <Youtube className="w-4 h-4 shrink-0 text-red-500" />,
+    },
+    {
+      id: "flow",
+      labelVi: "Google Flow (Gmail)",
+      labelEn: "Google Flow Profiles",
+      icon: <Globe className="w-4 h-4 shrink-0 text-sky-500" />,
     },
     {
       id: "memory",
@@ -1233,6 +1242,136 @@ export const SettingsView: React.FC<Props> = ({ lang, settings, onSaved }) => {
             </button>
           </div>
         </div>
+      </div>
+          )}
+
+          {activeTab === "flow" && (
+      <div className="bg-surface dark:bg-graphite-surface border border-line dark:border-graphite-line rounded-lg p-5 space-y-4">
+        <div>
+          <div className="text-xs font-semibold uppercase tracking-wider text-muted">
+            {activeLang === "vi"
+              ? "Google Flow — Xoay vòng nhiều Profile Trình duyệt / Gmail"
+              : "Google Flow — Multi-Profile Browser / Gmail Rotation"}
+          </div>
+          <p className="text-[11px] text-muted mt-0.5">
+            {activeLang === "vi"
+              ? "Quét các Profile Chrome/Cốc Cốc/Edge trên máy. Khi chạy Google Flow bị limit, app sẽ tự mở Profile Gmail tiếp theo để tạo ảnh tiếp."
+              : "Scan local Chrome/CocCoc/Edge profiles. If Google Flow hits a limit, the app auto-switches to the next enabled profile."}
+          </p>
+        </div>
+
+        <div className="space-y-1">
+          <label className="text-xs font-medium">Google Flow URL</label>
+          <input
+            type="text"
+            value={form.flow_url || "https://labs.google/fx/tools/flow"}
+            onChange={(e) => setForm({ ...form, flow_url: e.target.value })}
+            placeholder="https://labs.google/fx/tools/flow"
+            className="w-full px-3 py-1.5 text-xs font-mono rounded-md border border-line dark:border-graphite-line bg-paper dark:bg-graphite"
+          />
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <select
+            value={scanBrowser}
+            onChange={(e) => setScanBrowser(e.target.value as any)}
+            className="px-2.5 py-1.5 text-xs rounded-md border border-line dark:border-graphite-line bg-paper dark:bg-graphite"
+          >
+            <option value="chrome">Google Chrome</option>
+            <option value="coccoc">Cốc Cốc</option>
+            <option value="edge">Microsoft Edge</option>
+          </select>
+          <button
+            type="button"
+            disabled={scanningProfiles}
+            onClick={async () => {
+              setScanningProfiles(true);
+              try {
+                const list = await api.getFlowProfiles(scanBrowser);
+                setScannedProfiles(list);
+                const existing = form.flow_accounts || [];
+                const merged = [...existing];
+                for (const p of list) {
+                  if (!merged.some((m) => m.browser === p.browser && m.profile_dir === p.profile_dir)) {
+                    merged.push({ ...p, enabled: true });
+                  }
+                }
+                setForm({ ...form, flow_accounts: merged });
+              } finally {
+                setScanningProfiles(false);
+              }
+            }}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-ink dark:bg-stone-100 text-white dark:text-ink text-xs font-medium hover:opacity-90 disabled:opacity-50"
+          >
+            {scanningProfiles && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+            {activeLang === "vi" ? "Quét & Thêm Profile trên máy" : "Scan & Import Browser Profiles"}
+          </button>
+        </div>
+
+        <div className="space-y-2">
+          {(form.flow_accounts || []).length === 0 ? (
+            <div className="text-xs text-muted italic py-2">
+              {activeLang === "vi"
+                ? "Chưa có profile nào. Bấm 'Quét & Thêm Profile trên máy' để nạp các tab Chrome của bạn."
+                : "No profiles added yet. Click Scan & Import Browser Profiles above."}
+            </div>
+          ) : (
+            (form.flow_accounts || []).map((acc, idx) => (
+              <div
+                key={`${acc.browser}:${acc.profile_dir}`}
+                className="flex flex-wrap items-center justify-between gap-2 p-2.5 rounded-md border border-line dark:border-graphite-line bg-paper dark:bg-graphite"
+              >
+                <label className="flex items-center gap-2.5 cursor-pointer min-w-0">
+                  <input
+                    type="checkbox"
+                    checked={acc.enabled !== false}
+                    onChange={(e) => {
+                      const next = [...(form.flow_accounts || [])];
+                      next[idx] = { ...acc, enabled: e.target.checked };
+                      setForm({ ...form, flow_accounts: next });
+                    }}
+                    className="rounded border-line accent-ink"
+                  />
+                  <div className="min-w-0">
+                    <div className="text-xs font-semibold text-ink dark:text-stone-100 truncate">
+                      {acc.name}{" "}
+                      <span className="text-[10px] font-mono text-muted">
+                        ({acc.browser} · {acc.profile_dir})
+                      </span>
+                    </div>
+                    {acc.email && <div className="text-[11px] text-muted truncate">{acc.email}</div>}
+                  </div>
+                </label>
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      api.openFlowProfile(acc.browser, acc.profile_dir, form.flow_url || "")
+                    }
+                    className="px-2.5 py-1 rounded border border-line dark:border-graphite-line text-[11px] font-medium hover:bg-muted/10"
+                  >
+                    {activeLang === "vi" ? "Mở Flow" : "Open Flow"}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const next = (form.flow_accounts || []).filter((_, i) => i !== idx);
+                      setForm({ ...form, flow_accounts: next });
+                    }}
+                    className="px-2 py-1 rounded border border-line dark:border-graphite-line text-[11px] text-muted hover:text-red-600"
+                  >
+                    {activeLang === "vi" ? "Xóa" : "Remove"}
+                  </button>
+                </div>
+              </div>
+            ))
+          )}
+        </div>
+        {scannedProfiles.length > 0 && (
+          <div className="text-[11px] text-emerald-600 dark:text-emerald-400">
+            ✓ Đã quét thấy {scannedProfiles.length} profile ({scanBrowser}) — nhớ bấm <b>Lưu Cài đặt</b> ở góc trên phải.
+          </div>
+        )}
       </div>
           )}
         </div>
