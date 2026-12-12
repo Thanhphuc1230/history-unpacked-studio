@@ -1218,9 +1218,10 @@ if FRONTEND_DIST.exists():
 
 
 def _pick_free_port(preferred: int = 8765) -> int:
-    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
-        if s.connect_ex(("127.0.0.1", preferred)) != 0:
-            return preferred
+    for cand in (preferred, preferred + 1, preferred + 2, preferred + 3, preferred + 4):
+        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+            if s.connect_ex(("127.0.0.1", cand)) != 0:
+                return cand
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
         s.bind(("127.0.0.1", 0))
         return int(s.getsockname()[1])
