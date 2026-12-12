@@ -207,10 +207,27 @@ def api_flow_job_ack(payload: dict[str, Any] | None = None) -> dict[str, Any]:
 def api_flow_report_limit(payload: dict[str, Any]) -> dict[str, Any]:
     global _flow_bridge_job
     remaining = payload.get("remaining_prompts") or []
+    slug_val = str(payload.get("slug") or _flow_bridge_job.get("slug") or "")
+    folder_val = str(payload.get("folder_name") or _flow_bridge_job.get("folder_name") or slug_val)
     cur_prof = payload.get("profile_dir") or (_flow_bridge_job.get("active_profile") or {}).get("profile_dir") or ""
+    if _flow_bridge_job.get("status") == "idle":
+        _flow_bridge_job = {
+            "slug": slug_val,
+            "folder_name": folder_val,
+            "prompts": remaining,
+            "total": len(remaining),
+            "limited_profiles": [],
+            "auto_build": True,
+        }
     limited = list(_flow_bridge_job.get("limited_profiles") or [])
     if cur_prof and cur_prof not in limited:
         limited.append(cur_prof)
+    elif not cur_prof:
+        # If manual run didn't know active profile_dir, skip the first enabled profile
+        s0 = load_settings()
+        accs0 = [a for a in (s0.get("flow_accounts") or []) if isinstance(a, dict) and a.get("enabled", True)]
+        if accs0 and accs0[0].get("profile_dir") not in limited:
+            limited.append(accs0[0]["profile_dir"])
     _flow_bridge_job["limited_profiles"] = limited
     if isinstance(remaining, list) and remaining:
         _flow_bridge_job["prompts"] = remaining
