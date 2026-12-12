@@ -350,6 +350,8 @@ TIMESTAMPS TO ILLUSTRATE:
             opening_context=f"OPENING:\n{opening_context}\n\nCORE SCRIPT BEATS:\n{topic_samples}",
             title=title,
             language=language,
+            visual_style=visual_style,
+            series_char_lock=str(series_data.get("characters_lock") or ""),
             log=log,
         )
         all_futures = dict(batch_futures)
@@ -406,11 +408,71 @@ def _generate_thumbnail_prompts(
     opening_context: str,
     title: str = "",
     language: str = "en",
+    visual_style: str = "2d_doodle",
+    series_char_lock: str = "",
     log: Callable[[str], None] | None = None,
 ) -> list[str]:
     """Generate 4 distinct high-CTR YouTube Thumbnail options prefixed [THUMB01] through [THUMB04]."""
     if log:
-        log("[Stage 5] Generating 4 high-CTR YouTube Thumbnail options ([THUMB01]–[THUMB04])...")
+        log(f"[Stage 5] Generating 4 high-CTR YouTube Thumbnail options ([THUMB01]–[THUMB04], style={visual_style})...")
+
+    if visual_style == "3d_animation":
+        eff_anchor = STYLE_ANCHOR_3D
+        eff_lock = STYLE_LOCK_3D_VI if language == "vi" else STYLE_LOCK_3D
+        char_block = (
+            f"Use ONLY the exact 3D characters from the story below (NEVER draw any 2D stick-figure or red spiky hair):\n{series_char_lock}"
+            if series_char_lock
+            else "Use expressive 3D stylized Pixar-inspired characters matching the story (NEVER draw any 2D stick-figure or red spiky hair)."
+        )
+        lang_hint = "1–3 SHORT VIETNAMESE ALL-CAPS WORDS" if language == "vi" else "1–3 SHORT ENGLISH ALL-CAPS WORDS"
+        thumb_prompt = f"""Based on the 3D SERIES EPISODE TITLE and SCRIPT CONTEXT below, write EXACTLY 4 distinct high-CTR 3D animated YouTube Thumbnail prompts for Google Flow.
+
+CRITICAL RULES:
+- ALL 4 thumbnails MUST match the exact story, setting, and characters of "{title or 'the episode'}".
+- {char_block}
+- Draw cinematic 3D Pixar-style drama moments (e.g. spilled coffee on black suit in bright lobby, close-up tense gaze at a golden star hairpin, dramatic contract reveal, shocked reaction) with CLEAN OPEN UPPER SPACE for massive bold yellow text ({lang_hint}).
+- Single continuous 16:9 widescreen frame (NEVER a 2x2 grid or split panels). Keep bottom-right corner clean.
+- Start each line with `[THUMB01] ` .. `[THUMB04] {eff_anchor} high-impact 3D animated movie thumbnail with clean open upper space for bold text, ...`
+- End each line with `{eff_lock}`
+- Output ONLY the 4 lines, no markdown fences, no commentary.
+
+EPISODE TITLE: {title}
+SCRIPT CONTEXT:
+{opening_context}"""
+        try:
+            raw = client.generate_text(
+                thumb_prompt,
+                system_instruction=system_instruction,
+                temperature=0.7,
+                high_quality=False,
+                use_cache=True,
+            )
+            raw = re.sub(r"^```[a-zA-Z]*\s*", "", raw.strip())
+            raw = re.sub(r"\s*```$", "", raw)
+            out_3d: list[str] = []
+            for tag in ("THUMB01", "THUMB02", "THUMB03", "THUMB04"):
+                matched = next(
+                    (l.strip() for l in raw.splitlines() if l.strip().upper().startswith(f"[{tag}]")),
+                    None,
+                )
+                if matched:
+                    body = re.sub(r"^\[THUMB\d{2}\]\s*", "", matched, flags=re.IGNORECASE).strip()
+                    if not body.lower().startswith("3d stylized"):
+                        body = f"{eff_anchor} high-impact 3D animated movie thumbnail with clean open upper space for bold text, {body}"
+                    if "high-end 3d animated series frame" not in body.lower():
+                        body = body.rstrip("., ") + f", {eff_lock}"
+                    out_3d.append(f"[{tag}] {body}")
+            if len(out_3d) == 4:
+                return out_3d
+        except Exception:
+            pass
+        t1, t2, t3, t4 = ("HỢP ĐỒNG LẠ?", "VỢ THỬ 3 THÁNG", "BÍ MẬT GÌ?", "ĐỔ CÀ PHÊ!") if language == "vi" else ("SECRET DEAL?", "WAIT WHAT?", "WHO IS SHE?", "SHOCKING!")
+        return [
+            f"[THUMB01] {eff_anchor} high-impact 3D animated movie thumbnail with clean open upper space for bold text, dramatic close-up of the main characters in a gleaming modern lobby, large bold yellow ALL-CAPS text at top center reading \"{t1}\", {eff_lock}",
+            f"[THUMB02] {eff_anchor} high-impact 3D animated movie thumbnail with clean open upper space for bold text, shocked main character holding a thick contract document in soft evening apartment lighting, large bold yellow ALL-CAPS text at top center reading \"{t2}\", {eff_lock}",
+            f"[THUMB03] {eff_anchor} high-impact 3D animated movie thumbnail with clean open upper space for bold text, tense close-up on a signature golden star accessory and dramatic gaze, large bold yellow ALL-CAPS text at top center reading \"{t3}\", {eff_lock}",
+            f"[THUMB04] {eff_anchor} high-impact 3D animated movie thumbnail with clean open upper space for bold text, comedic panic moment in a bright modern office lobby, large bold yellow ALL-CAPS text at top center reading \"{t4}\", {eff_lock}",
+        ]
 
     eff_lock = (
         "chalk-white paper circular heads, minimalist stick-figure doodle proportions, thin black ink stick limbs, "
