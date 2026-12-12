@@ -44,34 +44,34 @@ def apply_chinese_character_names(text: str) -> str:
 
 _FIXED_3D_LOCKS: dict[str, str] = {
     "tô niệm": (
-        "Tô Niệm (23yo slender East Asian woman, realistic human proportions, delicate oval face, natural porcelain skin texture, "
-        "expressive dark almond eyes, long silky dark brown hair ALWAYS tied in a neat high ponytail with soft side bangs, "
+        "Tô Niệm (23yo slender East Asian woman, photorealistic MetaHuman 3D face with fine skin pores and subsurface scattering, "
+        "natural wet-sheen dark almond eyes, individually rendered silky dark brown hair ALWAYS tied in a neat high ponytail with soft side bangs, "
         "a small gold star-shaped hairpin clipped on her left bangs, wearing a crisp off-white #FAF8F5 collared silk blouse "
         "with a subtle coral-orange #E86A58 ribbon tie and tailored navy blue #1E3A5F high-waisted skirt)"
     ),
     "lục cẩn thần": (
-        "Lục Cẩn Thần (29yo tall broad-shouldered East Asian CEO, chiseled jawline, realistic human skin texture, sharp neat eyebrows, "
-        "parted short black hair, wearing a tailored charcoal-black #18181B three-piece suit, crisp light-gray #9CA3AF dress shirt, "
-        "deep blue #1D4ED8 silk tie, silver cufflinks, and a square black-leather wristwatch on his left wrist)"
+        "Lục Cẩn Thần (29yo tall broad-shouldered East Asian CEO, photorealistic MetaHuman 3D face with chiseled jawline and natural skin pores, "
+        "sharp realistic eyebrows, wet-sheen dark eyes, parted short black hair with individual strands, wearing a tailored charcoal-black #18181B three-piece wool suit, "
+        "crisp light-gray #9CA3AF dress shirt, deep blue #1D4ED8 silk tie, silver cufflinks, and a square black-leather wristwatch on his left wrist)"
     ),
     "lâm nhược vy": (
-        "Lâm Nhược Vy (27yo tall East Asian woman, realistic human proportions, sharp glamorous features, long wavy dark hair past shoulders, "
-        "wine-red #991B1B lipstick, teardrop pearl earrings, wearing a sleek wine-red #991B1B tailored blazer over black #111827 sheath dress)"
+        "Lâm Nhược Vy (27yo tall East Asian woman, photorealistic MetaHuman 3D face with natural skin texture and sharp glamorous features, "
+        "long wavy dark hair past shoulders, wine-red #991B1B lipstick, teardrop pearl earrings, wearing a sleek wine-red #991B1B tailored blazer over black #111827 sheath dress)"
     ),
     "lục tử hiên": (
-        "Lục Tử Hiên (28yo slim East Asian man, realistic human proportions, soft parted bangs, thin gold-rimmed glasses, "
-        "wearing a smoky-gray #4B5563 suit, crisp white #FFFFFF shirt, and moss-green #065F46 tie)"
+        "Lục Tử Hiên (28yo slim East Asian man, photorealistic MetaHuman 3D face with natural skin pores, soft parted bangs, thin gold-rimmed glasses, "
+        "wearing a smoky-gray #4B5563 tailored suit, crisp white #FFFFFF shirt, and moss-green #065F46 tie)"
     ),
     "lục lão phu nhân": (
-        "Lục Lão Phu Nhân (72yo dignified petite East Asian matriarch, realistic human proportions, silver-streaked hair in a neat high bun, "
-        "pearl necklace and golden apricot-blossom brooch, wearing a deep plum #581C87 silk coat over cream #FEF3C7 collar)"
+        "Lục Lão Phu Nhân (72yo dignified petite East Asian matriarch, photorealistic MetaHuman 3D face with natural age lines and skin pores, "
+        "silver-streaked hair in a neat high bun, pearl necklace and golden apricot-blossom brooch, wearing a deep plum #581C87 silk coat over cream #FEF3C7 collar)"
     ),
     "hạ tinh": (
-        "Hạ Tinh (24yo lively East Asian woman, realistic human proportions, short neat bob haircut, single wireless earbud in one ear, "
-        "wearing a mint-green #34D399 blazer over dark charcoal #1F2937 top)"
+        "Hạ Tinh (24yo lively East Asian woman, photorealistic MetaHuman 3D face with natural skin pores, short neat bob haircut, "
+        "single wireless earbud in one ear, wearing a mint-green #34D399 blazer over dark charcoal #1F2937 top)"
     ),
     "trần mặc": (
-        "Trần Mặc (30yo neat East Asian male assistant, realistic human proportions, short tidy black hair, "
+        "Trần Mặc (30yo neat East Asian male assistant, photorealistic MetaHuman 3D face with natural skin pores, short tidy black hair, "
         "wearing a slate-gray #374151 suit, white #F9FAFB shirt, gray-striped tie, holding a sleek tablet under his arm)"
     ),
 }

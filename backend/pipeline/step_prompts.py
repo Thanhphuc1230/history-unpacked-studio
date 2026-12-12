@@ -14,19 +14,24 @@ from backend.providers.h2dev_bridge import export_h2dev_flow_queue
 from backend.providers.token_optimizer import distill_master_prompt
 
 STYLE_ANCHOR_3D = (
-    "High-end semi-realistic 3D CGI animation in Unreal Engine 5 Chinese 3D donghua style, "
-    "realistic human facial proportions, fine natural skin texture and detailed hair strands, cinematic volumetric lighting,"
+    "Hyper-realistic Unreal Engine 5 MetaHuman 3D CGI render, lifelike East Asian human characters, "
+    "photorealistic skin pores with subsurface scattering, natural wet corneal eye reflections, "
+    "individually rendered hair strands, realistic fabric weave, ARRI Alexa 35mm cinematic lighting,"
 )
 STYLE_LOCK_3D = (
-    "consistent hyper-detailed 3D CGI character design, realistic East Asian facial features, natural human proportions, "
-    "detailed fabric weave, no 2D cartoon, no chibi, no big-eyed Pixar cartoon, one single continuous scene filling the entire frame, "
-    "not a grid, not a 2x2 layout, 16:9 widescreen, 8K Unreal Engine 5 Chinese 3D drama frame."
+    "consistent photorealistic 3D MetaHuman character design, lifelike East Asian facial features, "
+    "natural human anatomy and proportions, hyper-detailed skin texture and clothing folds, "
+    "no 2D cartoon, no anime, no chibi, no stylized Pixar cartoon, no plastic skin, "
+    "one single continuous scene filling the entire frame, not a grid, not a 2x2 layout, "
+    "16:9 widescreen, 8K Unreal Engine 5 MetaHuman 3D cinema frame."
 )
 STYLE_LOCK_3D_VI = (
-    "consistent hyper-detailed 3D CGI character design, realistic East Asian facial features, natural human proportions, "
-    "detailed fabric weave, only the specified Vietnamese text appears, all other signs blank, no English text, "
-    "no 2D cartoon, no chibi, no big-eyed Pixar cartoon, one single continuous scene filling the entire frame, "
-    "not a grid, not a 2x2 layout, 16:9 widescreen, 8K Unreal Engine 5 Chinese 3D drama frame."
+    "consistent photorealistic 3D MetaHuman character design, lifelike East Asian facial features, "
+    "natural human anatomy and proportions, hyper-detailed skin texture and clothing folds, "
+    "only the specified Vietnamese text appears, all other signs blank, no English text, "
+    "no 2D cartoon, no anime, no chibi, no stylized Pixar cartoon, no plastic skin, "
+    "one single continuous scene filling the entire frame, not a grid, not a 2x2 layout, "
+    "16:9 widescreen, 8K Unreal Engine 5 MetaHuman 3D cinema frame."
 )
 
 STYLE_ANCHOR = (
@@ -90,9 +95,9 @@ def _normalize_prompt_line(
 
     if visual_style == "3d_animation":
         lock_3d = STYLE_LOCK_3D_VI if language == "vi" else STYLE_LOCK_3D
-        if not desc.lower().startswith("high-end semi-realistic 3d"):
+        if not desc.lower().startswith("hyper-realistic unreal engine 5 metahuman"):
             desc = f"{STYLE_ANCHOR_3D} {desc}"
-        if "8k unreal engine 5 chinese 3d drama frame" not in desc.lower():
+        if "8k unreal engine 5 metahuman 3d cinema frame" not in desc.lower():
             desc = desc.rstrip("., ") + f", {lock_3d}"
         return f"[{ts}] {desc}"
 
@@ -226,7 +231,7 @@ def generate_all_image_prompts(
             eff_anchor = STYLE_ANCHOR_3D
             eff_lock = STYLE_LOCK_3D_VI if language == "vi" else STYLE_LOCK_3D
             vi_text_rule = (
-                "\n- 3D SERIES CINEMATIC VISUAL RULE: Translate every SCENE CUE / narration beat into a vivid 3D Pixar-style animated film still in English, "
+                "\n- 3D SERIES CINEMATIC VISUAL RULE: Translate every SCENE CUE / narration beat into a vivid hyper-realistic Unreal Engine 5 MetaHuman 3D cinema still in English (lifelike human faces, pores, subsurface skin scattering, real-world lighting — NEVER cartoon/Pixar), "
                 "keeping exact camera framing (close-up, medium shot, wide shot), lighting (bright office, cozy evening apartment, dramatic spotlight), "
                 "and every named character's signature traits from the Character Lock. "
                 + (
@@ -420,19 +425,19 @@ def _generate_thumbnail_prompts(
         eff_anchor = STYLE_ANCHOR_3D
         eff_lock = STYLE_LOCK_3D_VI if language == "vi" else STYLE_LOCK_3D
         char_block = (
-            f"Use ONLY the exact 3D characters from the story below (NEVER draw any 2D stick-figure or red spiky hair):\n{series_char_lock}"
+            f"Use ONLY the exact photorealistic 3D MetaHuman characters from the story below (NEVER draw any 2D stick-figure, anime, or stylized Pixar cartoon):\n{series_char_lock}"
             if series_char_lock
-            else "Use expressive 3D stylized Pixar-inspired characters matching the story (NEVER draw any 2D stick-figure or red spiky hair)."
+            else "Use lifelike photorealistic 3D MetaHuman characters matching the story (NEVER draw any 2D stick-figure, anime, or stylized Pixar cartoon)."
         )
         lang_hint = "1–3 SHORT VIETNAMESE ALL-CAPS WORDS" if language == "vi" else "1–3 SHORT ENGLISH ALL-CAPS WORDS"
-        thumb_prompt = f"""Based on the 3D SERIES EPISODE TITLE and SCRIPT CONTEXT below, write EXACTLY 4 distinct high-CTR 3D animated YouTube Thumbnail prompts for Google Flow.
+        thumb_prompt = f"""Based on the 3D SERIES EPISODE TITLE and SCRIPT CONTEXT below, write EXACTLY 4 distinct high-CTR hyper-realistic 3D cinema YouTube Thumbnail prompts for Google Flow.
 
 CRITICAL RULES:
 - ALL 4 thumbnails MUST match the exact story, setting, and characters of "{title or 'the episode'}".
 - {char_block}
-- Draw cinematic 3D Pixar-style drama moments (e.g. spilled coffee on black suit in bright lobby, close-up tense gaze at a golden star hairpin, dramatic contract reveal, shocked reaction) with CLEAN OPEN UPPER SPACE for massive bold yellow text ({lang_hint}).
+- Draw cinematic hyper-realistic Unreal Engine 5 MetaHuman 3D drama moments (e.g. spilled coffee on black suit in bright lobby, close-up tense gaze at a golden star hairpin, dramatic contract reveal, shocked reaction) with CLEAN OPEN UPPER SPACE for massive bold yellow text ({lang_hint}).
 - Single continuous 16:9 widescreen frame (NEVER a 2x2 grid or split panels). Keep bottom-right corner clean.
-- Start each line with `[THUMB01] ` .. `[THUMB04] {eff_anchor} high-impact 3D animated movie thumbnail with clean open upper space for bold text, ...`
+- Start each line with `[THUMB01] ` .. `[THUMB04] {eff_anchor} high-impact photorealistic 3D drama thumbnail with clean open upper space for bold text, ...`
 - End each line with `{eff_lock}`
 - Output ONLY the 4 lines, no markdown fences, no commentary.
 
@@ -457,9 +462,9 @@ SCRIPT CONTEXT:
                 )
                 if matched:
                     body = re.sub(r"^\[THUMB\d{2}\]\s*", "", matched, flags=re.IGNORECASE).strip()
-                    if not body.lower().startswith("high-end semi-realistic 3d"):
-                        body = f"{eff_anchor} high-impact semi-realistic 3D CGI drama thumbnail with clean open upper space for bold text, {body}"
-                    if "8k unreal engine 5 chinese 3d drama frame" not in body.lower():
+                    if not body.lower().startswith("hyper-realistic unreal engine 5 metahuman"):
+                        body = f"{eff_anchor} high-impact photorealistic 3D drama thumbnail with clean open upper space for bold text, {body}"
+                    if "8k unreal engine 5 metahuman 3d cinema frame" not in body.lower():
                         body = body.rstrip("., ") + f", {eff_lock}"
                     out_3d.append(f"[{tag}] {body}")
             if len(out_3d) == 4:
@@ -468,10 +473,10 @@ SCRIPT CONTEXT:
             pass
         t1, t2, t3, t4 = ("HỢP ĐỒNG LẠ?", "VỢ THỬ 3 THÁNG", "BÍ MẬT GÌ?", "ĐỔ CÀ PHÊ!") if language == "vi" else ("SECRET DEAL?", "WAIT WHAT?", "WHO IS SHE?", "SHOCKING!")
         return [
-            f"[THUMB01] {eff_anchor} high-impact 3D animated movie thumbnail with clean open upper space for bold text, dramatic close-up of the main characters in a gleaming modern lobby, large bold yellow ALL-CAPS text at top center reading \"{t1}\", {eff_lock}",
-            f"[THUMB02] {eff_anchor} high-impact 3D animated movie thumbnail with clean open upper space for bold text, shocked main character holding a thick contract document in soft evening apartment lighting, large bold yellow ALL-CAPS text at top center reading \"{t2}\", {eff_lock}",
-            f"[THUMB03] {eff_anchor} high-impact 3D animated movie thumbnail with clean open upper space for bold text, tense close-up on a signature golden star accessory and dramatic gaze, large bold yellow ALL-CAPS text at top center reading \"{t3}\", {eff_lock}",
-            f"[THUMB04] {eff_anchor} high-impact 3D animated movie thumbnail with clean open upper space for bold text, comedic panic moment in a bright modern office lobby, large bold yellow ALL-CAPS text at top center reading \"{t4}\", {eff_lock}",
+            f"[THUMB01] {eff_anchor} high-impact photorealistic 3D drama thumbnail with clean open upper space for bold text, dramatic close-up of the main characters in a gleaming modern lobby, large bold yellow ALL-CAPS text at top center reading \"{t1}\", {eff_lock}",
+            f"[THUMB02] {eff_anchor} high-impact photorealistic 3D drama thumbnail with clean open upper space for bold text, shocked main character holding a thick contract document in soft evening apartment lighting, large bold yellow ALL-CAPS text at top center reading \"{t2}\", {eff_lock}",
+            f"[THUMB03] {eff_anchor} high-impact photorealistic 3D drama thumbnail with clean open upper space for bold text, tense close-up on a signature golden star accessory and dramatic gaze, large bold yellow ALL-CAPS text at top center reading \"{t3}\", {eff_lock}",
+            f"[THUMB04] {eff_anchor} high-impact photorealistic 3D drama thumbnail with clean open upper space for bold text, comedic panic moment in a bright modern office lobby, large bold yellow ALL-CAPS text at top center reading \"{t4}\", {eff_lock}",
         ]
 
     eff_lock = (
