@@ -340,8 +340,8 @@ Return ONLY valid JSON with:
 - "end_sec": number (end second, between 32 and 58 seconds after start_sec, <= {video_duration:.1f})
 - "headline": punchy 4-7 word top banner text for the 9:16 Short (no hashtags)
 - "short_title": viral YouTube Shorts title (< 65 chars, include #shorts)
-- "short_description": 2-line curiosity teaser pointing viewers to the full video + 6 relevant hashtags
-- "pinned_comment": Ultra-short, casual FIRST COMMENT to pin under the Short. STRICT: ONE short sentence only (<= 14 words, e.g. "Full video's linked right below." or "Bản đầy đủ mình gắn ở dưới nha."), 0 or max 1 subtle emoji, NO AI clichés.
+- "short_description": 2-line curiosity teaser pointing viewers to the full video + 6 relevant hashtags (0 emojis)
+- "pinned_comment": Ultra-short, casual FIRST COMMENT to pin under the Short. STRICT: ONE short sentence only (<= 14 words, e.g. "Full video's linked right below." or "Bản đầy đủ mình gắn ở dưới nha."), 0 emojis / 0 icons (plain text only), NO AI clichés.
 - "reason": 1 sentence explaining why this clip hooks viewers"""
 
         res = client.generate_json(prompt, temperature=0.5, high_quality=False)
@@ -491,6 +491,7 @@ def generate_promo_short(
         # Full-width 1080x608 art centered on matching warm cream sketchbook canvas (#F5F1E6) with crisp 4px dark frame
         # + gentle 4% breathing zoom (never clips edge text!) + optional appended spoken CTA tail
         tpad_expr = f",tpad=stop_mode=clone:stop_duration={cta_tail_dur:.2f}" if cta_tail_dur > 0 else ""
+        total_short_dur = max(1.0, dur + cta_tail_dur)
         enc_args = _get_best_short_encoder()
 
         if cta_tail_dur > 0 and cta_mp3.exists():
@@ -499,7 +500,9 @@ def generate_promo_short(
                 f"zoompan=z='1+0.03*(0.5-0.5*cos(PI*in/180))':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d=1:s=1064x600:fps=30,"
                 f"pad=1072:608:4:4:color=#1E1E1E,"
                 f"pad=1080:1920:4:580:color=#F5F1E6{tpad_expr},"
-                f"ass='{ass_escaped}'[vout];"
+                f"ass='{ass_escaped}'[vbase];"
+                f"color=c=#F5A623:s=1080x8:r=30:d={total_short_dur:.2f},format=yuva420p[pbar];"
+                f"[vbase][pbar]overlay=x='-w+w*min(1\\,t/{total_short_dur:.2f})':y=0:shortest=1[vout];"
                 f"[0:a]aformat=sample_rates=48000:channel_layouts=stereo[a0];"
                 f"anullsrc=r=48000:cl=stereo:d=0.30[asil];"
                 f"[1:a]aformat=sample_rates=48000:channel_layouts=stereo,volume=1.15[a1];"
@@ -546,7 +549,9 @@ def generate_promo_short(
                 f"zoompan=z='1+0.03*(0.5-0.5*cos(PI*in/180))':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d=1:s=1064x600:fps=30,"
                 f"pad=1072:608:4:4:color=#1E1E1E,"
                 f"pad=1080:1920:4:580:color=#F5F1E6,"
-                f"ass='{ass_escaped}'[vout]"
+                f"ass='{ass_escaped}'[vbase];"
+                f"color=c=#F5A623:s=1080x8:r=30:d={total_short_dur:.2f},format=yuva420p[pbar];"
+                f"[vbase][pbar]overlay=x='-w+w*min(1\\,t/{total_short_dur:.2f})':y=0:shortest=1[vout]"
             )
             cmd = [
                 "ffmpeg",
@@ -595,51 +600,76 @@ def generate_promo_short(
     }
 
 
+def _word_safe_headline(text: str, max_len: int = 44) -> str:
+    clean = " ".join(text.split())
+    if len(clean) <= max_len:
+        return clean
+    cut = clean[:max_len].rsplit(" ", 1)[0].rstrip(".,;:-·—")
+    return cut if cut else clean[:max_len]
+
+
 def _generate_tiktok_metadata(
     title: str,
     script_excerpt: str,
     *,
     is_vi: bool,
+    is_3d: bool = False,
     settings: dict[str, Any],
 ) -> dict[str, str]:
     """Generate punchy TikTok title, caption + hashtags, and pinned comment."""
     fallback = {
-        "tiktok_title": title[:68],
+        "tiktok_title": _word_safe_headline(title, 60),
         "tiktok_caption": (
-            f"{title} — Xem hết để không bỏ lỡ cú twist cuối nhé! #xuhuong #kienthuc #giaitri #tiktokvn #learnontiktok"
+            (
+                f"{title} — Xem hết để không bỏ lỡ cú twist cuối nhé! #phim3d #ngontinh #tongtai #drama #xuhuong #tiktokvn"
+                if is_3d
+                else f"{title} — Xem hết để không bỏ lỡ cú twist cuối nhé! #xuhuong #kienthuc #giaitri #tiktokvn #learnontiktok"
+            )
             if is_vi
             else f"{title} — Watch till the end for the twist! #fyp #history #facts #learnontiktok #survival"
         ),
         "tiktok_pinned_comment": (
-            "Bạn thấy chi tiết nào bất ngờ nhất trong video này? Kể bên dưới nhé."
-            if is_vi
-            else "Which part of this actually surprised you the most?"
+            "Bạn đoán xem vì sao tổng tài lại chọn đúng cô thực tập sinh này?"
+            if (is_vi and is_3d)
+            else (
+                "Bạn thấy chi tiết nào bất ngờ nhất trong video này? Kể bên dưới nhé."
+                if is_vi
+                else "Which part of this actually surprised you the most?"
+            )
         ),
     }
     try:
         from backend.services.llm_router import LLMRouter
+        from backend.pipeline.step_audit_meta import _strip_excess_emojis
 
         router = LLMRouter(settings)
-        if not router._provider_chain("seo_optimizer"):
+        role = "writer" if (is_vi and is_3d and router._provider_chain("writer")) else "seo_optimizer"
+        if not router._provider_chain(role):
             return fallback
-        lang_rule = "100% natural Vietnamese" if is_vi else "100% natural English"
-        prompt = f"""Generate viral TikTok publishing metadata in {lang_rule} for this full-length 9:16 video:
+        lang_rule = "100% natural Vietnamese with accurate accents/spelling" if is_vi else "100% natural English"
+        genre_rule = (
+            "GENRE: 3D MetaHuman Short Drama Series (use drama/romance hashtags like #phim3d #ngontinh #tongtai #drama #xuhuong — NEVER #learnontiktok or #cafe)."
+            if is_3d
+            else "GENRE: Educational Storytelling."
+        )
+        prompt = f"""Generate viral TikTok publishing metadata in {lang_rule} for this vertical 9:16 video.
+{genre_rule}
 TITLE: {title}
 SCRIPT EXCERPT:
 {script_excerpt[:1500]}
 
 Return ONLY valid JSON:
 {{
-  "tiktok_title": "punchy scroll-stopping TikTok title (< 65 chars)",
-  "tiktok_caption": "1-2 short engaging lines + 6-8 relevant TikTok hashtags (e.g. #fyp #learnontiktok ...)",
-  "tiktok_pinned_comment": "1-2 casual human-like sentences to pin as first comment (0 or max 1 emoji)"
+  "tiktok_title": "punchy scroll-stopping TikTok headline (<= 44 chars, no mid-word cut)",
+  "tiktok_caption": "1-2 short engaging lines + 6-8 relevant TikTok hashtags (0 emojis)",
+  "tiktok_pinned_comment": "1 short natural open-ended question to pin as first comment (0 emojis, plain text only, no AI cliches)"
 }}"""
-        data, _ = router.generate_json("seo_optimizer", prompt, temperature=0.5, use_cache=False)
+        data, _ = router.generate_json(role, prompt, temperature=0.45, use_cache=False)
         if isinstance(data, dict):
             return {
-                "tiktok_title": str(data.get("tiktok_title") or fallback["tiktok_title"]).strip()[:68],
-                "tiktok_caption": str(data.get("tiktok_caption") or fallback["tiktok_caption"]).strip(),
-                "tiktok_pinned_comment": str(data.get("tiktok_pinned_comment") or fallback["tiktok_pinned_comment"]).strip(),
+                "tiktok_title": _word_safe_headline(str(data.get("tiktok_title") or fallback["tiktok_title"]), 64),
+                "tiktok_caption": _strip_excess_emojis(str(data.get("tiktok_caption") or fallback["tiktok_caption"]).strip(), max_emojis=0),
+                "tiktok_pinned_comment": _strip_excess_emojis(str(data.get("tiktok_pinned_comment") or fallback["tiktok_pinned_comment"]).strip(), max_emojis=0),
             }
     except Exception:
         pass
@@ -690,15 +720,16 @@ def generate_tiktok_full_video(
     sample_text = title + " " + " ".join(txt for _, _, txt in srt_items[:10])
     is_vi = any(ch in sample_text for ch in "ăâđêôơưĂÂĐÊÔƠƯ")
 
+    is_3d = (src_dir / "series_scenes.json").exists()
     script_files = list(src_dir.glob("script*.txt"))
     script_excerpt = script_files[0].read_text(encoding="utf-8", errors="replace")[:1800] if script_files else ""
-    tt_meta = _generate_tiktok_metadata(title, script_excerpt, is_vi=is_vi, settings=settings)
+    tt_meta = _generate_tiktok_metadata(title, script_excerpt, is_vi=is_vi, is_3d=is_3d, settings=settings)
     (out_dir / "tiktok_metadata.json").write_text(
         json.dumps(tt_meta, indent=2, ensure_ascii=False),
         encoding="utf-8",
     )
 
-    headline = title[:48]
+    headline = _word_safe_headline(tt_meta.get("tiktok_title") or title, 46)
     if on_progress:
         on_progress(35, f"Rendering TikTok Full 9:16 ({dur:.0f}s)...")
     if log:
