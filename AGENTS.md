@@ -116,6 +116,8 @@ Managed by `backend/pipeline/orchestrator.py` (`PipelineOrchestrator`), persiste
 21. **App ↔ `h2dev_flow` Bridge & Multi-Chrome Profile Rotation Gotchas:**
    - In `D:\youtube-claude\h2dev_flow\sidepanel.js`, the folder input element is `els.folder` (NEVER `els.folderName`), and `buildFilename` must preserve `THUMB01-` / `THUMB02-` prefixes without `padStart(3, "0")`.
    - `api_project_flow_start_auto` in `backend/main.py` must parse both `[MM:SS]` scenes and `[THUMB01]`/`[THUMB02]` prompts, skip already-downloaded serials, and rotate through `settings["flow_accounts"]` via `/api/flow/report-limit` when Google Flow hits limits.
+22. **0–30s Hook Pacing & Curiosity Gap (from `#006`, Groq Critic `13/25`):**
+   - Avoid writing >10 choppy 3–5 word micro-lines in the first 30 seconds (causes `13+` frantic cuts in `0:00–0:30` and `<3.0s` avg slide hold); aim for `5–7` medium spoken beats in the opening 30s and open with an unresolved curiosity-gap question/paradox before revealing the explanation (saved in `channel_memory` for both `vi_short_edutainment` and `en_history_survival`).
 
 ---
 
