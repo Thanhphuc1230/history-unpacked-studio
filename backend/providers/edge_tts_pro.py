@@ -107,13 +107,13 @@ def _classify_vi_prosody(sentence: str, idx: int, *, is_punchline: bool = False)
     if word_count <= 7:
         return ("+4%", "-4Hz", 0.30)
 
-    # Sentences with Latin/scientific creature names or long proper nouns: slow down slightly for clear articulation
-    if _has_scientific_proper_noun(s):
-        return ("+2%", "+1Hz", 0.26)
+    # Sentences with Latin/scientific creature names or English loanwords: slow down for clear articulation
+    if _has_scientific_proper_noun(s) or _has_vi_english_loanword(s):
+        return ("+3%", "+1Hz", 0.25)
 
     # Longer brisk explanation / rapid escalation (>= 18 words)
     if word_count >= 18:
-        return ("+16%", "+2Hz", 0.17)
+        return ("+13%", "+2Hz", 0.18)
 
     # Default brisk conversational cadence with subtle alternating inflection (changes every 2 sentences)
     if (idx // 2) % 2 == 0:
@@ -171,6 +171,19 @@ _SCIENTIFIC_TERM_RE = re.compile(
 def _has_scientific_proper_noun(sentence: str) -> bool:
     """Return True when a sentence contains a Latin/scientific creature name or long proper noun."""
     return bool(_SCIENTIFIC_TERM_RE.search(sentence))
+
+
+_VI_ENGLISH_LOANWORD_RE = re.compile(
+    r"\b[a-zA-Z]{2,}-[a-zA-Z]{2,}\b"
+    r"|\b[a-zA-Z]*(?:w|f|j|z)[a-zA-Z]*\b"
+    r"|\b[a-zA-Z]{4,}(?:ing|tion|ment|ine|ism|out|ess|tab|app|stress|focus|brain|scroll|switch)\b",
+    re.IGNORECASE,
+)
+
+
+def _has_vi_english_loanword(sentence: str) -> bool:
+    """Return True when a Vietnamese sentence embeds English terms like 'task-switching' or 'dopamine'."""
+    return bool(_VI_ENGLISH_LOANWORD_RE.search(sentence))
 
 
 def _classify_en_prosody(sentence: str, idx: int, *, is_punchline: bool = False) -> tuple[str, str, float]:

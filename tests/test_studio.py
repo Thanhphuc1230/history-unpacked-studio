@@ -63,6 +63,11 @@ def test_dynamic_edge_tts_prosody():
     assert r_q[2] > 0.35
     assert r_hook[0] != r_short[0]
 
+    from backend.providers.edge_tts_pro import _classify_vi_prosody
+
+    vi_loan = _classify_vi_prosody("Khoa học gọi nó là task-switching trong não bạn mỗi ngày.", 5)
+    assert vi_loan[0] == "+3%"
+
 
 def test_force_alignment_and_srt():
     script = "You wake up cold. No alarm. For 300,000 years, this was normal."
