@@ -24,15 +24,54 @@ def _apply_pronunciation_replacements(text: str, doc_thay: str) -> str:
     return out
 
 
+_FIXED_3D_LOCKS: dict[str, str] = {
+    "minh anh": (
+        "Minh Anh (23yo slender Vietnamese woman, warm fair skin, large expressive dark brown eyes, "
+        "long dark brown hair ALWAYS tied in a neat high ponytail with soft bangs, a small gold star-shaped hairpin on her left bangs, "
+        "wearing a crisp off-white #FAF8F5 button-up blouse with a small coral-orange #E86A58 collar accent and navy blue #1E3A5F skirt)"
+    ),
+    "thiên minh": (
+        "Thiên Minh (29yo tall broad-shouldered Vietnamese man, sharp neat eyebrows, parted short black hair, "
+        "wearing a tailored charcoal-black #18181B suit, light-gray #9CA3AF dress shirt, dark-blue #1D4ED8 tie, "
+        "silver cufflinks, and a square black-leather wristwatch on his left wrist)"
+    ),
+    "gia hân": (
+        "Gia Hân (27yo tall Vietnamese woman, long wavy dark hair past shoulders, wine-red #991B1B lipstick, "
+        "teardrop pearl earrings, wearing a sleek wine-red #991B1B tailored blazer over black #111827 dress)"
+    ),
+    "hạo nam": (
+        "Hạo Nam (28yo slim Vietnamese man, soft parted bangs, thin gold-rimmed glasses, "
+        "wearing a smoky-gray #4B5563 suit, crisp white #FFFFFF shirt, and moss-green #065F46 tie)"
+    ),
+    "bà lan": (
+        "Bà Lan (72yo petite kind-faced Vietnamese grandmother, silver-streaked hair in a neat high bun, "
+        "pearl necklace and golden apricot-blossom brooch, wearing a deep plum #581C87 ao dai/cardigan with cream #FEF3C7 collar)"
+    ),
+    "khánh linh": (
+        "Khánh Linh (24yo lively Vietnamese woman, short neat bob haircut, single wireless earbud in one ear, "
+        "wearing a mint-green #34D399 blazer over dark charcoal #1F2937 top)"
+    ),
+    "minh quân": (
+        "Minh Quân (30yo neat Vietnamese male assistant, short tidy black hair, "
+        "wearing a slate-gray #374151 suit, white #F9FAFB shirt, gray-striped tie, holding a sleek tablet under his arm)"
+    ),
+}
+
+
 def _build_characters_lock(series_json: dict[str, Any]) -> str:
     lines: list[str] = []
     for ch in series_json.get("nhan_vat") or []:
         name = str(ch.get("ten") or "").strip()
+        if not name:
+            continue
+        preset = _FIXED_3D_LOCKS.get(name.lower())
+        if preset:
+            lines.append(f"  * {name}: {preset}")
+            continue
         shape = str(ch.get("hinh_khoi") or "").strip()
         colors = ", ".join(str(c) for c in (ch.get("mau") or []))
         sig = str(ch.get("dau_hieu") or "").strip()
-        if name:
-            lines.append(f"  * {name}: {shape}; colors [{colors}]; signature trait: {sig}")
+        lines.append(f"  * {name}: {shape}; colors [{colors}]; signature trait: {sig}")
     return "\n".join(lines)
 
 

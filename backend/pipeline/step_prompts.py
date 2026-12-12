@@ -173,7 +173,7 @@ def generate_all_image_prompts(
     )
     if series_data.get("characters_lock"):
         char_lock_block = (
-            "- STRICT SERIES CHARACTER LOCK (ALWAYS use these exact visual details whenever a named character appears):\n"
+            "- STRICT SERIES CHARACTER LOCK (MANDATORY — COPY the EXACT English hairstyle, face, outfit colors, and accessory VERBATIM whenever a named character appears; NEVER change their hair to bob/loose or swap their outfit colors):\n"
             + str(series_data["characters_lock"])
         )
     elif visual_style == "3d_animation":
