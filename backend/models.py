@@ -50,6 +50,7 @@ class ProjectState(BaseModel):
     master_prompt_id: str = "ancient_humans_default"
     master_prompt_text: str = ""
     channel_profile: str = "en_history_survival"
+    visual_style: str = "2d_doodle"  # "2d_doodle" | "3d_animation"
     language: str = "en"  # "en" | "vi"
     tts_engine: str | None = None  # "gemini_tts" | "edge_tts_pro" (None = inherit settings)
     voice_name: str | None = None  # per-project voice override (None = inherit settings)
@@ -82,6 +83,8 @@ class CreateProjectRequest(BaseModel):
     master_prompt_id: str = "ancient_humans_default"
     master_prompt_text: str = ""
     channel_profile: str | None = None
+    visual_style: str = "2d_doodle"
+    category: str = ""
     language: str = "en"
     tts_engine: str | None = None
     voice_name: str | None = None
@@ -198,6 +201,15 @@ class SetProjectCategoryRequest(BaseModel):
 
 class CategoryCreateRequest(BaseModel):
     name: str
+
+
+class SeriesImportRequest(BaseModel):
+    series_dir: str
+    parent_category: str = "Phim 3D"
+    visual_style: str = "3d_animation"
+    tts_engine: str = "edge_tts_pro"
+    voice_name: str = "vi-VN-HoaiMyNeural"
+    episodes: list[str] | None = None
 
 
 class FlowOpenProfileRequest(BaseModel):

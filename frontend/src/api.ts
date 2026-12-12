@@ -183,6 +183,8 @@ export const api = {
     master_prompt_id: string;
     master_prompt_text: string;
     channel_profile?: string;
+    visual_style?: "2d_doodle" | "3d_animation";
+    category?: string;
     language?: string;
     tts_engine?: string;
     voice_name?: string;

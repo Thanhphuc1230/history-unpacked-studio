@@ -94,6 +94,7 @@ export const NewProjectView: React.FC<Props> = ({
   const [channelProfile, setChannelProfile] = useState<string>(
     initialVideoLang === "vi" ? "vi_short_edutainment" : "en_history_survival"
   );
+  const [visualStyle, setVisualStyle] = useState<"2d_doodle" | "3d_animation">("2d_doodle");
   const [promptText, setPromptText] = useState(initialPrompt);
   const [videoLang, setVideoLang] = useState<"en" | "vi">(initialVideoLang);
   const [ttsEngine, setTtsEngine] = useState<string>(initialEngine);
@@ -307,6 +308,7 @@ export const NewProjectView: React.FC<Props> = ({
         master_prompt_id: selectedProfileId,
         master_prompt_text: promptText,
         channel_profile: channelProfile,
+        visual_style: visualStyle,
         language: videoLang,
         tts_engine: ttsEngine,
         voice_name: voiceName,
@@ -403,6 +405,44 @@ export const NewProjectView: React.FC<Props> = ({
             ~6–7 min · Fast-paced survival, Ice Age & ancient daily life storytelling.
           </p>
         </button>
+      </div>
+
+      {/* Visual Style Option: 2D Doodle vs 3D Animation */}
+      <div className="bg-surface dark:bg-graphite-surface border border-line dark:border-graphite-line rounded-lg p-4 flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <div className="text-xs font-semibold uppercase tracking-wider text-muted">
+            {lang === "vi" ? "Phong cách Hình ảnh (Stage 5)" : "Visual Style (Stage 5)"}
+          </div>
+          <p className="text-[11px] text-muted mt-0.5">
+            {lang === "vi"
+              ? "Chọn 2D Doodle cho video giải thích hoặc 3D Animation cho phim ngắn / dài tập nhiều nhân vật."
+              : "Choose 2D Doodle for explainers or 3D Animation for episodic multi-character stories."}
+          </p>
+        </div>
+        <div className="inline-flex rounded-md border border-line dark:border-graphite-line overflow-hidden">
+          <button
+            type="button"
+            onClick={() => setVisualStyle("2d_doodle")}
+            className={`px-3 py-1.5 text-xs font-medium transition-colors ${
+              visualStyle === "2d_doodle"
+                ? "bg-ink text-white dark:bg-stone-100 dark:text-ink"
+                : "bg-paper dark:bg-graphite text-muted hover:text-ink dark:hover:text-white"
+            }`}
+          >
+            ✏️ 2D Doodle
+          </button>
+          <button
+            type="button"
+            onClick={() => setVisualStyle("3d_animation")}
+            className={`px-3 py-1.5 text-xs font-medium transition-colors border-l border-line dark:border-graphite-line ${
+              visualStyle === "3d_animation"
+                ? "bg-violet-600 text-white"
+                : "bg-paper dark:bg-graphite text-muted hover:text-ink dark:hover:text-white"
+            }`}
+          >
+            🎬 3D Animation
+          </button>
+        </div>
       </div>
 
       {/* Master Prompt Selector */}

@@ -40,6 +40,7 @@ export interface ProjectState {
   master_prompt_id: string;
   master_prompt_text: string;
   channel_profile?: string;
+  visual_style?: "2d_doodle" | "3d_animation";
   language?: string;
   tts_engine?: string | null;
   voice_name?: string | null;

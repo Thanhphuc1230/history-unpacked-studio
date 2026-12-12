@@ -56,6 +56,7 @@ from backend.models import (
     OpenUrlRequest,
     CategoryCreateRequest,
     SetProjectCategoryRequest,
+    SeriesImportRequest,
     FlowOpenProfileRequest,
     FlowStartAutoRequest,
     YouTubeChannelSaveRequest,
@@ -70,6 +71,7 @@ from backend.pipeline.step_script_qa import apply_rewritten_opening, run_script_
 from backend.pipeline.step_shorts import generate_tiktok_full_video
 from backend.pipeline.step_topics import generate_topic_ideas
 from backend.services.llm_router import test_provider_key
+from backend.services.series_importer import import_series_episodes
 from backend.services.browser_helper import (
     discover_browser_profiles,
     open_url_in_browser_profile,
@@ -461,6 +463,8 @@ def api_create_project(req: CreateProjectRequest) -> dict[str, Any]:
         master_prompt_id=req.master_prompt_id,
         master_prompt_text=req.master_prompt_text,
         channel_profile=req.channel_profile,
+        visual_style=req.visual_style,
+        category=req.category,
         language=req.language,
         tts_engine=req.tts_engine,
         voice_name=req.voice_name,
@@ -472,6 +476,21 @@ def api_create_project(req: CreateProjectRequest) -> dict[str, Any]:
         start_stage = "script_qa" if has_custom_script else "script"
         state = orchestrator.start_pipeline(state.slug, from_step=start_stage)
     return state.model_dump()
+
+
+@app.post("/api/series/import")
+def api_import_series(req: SeriesImportRequest) -> dict[str, Any]:
+    try:
+        return import_series_episodes(
+            series_dir=Path(req.series_dir),
+            parent_category=req.parent_category,
+            visual_style=req.visual_style,
+            tts_engine=req.tts_engine,
+            voice_name=req.voice_name,
+            episodes=req.episodes,
+        )
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
 @app.get("/api/projects/{slug}")

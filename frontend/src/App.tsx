@@ -540,7 +540,10 @@ export default function App() {
               }
               if (
                 selectedCategories.length > 0 &&
-                !selectedCategories.includes(p.category || "")
+                !selectedCategories.some((sel) => {
+                  const cat = p.category || "";
+                  return cat === sel || cat.startsWith(`${sel} / `);
+                })
               ) {
                 return false;
               }

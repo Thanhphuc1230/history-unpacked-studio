@@ -13,6 +13,22 @@ from backend.providers.channel_memory import build_compact_memory_context
 from backend.providers.h2dev_bridge import export_h2dev_flow_queue
 from backend.providers.token_optimizer import distill_master_prompt
 
+STYLE_ANCHOR_3D = (
+    "3D stylized Pixar-inspired cartoon animation, soft studio global illumination, "
+    "expressive 3D character faces, clean modern cinematic lighting,"
+)
+STYLE_LOCK_3D = (
+    "consistent stylized 3D animated character design, smooth PBR materials, expressive eyes, "
+    "no photorealistic skin pores, no 2D stick figure, one single continuous scene filling the entire frame, "
+    "not a grid, not a 2x2 layout, 16:9 widescreen, high-end 3D animated series frame."
+)
+STYLE_LOCK_3D_VI = (
+    "consistent stylized 3D animated character design, smooth PBR materials, expressive eyes, "
+    "only the specified Vietnamese text appears, all other signs blank, no English text, "
+    "no photorealistic skin pores, no 2D stick figure, one single continuous scene filling the entire frame, "
+    "not a grid, not a 2x2 layout, 16:9 widescreen, high-end 3D animated series frame."
+)
+
 STYLE_ANCHOR = (
     "Hand-drawn 2D doodle cartoon animation, flat solid colors, bold black hand-drawn outlines, "
     "slightly wobbly imperfect marker lines,"
@@ -20,19 +36,19 @@ STYLE_ANCHOR = (
 STYLE_LOCK = (
     "chalk-white paper circular heads, minimalist stick-figure doodle proportions, thin black ink stick limbs, "
     "no gradients, no drop shadows, no photographic textures, no photorealism, no 3D render, "
-    "no realistic faces, no anime, 16:9 widescreen, simple educational YouTube explainer doodle style."
+    "no realistic faces, no anime, one single continuous scene filling the entire frame, not a grid, not a 2x2 layout, 16:9 widescreen, simple educational YouTube explainer doodle style."
 )
 STYLE_LOCK_VI = (
     "chalk-white paper circular heads, minimalist stick-figure doodle proportions, thin black ink stick limbs, "
     "only the specified Vietnamese text appears, all other signs blank, no English text, no English words, "
     "no gradients, no drop shadows, no photographic textures, no photorealism, no 3D render, "
-    "no realistic faces, no anime, 16:9 widescreen, simple educational YouTube explainer doodle style."
+    "no realistic faces, no anime, one single continuous scene filling the entire frame, not a grid, not a 2x2 layout, 16:9 widescreen, simple educational YouTube explainer doodle style."
 )
 STYLE_LOCK_VI_TEXTLESS = (
     "chalk-white paper circular heads, minimalist stick-figure doodle proportions, thin black ink stick limbs, "
     "textless illustration, zero words, blank signs, no text labels, no English text, no English words, "
     "no gradients, no drop shadows, no photographic textures, no photorealism, no 3D render, "
-    "no realistic faces, no anime, 16:9 widescreen, simple educational YouTube explainer doodle style."
+    "no realistic faces, no anime, one single continuous scene filling the entire frame, not a grid, not a 2x2 layout, 16:9 widescreen, simple educational YouTube explainer doodle style."
 )
 _EXPLICIT_TEXT_RE = re.compile(r'(?:reading|text|label|banner|sign|written)\s+["\']|reading\s+[A-ZÀ-Ỹ]{2,}', re.IGNORECASE)
 TS_LINE_RE = re.compile(r"^\[(\d{2}:\d{2})\]\s*(.+)$")
@@ -60,11 +76,26 @@ def _sanitize_for_flow_safety(text: str) -> str:
     return out.strip(" ,")
 
 
-def _normalize_prompt_line(ts: str, raw_desc: str, *, language: str = "en") -> str:
+def _normalize_prompt_line(
+    ts: str,
+    raw_desc: str,
+    *,
+    language: str = "en",
+    visual_style: str = "2d_doodle",
+) -> str:
     """Guarantee exact `[MM:SS] <anchor> <scene>, <lock>` format and Flow safety compliance."""
     desc = _sanitize_for_flow_safety(raw_desc.strip())
     desc = re.sub(r"^\[\d{2}:\d{2}\]\s*", "", desc).strip()
     has_explicit_text = bool(_EXPLICIT_TEXT_RE.search(desc))
+
+    if visual_style == "3d_animation":
+        lock_3d = STYLE_LOCK_3D_VI if language == "vi" else STYLE_LOCK_3D
+        if not desc.lower().startswith("3d stylized"):
+            desc = f"{STYLE_ANCHOR_3D} {desc}"
+        if "high-end 3d animated series frame" not in desc.lower():
+            desc = desc.rstrip("., ") + f", {lock_3d}"
+        return f"[{ts}] {desc}"
+
     if language == "vi":
         lock = STYLE_LOCK_VI if has_explicit_text else STYLE_LOCK_VI_TEXTLESS
     else:
@@ -93,6 +124,7 @@ def generate_all_image_prompts(
     *,
     settings: dict[str, Any],
     language: str = "en",
+    visual_style: str = "2d_doodle",
     title: str = "",
     batch_size: int = 20,
     log: Callable[[str], None] | None = None,
@@ -125,19 +157,41 @@ def generate_all_image_prompts(
             f"saved ~{total_saved:,} tokens via prompt distillation + prefix cache)..."
         )
 
-    has_custom_char_lock = any(
+    # Optional Series Scene Bible (created by series_importer for episodic 3D/2D series)
+    series_scenes_path = timestamped_script_path.parent / "series_scenes.json"
+    series_data: dict[str, Any] = {}
+    if series_scenes_path.is_file():
+        try:
+            import json as _json
+            series_data = _json.loads(series_scenes_path.read_text(encoding="utf-8"))
+        except Exception:
+            series_data = {}
+
+    has_custom_char_lock = bool(series_data.get("characters_lock")) or any(
         marker in master_prompt
         for marker in ("VERBATIM LOCK STRING", "KHÓA NHẤT QUÁN NHÂN VẬT", "CHUỖI KHÓA NGUYÊN VĂN")
     )
-    char_lock_block = (
-        '- STRICT CHARACTER LOCK (COPY VERBATIM from the system instructions whenever any character appears — '
-        'NEVER shorten them, and NEVER use words like "no pants" or "bare" which trigger image safety filters).'
-        if has_custom_char_lock
-        else '- STRICT CHARACTER LOCK (COPY VERBATIM whenever a character appears — NEVER shorten to "a stick figure", and NEVER use words like "no pants" or "bare" which trigger image safety filters):\n'
-        '  * Main character ("you" / narrator — matches channel avatar): "a minimalist whiteboard stick-figure doodle with a large circular pure chalk-white (#FFFFFF) paper head, small white C-shaped ears, blank white circle face without a nose, chunky spiky bright red hair swept upward, oversized round black-rimmed glasses with small vertical black oval pupils inside the lenses, thin expressive black eyebrows above the glasses, a simple single-line mouth, wearing a plain flat white boxy short-sleeve t-shirt with thin black single-line ink stick arms ending in simple white cartoon hands and thin black single-line ink stick legs"\n'
-        '  * Ancient / prehistoric human: "a minimalist whiteboard stick-figure doodle with a large circular pure chalk-white (#FFFFFF) paper head, blank white circle face without a nose, shaggy messy brown hair, simple oval white eyes with black dot pupils, wearing a simple flat brown tunic with thin black single-line ink stick arms and stick legs"\n'
-        '  * Secondary neutral figure: "a minimalist bald whiteboard stick-figure doodle with a large circular pure chalk-white (#FFFFFF) paper head, blank white circle face without a nose, simple oval eyes, and thin black single-line ink stick body and limbs"'
-    )
+    if series_data.get("characters_lock"):
+        char_lock_block = (
+            "- STRICT SERIES CHARACTER LOCK (ALWAYS use these exact visual details whenever a named character appears):\n"
+            + str(series_data["characters_lock"])
+        )
+    elif visual_style == "3d_animation":
+        char_lock_block = (
+            "- STRICT 3D CHARACTER LOCK: Keep every recurring character's 3D face, hairstyle, outfit colors, and signature accessory 100% consistent across all frames."
+        )
+    elif has_custom_char_lock:
+        char_lock_block = (
+            '- STRICT CHARACTER LOCK (COPY VERBATIM from the system instructions whenever any character appears — '
+            'NEVER shorten them, and NEVER use words like "no pants" or "bare" which trigger image safety filters).'
+        )
+    else:
+        char_lock_block = (
+            '- STRICT CHARACTER LOCK (COPY VERBATIM whenever a character appears — NEVER shorten to "a stick figure", and NEVER use words like "no pants" or "bare" which trigger image safety filters):\n'
+            '  * Main character ("you" / narrator — matches channel avatar): "a minimalist whiteboard stick-figure doodle with a large circular pure chalk-white (#FFFFFF) paper head, small white C-shaped ears, blank white circle face without a nose, chunky spiky bright red hair swept upward, oversized round black-rimmed glasses with small vertical black oval pupils inside the lenses, thin expressive black eyebrows above the glasses, a simple single-line mouth, wearing a plain flat white boxy short-sleeve t-shirt with thin black single-line ink stick arms ending in simple white cartoon hands and thin black single-line ink stick legs"\n'
+            '  * Ancient / prehistoric human: "a minimalist whiteboard stick-figure doodle with a large circular pure chalk-white (#FFFFFF) paper head, blank white circle face without a nose, shaggy messy brown hair, simple oval white eyes with black dot pupils, wearing a simple flat brown tunic with thin black single-line ink stick arms and stick legs"\n'
+            '  * Secondary neutral figure: "a minimalist bald whiteboard stick-figure doodle with a large circular pure chalk-white (#FFFFFF) paper head, blank white circle face without a nose, simple oval eyes, and thin black single-line ink stick body and limbs"'
+        )
 
     def _run_batch(b_idx: int) -> tuple[int, list[str]]:
         start = b_idx * batch_size
@@ -148,36 +202,69 @@ def generate_all_image_prompts(
             if start > 0
             else "(Opening of the video)"
         )
-        batch_input = "\n".join(f"[{ts}] {txt}" for ts, txt in batch)
+        # Match optional Series scene cue (# HÌNH: / # CHỮ:) for each beat
+        scene_hints_map: dict[str, str] = {}
+        for sc in series_data.get("scenes") or []:
+            sp = str(sc.get("spoken") or "").strip()[:35].lower()
+            if sp:
+                cue = str(sc.get("visual") or "")
+                on_scr = str(sc.get("text") or "")
+                scene_hints_map[sp] = f"{cue}" + (f" [ON-SCREEN TEXT: \"{on_scr}\"]" if on_scr else "")
 
-        eff_lock = STYLE_LOCK_VI if language == "vi" else STYLE_LOCK
-        vi_text_rule = (
-            '\n- STRICT VIETNAMESE ON-SCREEN TEXT RULE (MANDATORY): This is a VIETNAMESE video. '
-            'EVERY visible word, label, sign, banner, price tag, phone screen, or bold hand-lettered text drawn inside the image '
-            'MUST be in natural VIETNAMESE WITH ACCENTS (e.g., "ĐÃ XEM", "ỦA?", "CẠM BẪY", "THAO TÚNG", "SỦI LUÔN!", "VÔ LÝ!", "BỚT DIỄN!"). '
-            'NEVER write ANY English words on screen (FORBIDDEN: "OVERLOAD", "SALE", "FREE", "BUY", "STOP", "TRAP", "SEEN", "LOVE"). '
-            'For background signs, boxes, or tags without explicit Vietnamese text, describe them as blank/icon-only with no English text.'
-            '\n- COMEDY COMIC-PANEL VISUAL GAG RULE (VIETNAMESE — ZERO ACADEMIC/TEXTBOOK BOREDOM): '
-            'Every single frame MUST feel like a hilarious, punchy viral stick-figure comedy comic panel (like Vui Ve / Casually Explained) — NEVER an academic lecture! '
-            'FORBIDDEN boring filler shots: NO professors in lab coats, NO bar charts, NO whiteboards with graphs, NO generic "standing thoughtfully under a lightbulb". '
-            'INSTEAD, illustrate the LITERAL ABSURD VISUAL PUN of every joke/metaphor on clean bright flat backgrounds (mostly pure white or soft cream so the gag pops): '
-            'e.g. a sneaky stick figure literally picking up a soccer goal and running away while the red-haired stick figure chases it sweating bullets; '
-            'a stick figure frozen inside a giant solid ice cube / stone statue while the main character pokes it with a stick saying "ALÔ?"; '
-            'a giant cartoon pink heart bomb with a sparking fuse; puppet strings pulled by a smirking troll; a stick figure turning into a floating white sheet ghost leaving a phone saying "ĐÃ XEM"; '
-            'exaggerated meme faces (wide O-eyes, huge sweat drop, deadpan flat-line eyes, evil troll grin, dramatic fountain tears, giant red X stamp). '
-            'Keep every visual playful, clean, and 100% safe for image generation filters.'
-            if language == "vi"
-            else '\n- COMEDY COMIC-PANEL VISUAL GAG RULE (ENGLISH — ZERO ACADEMIC/TEXTBOOK BOREDOM): '
-            'Every single frame MUST feel like a hilarious, punchy viral stick-figure comedy comic panel (Casually Explained / OverSimplified vibe) — NEVER a dull lecture! '
-            'FORBIDDEN boring filler shots: NO professors in lab coats, NO bar charts, NO whiteboards with graphs, NO generic "standing thoughtfully under a lightbulb". '
-            'INSTEAD, illustrate the LITERAL ABSURD VISUAL PUN of every joke/metaphor on clean bright flat backgrounds (mostly pure white or soft cream so the gag pops) '
-            'with bold red ALL-CAPS English meme stamps when appropriate (e.g. "READ", "WAIT A SECOND", "IT\'S A TRAP!", "GHOSTED!", "MOVING THE GOALPOST"): '
-            'e.g. a sneaky stick figure literally picking up a soccer goalpost and sprinting away while the red-haired stick figure chases it sweating bullets; '
-            'a stick figure frozen inside a giant solid gray stone statue while the main character pokes it with a stick; '
-            'a giant cartoon pink heart bomb with a sparking fuse; puppet strings pulled by a smirking troll; a stick figure turning into a floating white sheet ghost leaving a phone saying "READ"; '
-            'exaggerated meme faces (wide shocked O-eyes, huge sweat drop, deadpan flat-line eyes, smug troll grin, dramatic fountain tears, giant red X stamp). '
-            'Keep every visual playful, clean, and 100% safe for image generation filters.'
-        )
+        def _format_beat(ts: str, txt: str) -> str:
+            low_t = txt.strip().lower()
+            matched_cue = ""
+            for k, v in scene_hints_map.items():
+                if k[:18] in low_t or low_t[:18] in k:
+                    matched_cue = v
+                    break
+            return f"[{ts}] {txt}" + (f"  --> SCENE CUE: {matched_cue}" if matched_cue else "")
+
+        batch_input = "\n".join(_format_beat(ts, txt) for ts, txt in batch)
+
+        if visual_style == "3d_animation":
+            eff_anchor = STYLE_ANCHOR_3D
+            eff_lock = STYLE_LOCK_3D_VI if language == "vi" else STYLE_LOCK_3D
+            vi_text_rule = (
+                "\n- 3D SERIES CINEMATIC VISUAL RULE: Translate every SCENE CUE / narration beat into a vivid 3D Pixar-style animated film still in English, "
+                "keeping exact camera framing (close-up, medium shot, wide shot), lighting (bright office, cozy evening apartment, dramatic spotlight), "
+                "and every named character's signature traits from the Character Lock. "
+                + (
+                    "If ON-SCREEN TEXT is specified, render ONLY that exact Vietnamese text cleanly with accents; otherwise keep signs blank/no English text."
+                    if language == "vi"
+                    else ""
+                )
+            )
+        else:
+            eff_anchor = STYLE_ANCHOR
+            eff_lock = STYLE_LOCK_VI if language == "vi" else STYLE_LOCK
+            vi_text_rule = (
+                '\n- STRICT VIETNAMESE ON-SCREEN TEXT RULE (MANDATORY): This is a VIETNAMESE video. '
+                'EVERY visible word, label, sign, banner, price tag, phone screen, or bold hand-lettered text drawn inside the image '
+                'MUST be in natural VIETNAMESE WITH ACCENTS (e.g., "ĐÃ XEM", "ỦA?", "CẠM BẪY", "THAO TÚNG", "SỦI LUÔN!", "VÔ LÝ!", "BỚT DIỄN!"). '
+                'NEVER write ANY English words on screen (FORBIDDEN: "OVERLOAD", "SALE", "FREE", "BUY", "STOP", "TRAP", "SEEN", "LOVE"). '
+                'For background signs, boxes, or tags without explicit Vietnamese text, describe them as blank/icon-only with no English text.'
+                '\n- COMEDY COMIC-PANEL VISUAL GAG RULE (VIETNAMESE — ZERO ACADEMIC/TEXTBOOK BOREDOM): '
+                'Every single frame MUST feel like a hilarious, punchy viral stick-figure comedy comic panel (like Vui Ve / Casually Explained) — NEVER an academic lecture! '
+                'FORBIDDEN boring filler shots: NO professors in lab coats, NO bar charts, NO whiteboards with graphs, NO generic "standing thoughtfully under a lightbulb". '
+                'INSTEAD, illustrate the LITERAL ABSURD VISUAL PUN of every joke/metaphor on clean bright flat backgrounds (mostly pure white or soft cream so the gag pops): '
+                'e.g. a sneaky stick figure literally picking up a soccer goal and running away while the red-haired stick figure chases it sweating bullets; '
+                'a stick figure frozen inside a giant solid ice cube / stone statue while the main character pokes it with a stick saying "ALÔ?"; '
+                'a giant cartoon pink heart bomb with a sparking fuse; puppet strings pulled by a smirking troll; a stick figure turning into a floating white sheet ghost leaving a phone saying "ĐÃ XEM"; '
+                'exaggerated meme faces (wide O-eyes, huge sweat drop, deadpan flat-line eyes, evil troll grin, dramatic fountain tears, giant red X stamp). '
+                'Keep every visual playful, clean, and 100% safe for image generation filters.'
+                if language == "vi"
+                else '\n- COMEDY COMIC-PANEL VISUAL GAG RULE (ENGLISH — ZERO ACADEMIC/TEXTBOOK BOREDOM): '
+                'Every single frame MUST feel like a hilarious, punchy viral stick-figure comedy comic panel (Casually Explained / OverSimplified vibe) — NEVER a dull lecture! '
+                'FORBIDDEN boring filler shots: NO professors in lab coats, NO bar charts, NO whiteboards with graphs, NO generic "standing thoughtfully under a lightbulb". '
+                'INSTEAD, illustrate the LITERAL ABSURD VISUAL PUN of every joke/metaphor on clean bright flat backgrounds (mostly pure white or soft cream so the gag pops) '
+                'with bold red ALL-CAPS English meme stamps when appropriate (e.g. "READ", "WAIT A SECOND", "IT\'S A TRAP!", "GHOSTED!", "MOVING THE GOALPOST"): '
+                'e.g. a sneaky stick figure literally picking up a soccer goalpost and sprinting away while the red-haired stick figure chases it sweating bullets; '
+                'a stick figure frozen inside a giant solid gray stone statue while the main character pokes it with a stick; '
+                'a giant cartoon pink heart bomb with a sparking fuse; puppet strings pulled by a smirking troll; a stick figure turning into a floating white sheet ghost leaving a phone saying "READ"; '
+                'exaggerated meme faces (wide shocked O-eyes, huge sweat drop, deadpan flat-line eyes, smug troll grin, dramatic fountain tears, giant red X stamp). '
+                'Keep every visual playful, clean, and 100% safe for image generation filters.'
+            )
 
         prompt = f"""PRECEDING NARRATION (for visual continuity):
 {prev_narr}
@@ -185,7 +272,7 @@ def generate_all_image_prompts(
 Generate EXACTLY {len(batch)} image prompts—one for EVERY timestamp below, in the EXACT same chronological order.
 STRICT OUTPUT RULES:
 - Return ONLY the {len(batch)} prompt lines (no markdown fences, no intro, no batch header, no commentary).
-- Every line MUST start with its exact `[MM:SS]` timestamp followed by `{STYLE_ANCHOR}`
+- Every line MUST start with its exact `[MM:SS]` timestamp followed by `{eff_anchor}`
 - Every line MUST end with `{eff_lock}`
 {char_lock_block}
 - Describe exact expression, objects, flat background color, and bold hand-lettered text when appropriate.{vi_text_rule}
@@ -212,7 +299,9 @@ TIMESTAMPS TO ILLUSTRATE:
                 continue
             m = TS_LINE_RE.match(s)
             if m:
-                parsed_by_ts[m.group(1)] = _normalize_prompt_line(m.group(1), m.group(2), language=language)
+                parsed_by_ts[m.group(1)] = _normalize_prompt_line(
+                    m.group(1), m.group(2), language=language, visual_style=visual_style
+                )
             elif len(s) > 40:
                 fallback_list.append(s)
 
@@ -221,14 +310,22 @@ TIMESTAMPS TO ILLUSTRATE:
             if ts in parsed_by_ts:
                 batch_results.append(parsed_by_ts[ts])
             elif idx_in_batch < len(fallback_list):
-                batch_results.append(_normalize_prompt_line(ts, fallback_list[idx_in_batch], language=language))
+                batch_results.append(
+                    _normalize_prompt_line(
+                        ts, fallback_list[idx_in_batch], language=language, visual_style=visual_style
+                    )
+                )
             else:
                 safe_scene = (
-                    f"a round white-headed stick figure with spiky red hair, round black-rimmed glasses, "
+                    f"expressive 3D stylized character reacting thoughtfully to: {narr[:120]}"
+                    if visual_style == "3d_animation"
+                    else f"a round white-headed stick figure with spiky red hair, round black-rimmed glasses, "
                     f"and a plain white t-shirt looking thoughtful on a clean cream background, "
                     f"illustrating: {narr[:120]}"
                 )
-                batch_results.append(_normalize_prompt_line(ts, safe_scene, language=language))
+                batch_results.append(
+                    _normalize_prompt_line(ts, safe_scene, language=language, visual_style=visual_style)
+                )
         return b_idx, batch_results
 
     results_by_batch: dict[int, list[str]] = {}
@@ -339,6 +436,8 @@ CRITICAL TOPIC-LOCK & 0.5-SECOND VISUAL RULE:
 - ALL 4 thumbnails MUST visually represent the MAIN TOPIC of the video title ("{title or 'the core topic'}") — DO NOT fixate on a trivial cold-open prop!
 - Instant 0.5-second readability: NEVER draw boring static scenes or cram tiny text. Draw an ABSURD CONTRAST or PARADOXICAL SITUATION (e.g., calm stick figure sleeping right next to a confused bear, smiling mask hiding a grimace, exhausted character in bed while a tiny red figure screams with a megaphone) with CLEAN OPEN UPPER SPACE at the top center for massive text.
 - Text length: Strictly **1–3 SHORT ALL-CAPS WORDS** in large bold bright-yellow (#FFD700) hand-lettered text with thick black outline at the top center.
+- Mobile safe zone: Keep the **bottom-right corner clean/empty** (no text or tiny badges there, so YouTube's duration timestamp on mobile never covers it).
+- Single frame: Always draw one continuous scene, never a 2x2 grid or split panels. If a shot only shows animals/objects with no people, omit human character locks and add `no human figures`.
 
 THE 4 REQUIRED ANGLES:
 - Line 1 MUST start with `[THUMB01] ` — Angle A (Absurd Paradox / Core Contrast): Instant-read absurd or paradoxical scene capturing the core topic + clean open upper space + 1–3 word yellow ALL-CAPS text at top center.
