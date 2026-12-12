@@ -35,6 +35,7 @@ def generate_voiceover(
     language: str = "en",
     tts_engine_override: str | None = None,
     voice_override: str | None = None,
+    speaker_voices: dict[str, str] | None = None,
     log: Callable[[str], None] | None = None,
     on_progress: Callable[[int, str], None] | None = None,
 ) -> dict[str, Any]:
@@ -110,7 +111,7 @@ def generate_voiceover(
                         on_progress=_prog,
                     )
                 else:
-                    fallback_voice = default_edge_voice
+                    fallback_voice = voice_override or default_edge_voice
                     if log:
                         log(
                             f"[Stage 3] Gemini TTS hit quota/timeout ({str(exc)[:100]}). "
@@ -121,6 +122,7 @@ def generate_voiceover(
                         script_text,
                         output_mp3,
                         voice=fallback_voice,
+                        speaker_voices=speaker_voices,
                         on_progress=_prog,
                     )
             else:
@@ -128,11 +130,13 @@ def generate_voiceover(
     else:
         voice = voice_override or default_edge_voice
         if log:
-            log(f"[Stage 3] Generating expressive voice ({language.upper()}) with Dynamic Edge-TTS Pro ({voice})...")
+            extra = f" + {len([k for k in (speaker_voices or {}) if not k.startswith('__')])} character voices" if speaker_voices else ""
+            log(f"[Stage 3] Generating expressive voice ({language.upper()}) with Dynamic Edge-TTS Pro ({voice}{extra})...")
         synthesize_dynamic_edge_tts(
             script_text,
             output_mp3,
             voice=voice,
+            speaker_voices=speaker_voices,
             on_progress=_prog,
         )
 

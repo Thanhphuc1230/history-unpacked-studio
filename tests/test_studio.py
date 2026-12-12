@@ -1051,3 +1051,24 @@ def test_flow_bridge_multi_profile_rotation(tmp_path: Path, monkeypatch):
     assert r2.json()["switched"] is True
     assert r2.json()["next_profile"]["profile_dir"] == "Profile 1"
     assert opened[-1][1] == "Profile 1"
+
+
+def test_character_voice_map_and_speaker_prefix(tmp_path: Path, monkeypatch) -> None:
+    from backend.services import character_voices as cv
+    from backend.providers.edge_tts_pro import _extract_speaker_prefix
+
+    monkeypatch.setattr(cv, "get_user_data_dir", lambda: tmp_path)
+    vmap = cv.get_character_voice_map("Hợp Đồng Bữa Sáng", language="vi")
+    assert vmap["Tô Niệm"] == "vi-VN-HoaiMyNeural"
+    assert vmap["Lục Cẩn Thần"] == "vi-VN-NamMinhNeural@deep"
+    assert cv.lookup_speaker_voice("luc can than", vmap) == "vi-VN-NamMinhNeural@deep"
+
+    spk, clean = _extract_speaker_prefix("[Lục Cẩn Thần]: Cô đang làm cái gì vậy?", vmap)
+    assert spk == "Lục Cẩn Thần"
+    assert clean == "Cô đang làm cái gì vậy?"
+
+    # 2D videos without speaker_voices keep narration untouched
+    spk2, clean2 = _extract_speaker_prefix("Lục Cẩn Thần: test", None)
+    assert spk2 is None
+    assert clean2 == "Lục Cẩn Thần: test"
+

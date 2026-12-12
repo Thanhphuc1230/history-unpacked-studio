@@ -22,6 +22,8 @@ VOICE_STYLE_PRESETS: dict[str, tuple[int, int]] = {
     "warm": (-3, -3),
     "bright": (6, 3),
     "witty": (4, 2),
+    "calm": (-6, -4),
+    "fast": (10, 2),
 }
 
 
@@ -252,23 +254,54 @@ async def _render_sentence(text: str, voice: str, rate: str, pitch: str, out_mp3
     await communicate.save(str(out_mp3))
 
 
+def _extract_speaker_prefix(para: str, speaker_voices: dict[str, str] | None) -> tuple[str | None, str]:
+    """Extract optional '[Speaker]: text' or 'Speaker: text' when speaker_voices is active."""
+    if not speaker_voices:
+        return None, para
+    m = re.match(r"^\s*\[([^\[\]\n:]{1,40})\]\s*:\s*(.+)$", para, flags=re.DOTALL)
+    if m:
+        return m.group(1).strip(), m.group(2).strip()
+    m2 = re.match(r"^\s*([A-Za-zÀ-ỹ\s]{2,35})\s*:\s*(.+)$", para, flags=re.DOTALL)
+    if m2:
+        from backend.services.character_voices import lookup_speaker_voice
+        cand = m2.group(1).strip()
+        if lookup_speaker_voice(cand, speaker_voices):
+            return cand, m2.group(2).strip()
+    return None, para
+
+
 def synthesize_dynamic_edge_tts(
     script_text: str,
     output_mp3: Path,
     *,
     voice: str = "en-US-AndrewNeural",
+    speaker_voices: dict[str, str] | None = None,
     on_progress: Callable[[int, int, str], None] | None = None,
 ) -> Path:
     """Synthesize script sentence-by-sentence with dynamic rate/pitch/pauses + broadcast EQ."""
-    real_voice, rate_delta, pitch_delta = resolve_edge_voice_preset(voice)
-    is_vi = real_voice.lower().startswith("vi-")
+    default_real_voice, default_rate_delta, default_pitch_delta = resolve_edge_voice_preset(voice)
+    is_vi = default_real_voice.lower().startswith("vi-")
     paragraphs = [p.strip() for p in re.split(r"\n\s*\n+", script_text.strip()) if p.strip()]
-    items: list[tuple[str, str, str, float]] = []
+    items: list[tuple[str, str, str, str, float]] = []
+
+    from backend.services.character_voices import lookup_speaker_voice
 
     sent_idx = 0
-    for p_i, para in enumerate(paragraphs):
+    for p_i, raw_para in enumerate(paragraphs):
+        speaker_name, para = _extract_speaker_prefix(raw_para, speaker_voices)
+        assigned_voice = (
+            lookup_speaker_voice(speaker_name, speaker_voices)
+            if (speaker_name and speaker_voices)
+            else None
+        )
+        if assigned_voice:
+            item_real_voice, rate_delta, pitch_delta = resolve_edge_voice_preset(assigned_voice)
+        else:
+            item_real_voice, rate_delta, pitch_delta = default_real_voice, default_rate_delta, default_pitch_delta
+
         beats = _split_vi_expressive_beats(para)
         buf_text = ""
+        buf_voice = item_real_voice
         buf_rate = ""
         buf_pitch = ""
         buf_pause = 0.22
@@ -292,10 +325,11 @@ def synthesize_dynamic_edge_tts(
             if is_para_end:
                 pause = max(pause, 0.38)
 
-            # Micro-batch adjacent neutral beats with identical (rate, pitch)
-            # while NEVER merging across questions, exclamations, punchlines, or opening hook!
+            # Micro-batch adjacent neutral beats with identical (voice, rate, pitch)
+            # while NEVER merging across questions, exclamations, punchlines, speaker changes, or opening hook!
             can_merge = (
                 bool(buf_text)
+                and item_real_voice == buf_voice
                 and rate == buf_rate
                 and pitch == buf_pitch
                 and len(buf_text) + 1 + len(clean_beat) <= max_merge
@@ -310,11 +344,11 @@ def synthesize_dynamic_edge_tts(
                 buf_pause = pause
             else:
                 if buf_text:
-                    items.append((buf_text, buf_rate, buf_pitch, buf_pause))
-                buf_text, buf_rate, buf_pitch, buf_pause = clean_beat, rate, pitch, pause
+                    items.append((buf_text, buf_voice, buf_rate, buf_pitch, buf_pause))
+                buf_text, buf_voice, buf_rate, buf_pitch, buf_pause = clean_beat, item_real_voice, rate, pitch, pause
             sent_idx += 1
         if buf_text:
-            items.append((buf_text, buf_rate, buf_pitch, buf_pause))
+            items.append((buf_text, buf_voice, buf_rate, buf_pitch, buf_pause))
 
     if not items:
         raise ValueError("Script text is empty.")
@@ -326,7 +360,7 @@ def synthesize_dynamic_edge_tts(
         results: list[tuple[Path, float] | None] = [None] * len(items)
         done_count = 0
 
-        async def _worker(i: int, text: str, rate: str, pitch: str, pause: float) -> None:
+        async def _worker(i: int, text: str, item_voice: str, rate: str, pitch: str, pause: float) -> None:
             nonlocal done_count
             async with sem:
                 out_file = tmp_dir / f"s_{i:04d}.mp3"
@@ -335,7 +369,7 @@ def synthesize_dynamic_edge_tts(
                     try:
                         if attempt == 0 and i > 0:
                             await asyncio.sleep(0.08)
-                        await _render_sentence(text, real_voice, rate, pitch, out_file)
+                        await _render_sentence(text, item_voice, rate, pitch, out_file)
                         last_err = None
                         break
                     except Exception as exc:
@@ -351,7 +385,7 @@ def synthesize_dynamic_edge_tts(
                     on_progress(scaled_done, 100, f"Edge-TTS Pro: {done_count}/{len(items)} chunks")
 
         await asyncio.gather(
-            *[_worker(i, t, r, p, ps) for i, (t, r, p, ps) in enumerate(items)]
+            *[_worker(i, t, v, r, p, ps) for i, (t, v, r, p, ps) in enumerate(items)]
         )
         return [r for r in results if r is not None]
 

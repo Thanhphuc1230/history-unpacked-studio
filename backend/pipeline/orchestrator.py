@@ -564,13 +564,32 @@ class PipelineOrchestrator:
                 script_files = list(src.glob("script*.txt"))
                 if not script_files:
                     raise FileNotFoundError("Script file not found. Run Stage 2 first.")
+                speaker_voices = None
+                eff_voice = state.voice_name
+                sc_file = src / "series_scenes.json"
+                if sc_file.exists() or getattr(state, "visual_style", "2d_doodle") == "3d_animation":
+                    from backend.services.character_voices import get_character_voice_map
+                    s_name = ""
+                    if sc_file.exists():
+                        try:
+                            s_name = str(json.loads(sc_file.read_text(encoding="utf-8")).get("series_name") or "")
+                        except Exception:
+                            s_name = ""
+                    speaker_voices = get_character_voice_map(
+                        s_name or state.category or "Hợp Đồng Bữa Sáng",
+                        project_dir=project_dir,
+                        language=state.language,
+                    )
+                    if not eff_voice and speaker_voices.get("__narrator__"):
+                        eff_voice = speaker_voices["__narrator__"]
                 res = generate_voiceover(
                     script_files[0],
                     src / "voice.mp3",
                     settings,
                     language=state.language,
                     tts_engine_override=state.tts_engine,
-                    voice_override=state.voice_name,
+                    voice_override=eff_voice,
+                    speaker_voices=speaker_voices,
                     log=log_fn,
                     on_progress=prog_fn,
                 )
