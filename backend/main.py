@@ -454,9 +454,21 @@ def api_upload_to_youtube(slug: str, req: YouTubeUploadRequest) -> dict[str, Any
             video_path = out / "short_promo.mp4"
             sm_path = out / "short_metadata.json"
             sm = json.loads(sm_path.read_text(encoding="utf-8")) if sm_path.exists() else {}
+            ym_path = out / "youtube_metadata.json"
+            ym = json.loads(ym_path.read_text(encoding="utf-8")) if ym_path.exists() else {}
             title = str(sm.get("short_title") or f"{state.title[:58]} #shorts")
             desc = str(sm.get("short_description") or state.title)
-            tags = ["shorts"]
+            sm_tags = sm.get("tags") if isinstance(sm.get("tags"), list) else [
+                t.strip() for t in str(sm.get("tags") or "").split(",") if t.strip()
+            ]
+            ym_tags = [t.strip() for t in str(ym.get("tags") or "").split(",") if t.strip()]
+            seen_t: set[str] = set()
+            tags = []
+            for t in ["shorts", "youtube shorts", *sm_tags, *ym_tags]:
+                tl = t.lower()
+                if t and tl not in seen_t:
+                    seen_t.add(tl)
+                    tags.append(t)
             thumb_path = None
             first_cmt = str(sm.get("pinned_comment") or "") if req.post_first_comment else None
         else:
