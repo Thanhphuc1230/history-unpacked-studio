@@ -31,6 +31,7 @@ from backend.pipeline.step_shorts import generate_promo_short, generate_tiktok_f
 from backend.pipeline.step_topics import slugify_topic
 from backend.pipeline.step_voice import generate_voiceover
 from backend.providers.h2dev_bridge import (
+    analyze_missing_images,
     export_h2dev_flow_queue,
     import_flow_images,
     parse_prompt_file,
@@ -621,27 +622,43 @@ class PipelineOrchestrator:
                 prompts_path = prompts_files[0] if prompts_files else None
                 expected = len(parse_prompt_file(prompts_path)) if prompts_path else 0
                 img_dir = src / "image"
+                thumb_dir = src / "thumbnails"
                 img_dir.mkdir(parents=True, exist_ok=True)
 
-                existing_imgs = scan_flow_folder(img_dir)
-                if len(existing_imgs) > 0 and (expected == 0 or len(existing_imgs) >= expected):
-                    log_fn(f"[Stage 6] Found {len(existing_imgs)} images already in src/image/. Continuing...")
-                    st.metrics = {"synced": len(existing_imgs), "expected": expected or len(existing_imgs)}
-                    st.message = f"{len(existing_imgs)} images ready"
+                def _check_ready() -> tuple[bool, int, dict[str, Any]]:
+                    imgs = scan_flow_folder(img_dir)
+                    if not prompts_path or expected == 0:
+                        return (len(imgs) > 0, len(imgs), {})
+                    info = analyze_missing_images(prompts_path, img_dir, downloads_dir=None, thumb_dir=thumb_dir)
+                    missing = int(info.get("missing_count") or 0)
+                    # Also ensure scene count >= expected and no duplicate serials block Stage 7
+                    ready = missing == 0 and len(imgs) >= expected
+                    return (ready, len(imgs), info)
+
+                is_ready, cur_cnt, miss_info = _check_ready()
+                if is_ready:
+                    log_fn(f"[Stage 6] Found all {cur_cnt} images (0 missing). Continuing...")
+                    st.metrics = {"synced": cur_cnt, "expected": expected or cur_cnt}
+                    st.message = f"{cur_cnt} images ready"
                     st.status = StepStatus.PASSED
                 else:
                     # Watch Downloads/<flow_folder_name>/ for h2dev_flow auto-sync
                     dl_root = Path(settings.get("flow_downloads_dir") or (Path.home() / "Downloads"))
                     watch_dir = dl_root / (state.flow_folder_name or state.slug)
+                    miss_cnt = int(miss_info.get("missing_count") or 0)
+                    miss_rng = str(miss_info.get("missing_ranges") or "")
                     st.status = StepStatus.WAITING_FLOW
                     st.message = (
-                        f"Waiting for h2dev_flow (Nano Banana 2.1) -> {watch_dir.name}/ "
-                        f"({len(existing_imgs)}/{expected or '?'})"
+                        f"Missing {miss_cnt} image(s): {miss_rng} — waiting in {watch_dir.name}/"
+                        if miss_cnt > 0 and cur_cnt > 0
+                        else f"Waiting for h2dev_flow (Nano Banana 2.1) -> {watch_dir.name}/ ({cur_cnt}/{expected or '?'})"
                     )
                     st.metrics = {
                         "watch_dir": str(watch_dir),
-                        "synced": len(existing_imgs),
+                        "synced": cur_cnt,
                         "expected": expected,
+                        "missing_count": miss_cnt,
+                        "missing_ranges": miss_rng,
                     }
                     log_fn(
                         f"[Stage 6] Ready for Google Flow! Drag & drop src/image_prompts_{state.slug}.txt into h2dev_flow "
@@ -654,21 +671,28 @@ class PipelineOrchestrator:
                             dl_imgs = scan_flow_folder(watch_dir)
                             if len(dl_imgs) > len(scan_flow_folder(img_dir)):
                                 import_flow_images(watch_dir, img_dir, prompts_path)
-                        cur_count = len(scan_flow_folder(img_dir))
+                        is_ready, cur_count, miss_info = _check_ready()
+                        miss_cnt = int(miss_info.get("missing_count") or 0)
+                        miss_rng = str(miss_info.get("missing_ranges") or "")
                         st.metrics = {
                             "watch_dir": str(watch_dir),
                             "synced": cur_count,
                             "expected": expected,
+                            "missing_count": miss_cnt,
+                            "missing_ranges": miss_rng,
                         }
                         if expected > 0:
                             st.progress = min(99, int(cur_count * 100 / expected))
-                            st.message = f"Synced {cur_count}/{expected} images from Google Flow..."
+                            if miss_cnt > 0 and cur_count >= expected:
+                                st.message = f"Missing {miss_cnt} image(s): {miss_rng} (check duplicates)"
+                            else:
+                                st.message = f"Synced {cur_count}/{expected} images from Google Flow..."
                         else:
                             st.message = f"Synced {cur_count} images..."
                         self.save_state(state)
 
-                        if expected > 0 and cur_count >= expected:
-                            log_fn(f"[Stage 6] All {cur_count}/{expected} Flow images synced! Resuming pipeline...")
+                        if is_ready:
+                            log_fn(f"[Stage 6] All {cur_count}/{expected} Flow images & thumbnails verified! Resuming pipeline...")
                             st.status = StepStatus.PASSED
                             st.message = f"Synced {cur_count}/{expected} Flow images"
                             break

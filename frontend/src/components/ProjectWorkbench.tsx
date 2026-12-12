@@ -113,7 +113,7 @@ export const ProjectWorkbench: React.FC<Props> = ({
   const [busyTiktok, setBusyTiktok] = useState(false);
   const [ytStatus, setYtStatus] = useState<import("../types").YouTubeStatus | null>(null);
   const [ytAccountId, setYtAccountId] = useState<string>("");
-  const [ytTarget, setYtTarget] = useState<"main" | "short">("main");
+  const [ytTarget, setYtTarget] = useState<"main" | "short" | "both">("main");
   const [ytMode, setYtMode] = useState<"private" | "schedule" | "unlisted" | "public">("private");
   const [ytScheduleLocal, setYtScheduleLocal] = useState("");
   const [ytThumb, setYtThumb] = useState("");
@@ -128,6 +128,10 @@ export const ProjectWorkbench: React.FC<Props> = ({
     publish_at: string;
     account_name?: string;
   } | null>(null);
+  const [ytRecords, setYtRecords] = useState<{
+    main?: { url: string; studio_url: string; account_name?: string };
+    short?: { url: string; studio_url: string; account_name?: string };
+  } | null>(null);
   const [ytErr, setYtErr] = useState("");
 
   useEffect(() => {
@@ -135,16 +139,24 @@ export const ProjectWorkbench: React.FC<Props> = ({
       .getYouTubeStatus()
       .then((st) => {
         setYtStatus(st);
-        const firstConn = (st.accounts || []).find((a) => a.connected);
-        if (firstConn) {
-          setYtAccountId((prev) => prev || firstConn.id);
+        const connected = (st.accounts || []).filter((a) => a.connected);
+        if (connected.length > 0) {
+          const isViProj = (liveState?.language || "").toLowerCase() === "vi";
+          const langMatch = connected.find((a) => {
+            const nm = `${a.name} ${a.channel_title || ""}`.toLowerCase();
+            return isViProj
+              ? nm.includes("(vi)") || nm.includes("việt") || nm.includes("kiến thức") || nm.includes("mèo")
+              : nm.includes("(en)") || nm.includes("history") || nm.includes("english");
+          });
+          setYtAccountId((langMatch || connected[0]).id);
         }
       })
       .catch(() => {});
-  }, []);
+  }, [slug, liveState?.language]);
 
   useEffect(() => {
     setYtResult(null);
+    setYtRecords(null);
     setYtErr("");
     setYtUploading(false);
     setYtProgress(0);
@@ -153,6 +165,7 @@ export const ProjectWorkbench: React.FC<Props> = ({
       .getYouTubeUploadStatus(slug)
       .then((st) => {
         if (st.result) setYtResult(st.result);
+        if (st.records) setYtRecords(st.records);
         if (st.status === "running") {
           setYtUploading(true);
           setYtProgress(st.progress || 5);
@@ -175,6 +188,7 @@ export const ProjectWorkbench: React.FC<Props> = ({
           if (st.status === "done") {
             setYtUploading(false);
             if (st.result) setYtResult(st.result);
+            if (st.records) setYtRecords(st.records);
             onRefresh();
           } else if (st.status === "error") {
             setYtUploading(false);
@@ -187,6 +201,7 @@ export const ProjectWorkbench: React.FC<Props> = ({
   }, [ytUploading, slug]);
   const [syncingFlow, setSyncingFlow] = useState(false);
   const [copiedFolder, setCopiedFolder] = useState(false);
+  const [copiedSuppFolder, setCopiedSuppFolder] = useState(false);
   const [showLogs, setShowLogs] = useState(true);
   const [soundEnabled, setSoundEnabled] = useState(true);
   const [imgStatus, setImgStatus] = useState<ImagesStatus | null>(null);
@@ -261,8 +276,16 @@ export const ProjectWorkbench: React.FC<Props> = ({
 
   const handleSyncFlowNow = async () => {
     setSyncingFlow(true);
+    setFlowActionMsg("");
     try {
-      await api.syncFlow(slug);
+      const res: any = await api.syncFlow(slug);
+      if (res && res.started_build === false && Number(res.missing_count || 0) > 0) {
+        setFlowActionMsg(
+          lang === "vi"
+            ? `Chưa đủ ảnh (thiếu ${res.missing_count} ảnh: ${res.missing_ranges}) — chưa chạy Build`
+            : `Missing ${res.missing_count} image(s) (${res.missing_ranges}) — Build blocked`
+        );
+      }
       onRefresh();
     } finally {
       setSyncingFlow(false);
@@ -731,8 +754,25 @@ export const ProjectWorkbench: React.FC<Props> = ({
                           value={suppFolder}
                           onChange={(e) => setSuppFolder(e.target.value)}
                           placeholder="folder-bosung"
-                          className="px-2 py-1 text-[11px] font-mono rounded border border-line dark:border-graphite-line bg-paper dark:bg-graphite text-ink dark:text-stone-100 w-44"
+                          className="px-2 py-1 text-[11px] font-mono rounded border border-line dark:border-graphite-line bg-paper dark:bg-graphite text-ink dark:text-stone-100 w-56"
                         />
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (!suppFolder.trim()) return;
+                            navigator.clipboard.writeText(suppFolder.trim());
+                            setCopiedSuppFolder(true);
+                            setTimeout(() => setCopiedSuppFolder(false), 1600);
+                          }}
+                          title={lang === "vi" ? "Sao chép tên thư mục bổ sung" : "Copy supplement folder name"}
+                          className="p-1.5 rounded border border-line dark:border-graphite-line bg-paper dark:bg-graphite text-muted hover:text-ink dark:hover:text-stone-100"
+                        >
+                          {copiedSuppFolder ? (
+                            <Check className="w-3 h-3 text-emerald-600" />
+                          ) : (
+                            <Copy className="w-3 h-3" />
+                          )}
+                        </button>
                         <button
                           type="button"
                           disabled={busyFlowAction || !suppFolder.trim()}
@@ -746,7 +786,13 @@ export const ProjectWorkbench: React.FC<Props> = ({
                     </>
                   )}
                   {flowActionMsg && (
-                    <span className="text-[11px] text-emerald-700 dark:text-emerald-400 font-medium">
+                    <span
+                      className={`text-[11px] font-medium ${
+                        /not found|error|fail|lỗi|chưa đủ|thiếu/i.test(flowActionMsg)
+                          ? "text-red-600 dark:text-red-400"
+                          : "text-emerald-700 dark:text-emerald-400"
+                      }`}
+                    >
                       {flowActionMsg}
                     </span>
                   )}
@@ -915,31 +961,87 @@ export const ProjectWorkbench: React.FC<Props> = ({
                     </span>
                   )}
                 </div>
-                {ytResult && (
-                  <div className="flex items-center gap-2 text-xs">
-                    {ytResult.account_name && (
-                      <span className="text-[11px] font-medium text-muted">[{ytResult.account_name}]</span>
+                {(ytRecords?.main || ytRecords?.short || ytResult) && (
+                  <div className="flex flex-wrap items-center gap-3 text-xs">
+                    {ytRecords?.main && (
+                      <span className="inline-flex items-center gap-1.5">
+                        <span className="text-[11px] font-medium text-muted">
+                          {lang === "vi" ? "Gốc:" : "Main:"}
+                        </span>
+                        <a
+                          href={ytRecords.main.url}
+                          onClick={(e) => {
+                            e.preventDefault();
+                            api.openUrl(ytRecords.main!.url);
+                          }}
+                          className="text-emerald-600 dark:text-emerald-400 font-medium hover:underline"
+                        >
+                          ✓ {ytRecords.main.url}
+                        </a>
+                        <a
+                          href={ytRecords.main.studio_url}
+                          onClick={(e) => {
+                            e.preventDefault();
+                            api.openUrl(ytRecords.main!.studio_url);
+                          }}
+                          className="text-accent hover:underline"
+                        >
+                          YT Studio →
+                        </a>
+                      </span>
                     )}
-                    <a
-                      href={ytResult.url}
-                      onClick={(e) => {
-                        e.preventDefault();
-                        api.openUrl(ytResult.url);
-                      }}
-                      className="text-emerald-600 dark:text-emerald-400 font-medium hover:underline"
-                    >
-                      ✓ {ytResult.url}
-                    </a>
-                    <a
-                      href={ytResult.studio_url}
-                      onClick={(e) => {
-                        e.preventDefault();
-                        api.openUrl(ytResult.studio_url);
-                      }}
-                      className="text-accent hover:underline"
-                    >
-                      YT Studio →
-                    </a>
+                    {ytRecords?.short && (
+                      <span className="inline-flex items-center gap-1.5">
+                        <span className="text-[11px] font-medium text-muted">Short:</span>
+                        <a
+                          href={ytRecords.short.url}
+                          onClick={(e) => {
+                            e.preventDefault();
+                            api.openUrl(ytRecords.short!.url);
+                          }}
+                          className="text-emerald-600 dark:text-emerald-400 font-medium hover:underline"
+                        >
+                          ✓ {ytRecords.short.url}
+                        </a>
+                        <a
+                          href={ytRecords.short.studio_url}
+                          onClick={(e) => {
+                            e.preventDefault();
+                            api.openUrl(ytRecords.short!.studio_url);
+                          }}
+                          className="text-accent hover:underline"
+                        >
+                          YT Studio →
+                        </a>
+                      </span>
+                    )}
+                    {!ytRecords?.main && !ytRecords?.short && ytResult && (
+                      <span className="inline-flex items-center gap-1.5">
+                        {ytResult.account_name && (
+                          <span className="text-[11px] font-medium text-muted">[{ytResult.account_name}]</span>
+                        )}
+                        <a
+                          href={ytResult.url}
+                          onClick={(e) => {
+                            e.preventDefault();
+                            api.openUrl(ytResult.url);
+                          }}
+                          className="text-emerald-600 dark:text-emerald-400 font-medium hover:underline"
+                        >
+                          ✓ {ytResult.url}
+                        </a>
+                        <a
+                          href={ytResult.studio_url}
+                          onClick={(e) => {
+                            e.preventDefault();
+                            api.openUrl(ytResult.studio_url);
+                          }}
+                          className="text-accent hover:underline"
+                        >
+                          YT Studio →
+                        </a>
+                      </span>
+                    )}
                   </div>
                 )}
               </div>
@@ -970,9 +1072,10 @@ export const ProjectWorkbench: React.FC<Props> = ({
                   <label className="text-[11px] text-muted">{lang === "vi" ? "Video cần đăng" : "Target Video"}</label>
                   <select
                     value={ytTarget}
-                    onChange={(e) => setYtTarget(e.target.value as "main" | "short")}
+                    onChange={(e) => setYtTarget(e.target.value as "main" | "short" | "both")}
                     className="w-full px-2.5 py-1.5 text-xs rounded border border-line dark:border-graphite-line bg-paper dark:bg-graphite"
                   >
+                    <option value="both">{lang === "vi" ? "Cả 2 (Gốc + Short)" : "Both (Main + Short)"}</option>
                     <option value="main">Video chính (16:9)</option>
                     <option value="short">YouTube Short (9:16)</option>
                   </select>
@@ -1051,7 +1154,11 @@ export const ProjectWorkbench: React.FC<Props> = ({
                     disabled={
                       ytUploading ||
                       !ytAccountId ||
-                      (ytTarget === "main" ? !artifacts.has_video : !artifacts.has_short) ||
+                      (ytTarget === "both"
+                        ? !artifacts.has_video || !artifacts.has_short
+                        : ytTarget === "main"
+                        ? !artifacts.has_video
+                        : !artifacts.has_short) ||
                       (ytMode === "schedule" && !ytScheduleLocal)
                     }
                     onClick={async () => {

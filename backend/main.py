@@ -448,116 +448,142 @@ def api_upload_to_youtube(slug: str, req: YouTubeUploadRequest) -> dict[str, Any
         state = orchestrator.load_state(slug)
         pdir = orchestrator.project_dir(slug)
         out = pdir / "out"
-        is_short = (req.target or "main").lower() == "short"
+        target_mode = (req.target or "main").lower()
+        targets_to_run = ["main", "short"] if target_mode == "both" else ["short" if target_mode == "short" else "main"]
 
-        if is_short:
-            video_path = out / "short_promo.mp4"
-            sm_path = out / "short_metadata.json"
-            sm = json.loads(sm_path.read_text(encoding="utf-8")) if sm_path.exists() else {}
-            ym_path = out / "youtube_metadata.json"
-            ym = json.loads(ym_path.read_text(encoding="utf-8")) if ym_path.exists() else {}
-            title = str(sm.get("short_title") or f"{state.title[:58]} #shorts")
-            desc = str(sm.get("short_description") or state.title)
-            sm_tags = sm.get("tags") if isinstance(sm.get("tags"), list) else [
-                t.strip() for t in str(sm.get("tags") or "").split(",") if t.strip()
-            ]
-            ym_tags = [t.strip() for t in str(ym.get("tags") or "").split(",") if t.strip()]
-            seen_t: set[str] = set()
-            tags = []
-            for t in ["shorts", "youtube shorts", *sm_tags, *ym_tags]:
-                tl = t.lower()
-                if t and tl not in seen_t:
-                    seen_t.add(tl)
-                    tags.append(t)
-            thumb_path = None
-            first_cmt = str(sm.get("pinned_comment") or "") if req.post_first_comment else None
-        else:
-            video_path = out / "output.mp4"
-            ym_path = out / "youtube_metadata.json"
-            ym = json.loads(ym_path.read_text(encoding="utf-8")) if ym_path.exists() else {}
-            title = str(ym.get("recommended_title") or state.title)
-            desc = str(ym.get("description") or state.title)
-            raw_tags = str(ym.get("tags") or "")
-            tags = [t.strip() for t in raw_tags.split(",") if t.strip()]
-            thumb_path = None
+        ym_path = out / "youtube_metadata.json"
+        ym = json.loads(ym_path.read_text(encoding="utf-8")) if ym_path.exists() else {}
+        sm_path = out / "short_metadata.json"
+        sm = json.loads(sm_path.read_text(encoding="utf-8")) if sm_path.exists() else {}
+
+        def _prepare_target(kind: str) -> dict[str, Any]:
+            if kind == "short":
+                vpath = out / "short_promo.mp4"
+                if not vpath.exists():
+                    raise FileNotFoundError(f"Video file not found: {vpath.name}")
+                sm_tags = sm.get("tags") if isinstance(sm.get("tags"), list) else [
+                    t.strip() for t in str(sm.get("tags") or "").split(",") if t.strip()
+                ]
+                ym_tags = [t.strip() for t in str(ym.get("tags") or "").split(",") if t.strip()]
+                seen_t: set[str] = set()
+                merged_tags = []
+                for t in ["shorts", "youtube shorts", *sm_tags, *ym_tags]:
+                    tl = t.lower()
+                    if t and tl not in seen_t:
+                        seen_t.add(tl)
+                        merged_tags.append(t)
+                return {
+                    "kind": "short",
+                    "video_path": vpath,
+                    "title": str(sm.get("short_title") or f"{state.title[:58]} #shorts"),
+                    "desc": str(sm.get("short_description") or state.title),
+                    "tags": merged_tags,
+                    "thumb_path": None,
+                    "first_cmt": str(sm.get("pinned_comment") or "") if req.post_first_comment else None,
+                    "srt_path": None,
+                }
+            vpath = out / "output.mp4"
+            if not vpath.exists():
+                raise FileNotFoundError(f"Video file not found: {vpath.name}")
+            thumb_p = None
             if req.thumbnail_filename == "__none__":
-                thumb_path = None
+                thumb_p = None
             elif req.thumbnail_filename:
                 cand = out / req.thumbnail_filename
                 if cand.exists():
-                    thumb_path = cand
+                    thumb_p = cand
             else:
                 thumbs = sorted([p for p in out.glob("thumbnail_*.*") if p.suffix.lower() in {".png", ".jpg", ".jpeg"}])
                 if thumbs:
-                    thumb_path = thumbs[0]
-            first_cmt = str(ym.get("pinned_comment") or "") if req.post_first_comment else None
+                    thumb_p = thumbs[0]
+            return {
+                "kind": "main",
+                "video_path": vpath,
+                "title": str(ym.get("recommended_title") or state.title),
+                "desc": str(ym.get("description") or state.title),
+                "tags": [t.strip() for t in str(ym.get("tags") or "").split(",") if t.strip()],
+                "thumb_path": thumb_p,
+                "first_cmt": str(ym.get("pinned_comment") or "") if req.post_first_comment else None,
+                "srt_path": (out / "output.srt") if (out / "output.srt").exists() else None,
+            }
 
-        if not video_path.exists():
-            raise FileNotFoundError(f"Video file not found: {video_path.name}")
-
+        prepared_items = [_prepare_target(k) for k in targets_to_run]
         lang_code = "vi" if (state.language or "en").lower() == "vi" else "en"
         loc_desc = "Vietnam" if lang_code == "vi" else "United States"
         loc_coords = (14.0583, 108.2772) if lang_code == "vi" else (39.8283, -98.5795)
-        srt_path = (out / "output.srt") if (not is_short and (out / "output.srt").exists()) else None
 
         job: dict[str, Any] = {
             "status": "running",
             "progress": 2,
             "message": "Đang khởi tạo upload lên YouTube...",
-            "target": "short" if is_short else "main",
+            "target": target_mode,
         }
         _yt_upload_jobs[slug] = job
 
         def _worker() -> None:
             try:
-                def _on_prog(pct: int, msg: str) -> None:
-                    job["progress"] = pct
-                    job["message"] = msg
+                total_items = len(prepared_items)
+                results_map: dict[str, Any] = {}
+                for idx_item, item in enumerate(prepared_items):
+                    kind = item["kind"]
+                    base_pct = 0 if total_items == 1 else (0 if idx_item == 0 else 70)
+                    span_pct = 100 if total_items == 1 else (70 if idx_item == 0 else 30)
+                    prefix = "" if total_items == 1 else (f"[{idx_item + 1}/2 {'Gốc' if kind == 'main' else 'Short'}] ")
 
-                res = upload_video_to_youtube(
-                    video_path=video_path,
-                    title=title,
-                    description=desc,
-                    tags=tags,
-                    privacy_status=req.privacy_status,
-                    publish_at_iso=req.publish_at,
-                    thumbnail_path=thumb_path,
-                    first_comment=first_cmt,
-                    account_id=req.account_id,
-                    default_language=lang_code,
-                    location_description=loc_desc,
-                    location_coords=loc_coords,
-                    caption_path=srt_path,
-                    caption_language=lang_code,
-                    public_stats_viewable=req.public_stats_viewable,
-                    on_progress=_on_prog,
-                )
+                    def _on_prog(pct: int, msg: str, _b=base_pct, _s=span_pct, _p=prefix) -> None:
+                        job["progress"] = min(99 if idx_item + 1 < total_items else 100, _b + int(pct * _s / 100))
+                        job["message"] = f"{_p}{msg}"
 
-                cur_state = orchestrator.load_state(slug)
-                chk = dict(cur_state.publish_checklist or {})
-                if req.publish_at:
-                    chk["waiting_schedule"] = True
-                if is_short:
-                    chk["uploaded_short"] = True
-                    if res.get("comment_posted"):
-                        chk["comment_short"] = True
-                else:
-                    chk["uploaded_main"] = True
-                    cur_state.uploaded_to_youtube = True
-                    if res.get("comment_posted"):
-                        chk["comment_youtube"] = True
-                cur_state.publish_checklist = chk
-                orchestrator.save_state(cur_state)
+                    res = upload_video_to_youtube(
+                        video_path=item["video_path"],
+                        title=item["title"],
+                        description=item["desc"],
+                        tags=item["tags"],
+                        privacy_status=req.privacy_status,
+                        publish_at_iso=req.publish_at,
+                        thumbnail_path=item["thumb_path"],
+                        first_comment=item["first_cmt"],
+                        account_id=req.account_id,
+                        default_language=lang_code,
+                        location_description=loc_desc,
+                        location_coords=loc_coords,
+                        caption_path=item["srt_path"],
+                        caption_language=lang_code,
+                        public_stats_viewable=req.public_stats_viewable,
+                        on_progress=_on_prog,
+                    )
+                    results_map[kind] = res
 
-                record_path = out / "youtube_upload_result.json"
-                existing_rec = json.loads(record_path.read_text(encoding="utf-8")) if record_path.exists() else {}
-                existing_rec["short" if is_short else "main"] = res
-                record_path.write_text(json.dumps(existing_rec, indent=2, ensure_ascii=False), encoding="utf-8")
+                    cur_state = orchestrator.load_state(slug)
+                    chk = dict(cur_state.publish_checklist or {})
+                    if req.publish_at:
+                        chk["waiting_schedule"] = True
+                    if kind == "short":
+                        chk["uploaded_short"] = True
+                        if res.get("comment_posted"):
+                            chk["comment_short"] = True
+                    else:
+                        chk["uploaded_main"] = True
+                        cur_state.uploaded_to_youtube = True
+                        if res.get("comment_posted"):
+                            chk["comment_youtube"] = True
+                    cur_state.publish_checklist = chk
+                    orchestrator.save_state(cur_state)
 
+                    record_path = out / "youtube_upload_result.json"
+                    existing_rec = json.loads(record_path.read_text(encoding="utf-8")) if record_path.exists() else {}
+                    existing_rec[kind] = res
+                    record_path.write_text(json.dumps(existing_rec, indent=2, ensure_ascii=False), encoding="utf-8")
+
+                primary_res = results_map.get("main") or results_map.get("short")
                 job["status"] = "done"
                 job["progress"] = 100
-                job["message"] = f"Upload hoàn tất: {res['url']}"
-                job["result"] = res
+                job["result"] = primary_res
+                job["records"] = results_map
+                if len(results_map) == 2:
+                    job["message"] = f"Upload xong cả Gốc + Short: {results_map['main']['url']} & {results_map['short']['url']}"
+                else:
+                    job["message"] = f"Upload hoàn tất: {primary_res['url']}"
             except Exception as exc:
                 job["status"] = "error"
                 job["message"] = str(exc)
@@ -783,14 +809,40 @@ def api_sync_flow(slug: str, req: ImportFlowImagesRequest) -> dict[str, Any]:
 
     result = import_flow_images(source_dir, src / "image", prompts_path)
     total_imgs = len(scan_flow_folder(src / "image"))
-    if total_imgs > 0:
+    miss = (
+        analyze_missing_images(prompts_path, src / "image", downloads_dir=None, thumb_dir=src / "thumbnails")
+        if prompts_path
+        else {"missing_count": 0, "missing_ranges": "", "scene_expected": total_imgs}
+    )
+    missing_count = int(miss.get("missing_count") or 0)
+    missing_ranges = str(miss.get("missing_ranges") or "")
+    scene_expected = int(miss.get("scene_expected") or 0)
+
+    started_build = False
+    if total_imgs > 0 and missing_count == 0 and (scene_expected == 0 or total_imgs >= scene_expected):
         state.steps["images"].status = StepStatus.PASSED
         state.steps["images"].progress = 100
         state.steps["images"].message = f"Synced {total_imgs} images from Google Flow"
         orchestrator.save_state(state)
         if not state.is_running:
             orchestrator.start_pipeline(slug, from_step="build")
-    return {"imported": result, "total_images": total_imgs}
+            started_build = True
+    else:
+        state.steps["images"].status = StepStatus.WAITING_FLOW
+        state.steps["images"].message = (
+            f"Thiếu {missing_count} ảnh ({missing_ranges}) — chỉ Build khi đủ ảnh"
+            if missing_count > 0
+            else f"Waiting for images ({total_imgs}/{scene_expected or '?'})"
+        )
+        orchestrator.save_state(state)
+
+    return {
+        "imported": result,
+        "total_images": total_imgs,
+        "missing_count": missing_count,
+        "missing_ranges": missing_ranges,
+        "started_build": started_build,
+    }
 
 
 @app.post("/api/projects/{slug}/open-folder")
