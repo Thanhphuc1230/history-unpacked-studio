@@ -756,6 +756,7 @@ class PipelineOrchestrator:
                     settings,
                     language=state.language,
                     channel_profile=state.channel_profile,
+                    visual_style=getattr(state, "visual_style", "2d_doodle"),
                     log=log_fn,
                     on_progress=prog_fn,
                 )

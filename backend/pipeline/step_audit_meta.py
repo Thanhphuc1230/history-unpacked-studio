@@ -66,6 +66,15 @@ def _check_images_tech_health(src_dir: Path) -> tuple[int, int, int]:
     return len(imgs), prompt_count, dup_count
 
 
+def _truncate_words(text: str, max_len: int = 64) -> str:
+    """Truncate text cleanly on word boundaries without cutting mid-word."""
+    clean = " ".join(text.split())
+    if len(clean) <= max_len:
+        return clean
+    cut = clean[:max_len].rsplit(" ", 1)[0].rstrip(".,;:-")
+    return f"{cut}..." if cut else clean[:max_len]
+
+
 def _extract_real_chapters(src_dir: Path, srt_path: Path) -> str:
     """Extract real-time chapter markers from timestamped_script or SRT for SEO description."""
     ts_files = list(src_dir.glob("timestamped_script*.txt"))
@@ -74,7 +83,7 @@ def _extract_real_chapters(src_dir: Path, srt_path: Path) -> str:
         for line in ts_files[0].read_text(encoding="utf-8", errors="replace").splitlines():
             m = re.match(r"^\[(\d{2}:\d{2})\]\s*(.+)", line.strip())
             if m:
-                entries.append((m.group(1), m.group(2)[:65]))
+                entries.append((m.group(1), _truncate_words(m.group(2), 62)))
     if not entries:
         return "00:00 Intro"
     # Pick ~5-7 evenly spaced chapter anchors starting at 00:00
@@ -92,11 +101,19 @@ def _run_groq_stage9_critic(
     script_text: str,
     pacing_raw: str,
     language: str,
+    visual_style: str = "2d_doodle",
 ) -> tuple[dict[str, Any], str]:
     is_vi = (language or "en").lower().startswith("vi")
+    is_3d = visual_style == "3d_animation"
     lang_note = "Respond in Vietnamese for critical_flaws and hook_assessment." if is_vi else "Respond in English."
+    genre_note = (
+        "GENRE: 3D MetaHuman Short-Drama / Serial Episode (evaluate immediate 0–5s dramatic conflict/inciting incident, emotional stakes, dialogue/narration punch, and cliffhanger ending — do NOT judge it as a 2D educational explainer)."
+        if is_3d
+        else "GENRE: 2D Educational Storytelling Video."
+    )
     prompt = f"""You are a strict YouTube Retention Critic (Penalty-First mode) evaluating a finished video.
 {lang_note}
+{genre_note}
 
 TITLE: {title}
 PACING SUMMARY:
@@ -145,12 +162,24 @@ def _run_mistral_stage9_seo(
     chapters_hint: str,
     meta_dna: str,
     language: str,
+    visual_style: str = "2d_doodle",
 ) -> tuple[dict[str, Any], str]:
     is_vi = (language or "en").lower().startswith("vi")
+    is_3d = visual_style == "3d_animation"
     lang_rule = (
-        "100% TIẾNG VIỆT tự nhiên, hấp dẫn cho toàn bộ viral_titles, thumbnail_texts, description, tags, hashtags và cross_check_notes."
+        "100% TIẾNG VIỆT chuẩn chính tả và đầy đủ dấu thanh cho toàn bộ viral_titles, thumbnail_texts, description, tags, hashtags và cross_check_notes. Tuyệt đối KHÔNG sai dấu tiếng Việt (ví dụ không viết 'BƯA SÁNG', 'LỖA', 'TÓA TÀI'), KHÔNG chêm từ tiếng Anh như 'contract' vào mô tả tiếng Việt."
         if is_vi
         else "100% natural English for all viral_titles, thumbnail_texts, description, tags, hashtags, and cross_check_notes."
+    )
+    thumb_examples = (
+        ('e.g. "CÀ PHÊ ĐỔ?", "HỢP ĐỒNG LẠ?", "VỢ THỬ 3 THÁNG"' if is_3d else 'e.g. "KHÔNG NGỦ ĐƯỢC?", "AI LÀM THẾ?", "TOANG RỒI?", "VÌ SAO LẠ?"')
+        if is_vi
+        else ('e.g. "SECRET DEAL?", "WAIT WHAT?", "WHO IS SHE?"' if is_3d else 'e.g. "NO SLEEP?", "WHY..?", "SICK?", "WHY NOT?", "TOO RISKY?"')
+    )
+    thumb_prompt_spec = (
+        "1 detailed 16:9 Google Flow Hyper-realistic Unreal Engine 5 MetaHuman 3D drama thumbnail prompt matching the episode characters and conflict, clean open upper space, large bold yellow ALL-CAPS text at top center, clean empty bottom-right corner, no 2D cartoon, no stick-figures, one single continuous scene (not a 2x2 grid), 16:9 widescreen."
+        if is_3d
+        else "1 detailed 16:9 Google Flow High-CTR doodle thumbnail prompt with clean open upper space, absurd/paradoxical instant-read contrast scene, large bold yellow ALL-CAPS text at top center, clean empty bottom-right corner (for YouTube's mobile duration badge), chalk-white circular heads, thin black ink stick limbs, flat solid colors, no gradients, no drop shadows, one single continuous scene (not a 2x2 grid), 16:9 widescreen, punchy clickable YouTube thumbnail style."
     )
 
     prompt = f"""You are a YouTube Viewer Clarity Reviewer & Viral CTR/SEO Optimizer.
@@ -171,12 +200,12 @@ TASKS:
 2. Generate Publishing SEO & Thumbnail Package:
    - `viral_titles`: Array of exactly 3 viral YouTube titles, EACH strictly < 70 characters, with 1–2 strategic ALL-CAPS power words.
    - `recommended_title`: Best title from `viral_titles` (< 70 chars).
-   - `thumbnail_texts`: Array of exactly 3 ultra-short mobile-readable ALL-CAPS text options for the Thumbnail (**strictly 1–3 words each**, crisp & punchy; {'e.g. "KHÔNG NGỦ ĐƯỢC?", "AI LÀM THẾ?", "TOANG RỒI?", "VÌ SAO LẠ?"' if is_vi else 'e.g. "NO SLEEP?", "WHY..?", "SICK?", "WHY NOT?", "TOO RISKY?"'}).
-   - `description`: Full SEO YouTube description opening with a curiosity question, 2–3 sentence summary, the real timestamp chapters above, and CTA.
+   - `thumbnail_texts`: Array of exactly 3 ultra-short mobile-readable ALL-CAPS text options for the Thumbnail (**strictly 1–3 words each**, crisp & punchy; {thumb_examples}).
+   - `description`: Full SEO YouTube description opening with a curiosity question, 2–3 sentence summary, the real timestamp chapters above, and CTA. STRICT: 0 emojis / 0 icons (plain human text only — no 🧠🔥⏱️👍).
    - `tags`: 25–35 comma-separated SEO keywords (no # symbols).
    - `hashtags`: Array of 15–20 hashtags (each starting with `#`).
-   - `pinned_comment`: Ultra-short, casual FIRST COMMENT to pin under the main YouTube video. STRICT: MUST be ONE short open-ended question (<= 16 words, ending with `?`) inviting viewers to share an experience or pick a choice — NEVER a statement, NEVER ask for likes/subscribes, 0 or max 1 subtle emoji, NO AI clichés ("It blows my mind", "Makes you wonder", "Drop your thoughts", "Ai trong các bạn", "Hãy chia sẻ suy nghĩ").
-   - `thumbnail_prompt`: 1 detailed 16:9 Google Flow High-CTR doodle thumbnail prompt with clean open upper space, absurd/paradoxical instant-read contrast scene, large bold yellow ALL-CAPS text at top center, chalk-white circular heads, thin black ink stick limbs, flat solid colors, no gradients, no drop shadows, 16:9 widescreen, punchy clickable YouTube thumbnail style.
+   - `pinned_comment`: Ultra-short, casual FIRST COMMENT to pin under the main YouTube video. STRICT: MUST be ONE short open-ended question (<= 16 words, ending with `?`) inviting viewers to share an experience or pick a choice — NEVER a statement, NEVER ask for likes/subscribes, 0 emojis / 0 icons (plain text only), NO AI clichés ("It blows my mind", "Makes you wonder", "Drop your thoughts", "Ai trong các bạn", "Hãy chia sẻ suy nghĩ").
+   - `thumbnail_prompt`: {thumb_prompt_spec}
 
 Return ONLY valid JSON:
 {{
@@ -192,7 +221,13 @@ Return ONLY valid JSON:
   "pinned_comment": "string",
   "thumbnail_prompt": "string"
 }}"""
-    data, used = router.generate_json("seo_optimizer", prompt, system_instruction=meta_dna, temperature=0.45, use_cache=False)
+    data, used = router.generate_json(
+        "writer" if (is_vi and is_3d and router._provider_chain("writer")) else "seo_optimizer",
+        prompt,
+        system_instruction=meta_dna,
+        temperature=0.4,
+        use_cache=False,
+    )
     if not isinstance(data, dict):
         raise ValueError("Mistral Stage 9 returned non-dict JSON")
 
@@ -211,10 +246,10 @@ Return ONLY valid JSON:
             "viral_titles": raw_titles[:3],
             "recommended_title": str(data.get("recommended_title") or raw_titles[0]).strip()[:69],
             "thumbnail_texts": raw_thumbs or (["SỰ THẬT?", "KHÔNG NGỜ!", "ĐỪNG TIN!"] if is_vi else ["NO WAY!", "THE TRUTH", "SURVIVED?!"]),
-            "description": str(data.get("description") or f"{title}\n\n{chapters_hint}").strip(),
+            "description": _strip_excess_emojis(str(data.get("description") or f"{title}\n\n{chapters_hint}").strip(), max_emojis=0),
             "tags": str(data.get("tags") or "").strip(),
             "hashtags": norm_hashtags,
-            "pinned_comment": str(data.get("pinned_comment") or "").strip() or (
+            "pinned_comment": _strip_excess_emojis(str(data.get("pinned_comment") or "").strip(), max_emojis=0) or (
                 "Bạn thấy chi tiết nào bất ngờ nhất trong video này? Kể thử trải nghiệm của bạn bên dưới nhé."
                 if is_vi
                 else "Which part of this breakdown actually caught you off guard?"
@@ -235,6 +270,7 @@ def run_youtube_auditor_and_seo(
     *,
     language: str = "en",
     channel_profile: str | None = None,
+    visual_style: str = "2d_doodle",
     log: Callable[[str], None] | None = None,
     on_progress: Callable[[int, str], None] | None = None,
 ) -> dict[str, Any]:
@@ -321,29 +357,40 @@ def run_youtube_auditor_and_seo(
         "strengths": ["1080p bt709 YouTube encoding", "Synced output.srt", f"Profile: {profile['id']}"],
         "provider": "deterministic-fallback",
     }
+    is_3d = visual_style == "3d_animation"
     mistral_res: dict[str, Any] = {
         "viewer_clarity_score": 8,
         "title_ctr_score": 8,
-        "cross_check_notes": "Configure Mistral API key for viewer clarity cross-check and full SEO pack.",
+        "cross_check_notes": "Configure Mistral/OpenRouter API key for viewer clarity cross-check and full SEO pack.",
         "viral_titles": [title[:69]],
         "recommended_title": title[:69],
-        "thumbnail_texts": ["KHÔNG NGỦ ĐƯỢC?", "TOANG RỒI?", "VÌ SAO LẠ?"] if is_vi else ["NO SLEEP?", "WHY..?", "TOO RISKY?"],
+        "thumbnail_texts": (
+            (["CÀ PHÊ ĐỔ?", "HỢP ĐỒNG LẠ?", "VỢ THỬ 3 THÁNG"] if is_3d else ["KHÔNG NGỦ ĐƯỢC?", "TOANG RỒI?", "VÌ SAO LẠ?"])
+            if is_vi
+            else (["SECRET DEAL?", "WAIT WHAT?", "WHO IS SHE?"] if is_3d else ["NO SLEEP?", "WHY..?", "TOO RISKY?"])
+        ),
         "description": f"{title}\n\n{chapters_hint}",
-        "tags": "giao duc, giai thich, kien thuc, thu vi" if is_vi else "ancient humans, human evolution, prehistory, survival",
-        "hashtags": ["#giaoduc", "#kienthuc", "#suthat"] if is_vi else ["#ancienthumans", "#prehistory", "#survival"],
+        "tags": "phim ngan 3d, ngon tinh, tong tai, hop dong bua sang, drama" if (is_vi and is_3d) else ("giao duc, giai thich, kien thuc, thu vi" if is_vi else "ancient humans, human evolution, prehistory, survival"),
+        "hashtags": ["#phim3d", "#ngontinh", "#tongtai"] if (is_vi and is_3d) else (["#giaoduc", "#kienthuc", "#suthat"] if is_vi else ["#ancienthumans", "#prehistory", "#survival"]),
         "pinned_comment": (
             "Bạn thấy chi tiết nào bất ngờ nhất trong video này? Kể thử trải nghiệm của bạn bên dưới nhé."
             if is_vi
             else "Which part of this breakdown actually caught you off guard?"
         ),
         "thumbnail_prompt": (
-            "Hand-drawn 2D doodle cartoon animation, flat solid colors, bold black hand-drawn outlines, "
-            "slightly wobbly imperfect marker lines, high-impact YouTube thumbnail composition with clean open upper space for bold text, "
-            "a stick-figure character with exaggerated funny facial expression amid a contrasting relatable twist, "
-            "large bold yellow ALL-CAPS text with thick black outline at the top center, "
-            "chalk-white paper circular heads, minimalist stick-figure doodle proportions, thin black ink stick limbs, "
-            "no gradients, no drop shadows, no photographic textures, no photorealism, no 3D render, "
-            "no realistic faces, no anime, 16:9 widescreen, punchy clickable YouTube thumbnail style."
+            "Hyper-realistic Unreal Engine 5 MetaHuman 3D CGI render, lifelike East Asian characters, "
+            "high-impact 3D drama thumbnail with clean open upper space for bold yellow ALL-CAPS text, "
+            "no 2D cartoon, no stick-figures, 16:9 widescreen, 8K Unreal Engine 5 MetaHuman 3D cinema frame."
+            if is_3d
+            else (
+                "Hand-drawn 2D doodle cartoon animation, flat solid colors, bold black hand-drawn outlines, "
+                "slightly wobbly imperfect marker lines, high-impact YouTube thumbnail composition with clean open upper space for bold text, "
+                "a stick-figure character with exaggerated funny facial expression amid a contrasting relatable twist, "
+                "large bold yellow ALL-CAPS text with thick black outline at the top center, "
+                "chalk-white paper circular heads, minimalist stick-figure doodle proportions, thin black ink stick limbs, "
+                "no gradients, no drop shadows, no photographic textures, no photorealism, no 3D render, "
+                "no realistic faces, no anime, 16:9 widescreen, punchy clickable YouTube thumbnail style."
+            )
         ),
         "provider": "deterministic-fallback",
     }
@@ -354,8 +401,8 @@ def run_youtube_auditor_and_seo(
 
     if has_critic or has_seo:
         with ThreadPoolExecutor(max_workers=2) as pool:
-            f_groq = pool.submit(_run_groq_stage9_critic, router, title, script_text, pacing_raw, eff_lang) if has_critic else None
-            f_mistral = pool.submit(_run_mistral_stage9_seo, router, title, script_text, chapters_hint, meta_dna, eff_lang) if has_seo else None
+            f_groq = pool.submit(_run_groq_stage9_critic, router, title, script_text, pacing_raw, eff_lang, visual_style) if has_critic else None
+            f_mistral = pool.submit(_run_mistral_stage9_seo, router, title, script_text, chapters_hint, meta_dna, eff_lang, visual_style) if has_seo else None
             if f_groq is not None:
                 try:
                     groq_res, used_g = f_groq.result()
@@ -429,7 +476,11 @@ def run_youtube_auditor_and_seo(
         "action_items": groq_res["critical_flaws"],
         "critical_flaws": groq_res["critical_flaws"],
         "cross_check_notes": mistral_res["cross_check_notes"],
-        "ai_disclosure_note": "2D hand-drawn doodle animation typically does not require YouTube synthetic-media disclosure.",
+        "ai_disclosure_note": (
+            "Photorealistic 3D MetaHuman CGI animation generated with AI; enable YouTube's altered/synthetic media disclosure if scenes depict realistic humans."
+            if is_3d
+            else "2D hand-drawn doodle animation typically does not require YouTube synthetic-media disclosure."
+        ),
     }
 
     seo_meta: dict[str, Any] = {
@@ -507,10 +558,10 @@ Generated by **Studio Render Video AI** at `{now}` (Profile: `{profile['id']}`)
     }
 
 
-def _strip_excess_emojis(text: str, max_emojis: int = 1) -> str:
-    """Keep at most `max_emojis` emoji characters so comments never look like AI spam."""
+def _strip_excess_emojis(text: str, max_emojis: int = 0) -> str:
+    """Strip AI-giveaway emojis/icons (or keep at most `max_emojis`) so descriptions & comments look 100% human."""
     emoji_re = re.compile(
-        "[\U0001F300-\U0001FAFF\u2600-\u27BF]+",
+        "[\U0001F300-\U0001FAFF\u2300-\u27BF\uFE0F]+",
         flags=re.UNICODE,
     )
     kept = 0
@@ -524,7 +575,8 @@ def _strip_excess_emojis(text: str, max_emojis: int = 1) -> str:
         return ""
 
     cleaned = emoji_re.sub(_repl, text or "")
-    cleaned = re.sub(r"[ \t]{2,}", " ", cleaned).strip()
+    cleaned = re.sub(r"[ \t]{2,}", " ", cleaned)
+    cleaned = "\n".join(line.strip() for line in cleaned.splitlines()).strip()
     return cleaned
 
 
@@ -536,11 +588,11 @@ def _qa_evaluate_pinned_comments(
     is_vi: bool,
 ) -> dict[str, Any]:
     """Use qa_critic AI to QA-score both pinned comments (0-10) and rewrite if robotic/spammy."""
-    main_clean = _strip_excess_emojis(main_comment, max_emojis=1)
-    short_clean = _strip_excess_emojis(short_comment, max_emojis=1)
+    main_clean = _strip_excess_emojis(main_comment, max_emojis=0)
+    short_clean = _strip_excess_emojis(short_comment, max_emojis=0)
     qa_result: dict[str, Any] = {
         "qa_score": 8,
-        "qa_notes": "Natural phrasing & emoji cap (<=1) verified.",
+        "qa_notes": "Natural phrasing & 0 emojis verified.",
         "main_pinned_comment": main_clean,
         "short_pinned_comment": short_clean,
     }
@@ -556,7 +608,7 @@ Evaluate these 2 pinned comments for the video "{title}" in {lang_note}:
 STRICT QA RULES:
 1. MAIN COMMENT MUST be ONE short open-ended question (<= 16 words, <= 95 chars, ending with `?`) inviting viewers to share an experience or pick an option — NEVER a statement/summary and NEVER ask for likes/subscribes.
 2. Zero AI clichés or robotic phrasing ("It blows my mind", "Makes you wonder", "Do you ever feel", "Watch the full video linked below to see", "Ai trong các bạn", "Vào xem cùng mình", "Drop your theory", "Drop your thoughts").
-3. Zero or at most 1 subtle emoji total. Never stack emojis.
+3. ZERO emojis or icons (plain human text only — never use 🧠🔥⏱️👍😂).
 4. SHORT COMMENT must point to the full video in 5-12 casual words (e.g. "Full video's linked right below." or "Bản đầy đủ mình gắn ở dưới nha.").
 
 Score 0-10 (`qa_score`). If `qa_score < 8` or any rule is violated (including MAIN COMMENT not ending with `?`, being > 16 words, or sounding like AI), rewrite `revised_main` (as 1 short question ending with `?`) and `revised_short` to be crisp, short, and 100% human.
@@ -572,8 +624,8 @@ Return ONLY valid JSON:
         data, used = router.generate_json("qa_critic", prompt, temperature=0.3, use_cache=False)
         if isinstance(data, dict):
             score = _clamp_int(data.get("qa_score"), 0, 10, 8)
-            rev_main = _strip_excess_emojis(str(data.get("revised_main") or main_clean), max_emojis=1)
-            rev_short = _strip_excess_emojis(str(data.get("revised_short") or short_clean), max_emojis=1)
+            rev_main = _strip_excess_emojis(str(data.get("revised_main") or main_clean), max_emojis=0)
+            rev_short = _strip_excess_emojis(str(data.get("revised_short") or short_clean), max_emojis=0)
             qa_result = {
                 "qa_score": score,
                 "qa_notes": f"{str(data.get('qa_notes') or 'QA verified.').strip()} ({used})",
@@ -624,7 +676,7 @@ STRICT RULES:
 - `main_pinned_comment`: MUST be ONE short open-ended question (<= 16 words, <= 95 chars, ending with `?`) inviting viewers to share their experience or pick an option — NEVER a statement and NEVER ask for likes/subscribes.
 - `short_pinned_comment`: ONE short casual sentence (<= 14 words) pointing to the full video below.
 - Sound like a real creator typing casually, NOT an AI summary.
-- 0 emojis (or at most 1 subtle emoji).
+- 0 emojis / 0 icons (plain text only — never use 🧠🔥⏱️👍😂).
 - NO AI clichés ("It blows my mind", "Makes you wonder", "Do you ever feel", "Watch the full video linked below to see", "Ai trong các bạn", "Vào xem cùng mình", "Drop your thoughts").
 
 Return ONLY valid JSON:
