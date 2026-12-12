@@ -14,19 +14,19 @@ from backend.providers.h2dev_bridge import export_h2dev_flow_queue
 from backend.providers.token_optimizer import distill_master_prompt
 
 STYLE_ANCHOR_3D = (
-    "3D stylized Pixar-inspired cartoon animation, soft studio global illumination, "
-    "expressive 3D character faces, clean modern cinematic lighting,"
+    "High-end semi-realistic 3D CGI animation in Unreal Engine 5 Chinese 3D donghua style, "
+    "realistic human facial proportions, fine natural skin texture and detailed hair strands, cinematic volumetric lighting,"
 )
 STYLE_LOCK_3D = (
-    "consistent stylized 3D animated character design, smooth PBR materials, expressive eyes, "
-    "no photorealistic skin pores, no 2D stick figure, one single continuous scene filling the entire frame, "
-    "not a grid, not a 2x2 layout, 16:9 widescreen, high-end 3D animated series frame."
+    "consistent hyper-detailed 3D CGI character design, realistic East Asian facial features, natural human proportions, "
+    "detailed fabric weave, no 2D cartoon, no chibi, no big-eyed Pixar cartoon, one single continuous scene filling the entire frame, "
+    "not a grid, not a 2x2 layout, 16:9 widescreen, 8K Unreal Engine 5 Chinese 3D drama frame."
 )
 STYLE_LOCK_3D_VI = (
-    "consistent stylized 3D animated character design, smooth PBR materials, expressive eyes, "
-    "only the specified Vietnamese text appears, all other signs blank, no English text, "
-    "no photorealistic skin pores, no 2D stick figure, one single continuous scene filling the entire frame, "
-    "not a grid, not a 2x2 layout, 16:9 widescreen, high-end 3D animated series frame."
+    "consistent hyper-detailed 3D CGI character design, realistic East Asian facial features, natural human proportions, "
+    "detailed fabric weave, only the specified Vietnamese text appears, all other signs blank, no English text, "
+    "no 2D cartoon, no chibi, no big-eyed Pixar cartoon, one single continuous scene filling the entire frame, "
+    "not a grid, not a 2x2 layout, 16:9 widescreen, 8K Unreal Engine 5 Chinese 3D drama frame."
 )
 
 STYLE_ANCHOR = (
@@ -90,9 +90,9 @@ def _normalize_prompt_line(
 
     if visual_style == "3d_animation":
         lock_3d = STYLE_LOCK_3D_VI if language == "vi" else STYLE_LOCK_3D
-        if not desc.lower().startswith("3d stylized"):
+        if not desc.lower().startswith("high-end semi-realistic 3d"):
             desc = f"{STYLE_ANCHOR_3D} {desc}"
-        if "high-end 3d animated series frame" not in desc.lower():
+        if "8k unreal engine 5 chinese 3d drama frame" not in desc.lower():
             desc = desc.rstrip("., ") + f", {lock_3d}"
         return f"[{ts}] {desc}"
 
@@ -457,9 +457,9 @@ SCRIPT CONTEXT:
                 )
                 if matched:
                     body = re.sub(r"^\[THUMB\d{2}\]\s*", "", matched, flags=re.IGNORECASE).strip()
-                    if not body.lower().startswith("3d stylized"):
-                        body = f"{eff_anchor} high-impact 3D animated movie thumbnail with clean open upper space for bold text, {body}"
-                    if "high-end 3d animated series frame" not in body.lower():
+                    if not body.lower().startswith("high-end semi-realistic 3d"):
+                        body = f"{eff_anchor} high-impact semi-realistic 3D CGI drama thumbnail with clean open upper space for bold text, {body}"
+                    if "8k unreal engine 5 chinese 3d drama frame" not in body.lower():
                         body = body.rstrip("., ") + f", {eff_lock}"
                     out_3d.append(f"[{tag}] {body}")
             if len(out_3d) == 4:

@@ -24,35 +24,54 @@ def _apply_pronunciation_replacements(text: str, doc_thay: str) -> str:
     return out
 
 
+CHINESE_DRAMA_NAME_MAP: list[tuple[str, str]] = [
+    ("Minh Anh", "Tô Niệm"),
+    ("Thiên Minh", "Lục Cẩn Thần"),
+    ("Gia Hân", "Lâm Nhược Vy"),
+    ("Hạo Nam", "Lục Tử Hiên"),
+    ("Bà Lan", "Lục Lão Phu Nhân"),
+    ("Khánh Linh", "Hạ Tinh"),
+    ("Minh Quân", "Trần Mặc"),
+]
+
+
+def apply_chinese_character_names(text: str) -> str:
+    out = text
+    for old, new in CHINESE_DRAMA_NAME_MAP:
+        out = out.replace(old, new)
+    return out
+
+
 _FIXED_3D_LOCKS: dict[str, str] = {
-    "minh anh": (
-        "Minh Anh (23yo slender Vietnamese woman, warm fair skin, large expressive dark brown eyes, "
-        "long dark brown hair ALWAYS tied in a neat high ponytail with soft bangs, a small gold star-shaped hairpin on her left bangs, "
-        "wearing a crisp off-white #FAF8F5 button-up blouse with a small coral-orange #E86A58 collar accent and navy blue #1E3A5F skirt)"
+    "tô niệm": (
+        "Tô Niệm (23yo slender East Asian woman, realistic human proportions, delicate oval face, natural porcelain skin texture, "
+        "expressive dark almond eyes, long silky dark brown hair ALWAYS tied in a neat high ponytail with soft side bangs, "
+        "a small gold star-shaped hairpin clipped on her left bangs, wearing a crisp off-white #FAF8F5 collared silk blouse "
+        "with a subtle coral-orange #E86A58 ribbon tie and tailored navy blue #1E3A5F high-waisted skirt)"
     ),
-    "thiên minh": (
-        "Thiên Minh (29yo tall broad-shouldered Vietnamese man, sharp neat eyebrows, parted short black hair, "
-        "wearing a tailored charcoal-black #18181B suit, light-gray #9CA3AF dress shirt, dark-blue #1D4ED8 tie, "
-        "silver cufflinks, and a square black-leather wristwatch on his left wrist)"
+    "lục cẩn thần": (
+        "Lục Cẩn Thần (29yo tall broad-shouldered East Asian CEO, chiseled jawline, realistic human skin texture, sharp neat eyebrows, "
+        "parted short black hair, wearing a tailored charcoal-black #18181B three-piece suit, crisp light-gray #9CA3AF dress shirt, "
+        "deep blue #1D4ED8 silk tie, silver cufflinks, and a square black-leather wristwatch on his left wrist)"
     ),
-    "gia hân": (
-        "Gia Hân (27yo tall Vietnamese woman, long wavy dark hair past shoulders, wine-red #991B1B lipstick, "
-        "teardrop pearl earrings, wearing a sleek wine-red #991B1B tailored blazer over black #111827 dress)"
+    "lâm nhược vy": (
+        "Lâm Nhược Vy (27yo tall East Asian woman, realistic human proportions, sharp glamorous features, long wavy dark hair past shoulders, "
+        "wine-red #991B1B lipstick, teardrop pearl earrings, wearing a sleek wine-red #991B1B tailored blazer over black #111827 sheath dress)"
     ),
-    "hạo nam": (
-        "Hạo Nam (28yo slim Vietnamese man, soft parted bangs, thin gold-rimmed glasses, "
+    "lục tử hiên": (
+        "Lục Tử Hiên (28yo slim East Asian man, realistic human proportions, soft parted bangs, thin gold-rimmed glasses, "
         "wearing a smoky-gray #4B5563 suit, crisp white #FFFFFF shirt, and moss-green #065F46 tie)"
     ),
-    "bà lan": (
-        "Bà Lan (72yo petite kind-faced Vietnamese grandmother, silver-streaked hair in a neat high bun, "
-        "pearl necklace and golden apricot-blossom brooch, wearing a deep plum #581C87 ao dai/cardigan with cream #FEF3C7 collar)"
+    "lục lão phu nhân": (
+        "Lục Lão Phu Nhân (72yo dignified petite East Asian matriarch, realistic human proportions, silver-streaked hair in a neat high bun, "
+        "pearl necklace and golden apricot-blossom brooch, wearing a deep plum #581C87 silk coat over cream #FEF3C7 collar)"
     ),
-    "khánh linh": (
-        "Khánh Linh (24yo lively Vietnamese woman, short neat bob haircut, single wireless earbud in one ear, "
+    "hạ tinh": (
+        "Hạ Tinh (24yo lively East Asian woman, realistic human proportions, short neat bob haircut, single wireless earbud in one ear, "
         "wearing a mint-green #34D399 blazer over dark charcoal #1F2937 top)"
     ),
-    "minh quân": (
-        "Minh Quân (30yo neat Vietnamese male assistant, short tidy black hair, "
+    "trần mặc": (
+        "Trần Mặc (30yo neat East Asian male assistant, realistic human proportions, short tidy black hair, "
         "wearing a slate-gray #374151 suit, white #F9FAFB shirt, gray-striped tie, holding a sleek tablet under his arm)"
     ),
 }
@@ -61,7 +80,7 @@ _FIXED_3D_LOCKS: dict[str, str] = {
 def _build_characters_lock(series_json: dict[str, Any]) -> str:
     lines: list[str] = []
     for ch in series_json.get("nhan_vat") or []:
-        name = str(ch.get("ten") or "").strip()
+        name = apply_chinese_character_names(str(ch.get("ten") or "").strip())
         if not name:
             continue
         preset = _FIXED_3D_LOCKS.get(name.lower())
@@ -104,8 +123,14 @@ def _parse_episode_script(kb_path: Path, doc_thay: str = "") -> dict[str, Any]:
             continue
         if line.startswith("#"):
             continue
-        spoken = _apply_pronunciation_replacements(line, doc_thay)
-        scenes.append({"spoken": spoken, "visual": cur_visual, "text": cur_text})
+        spoken = apply_chinese_character_names(_apply_pronunciation_replacements(line, doc_thay))
+        scenes.append(
+            {
+                "spoken": spoken,
+                "visual": apply_chinese_character_names(cur_visual),
+                "text": apply_chinese_character_names(cur_text),
+            }
+        )
         cur_visual = ""
         cur_text = ""
 
