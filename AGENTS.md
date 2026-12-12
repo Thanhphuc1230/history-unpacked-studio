@@ -113,6 +113,9 @@ Managed by `backend/pipeline/orchestrator.py` (`PipelineOrchestrator`), persiste
 20. **Gate 5 High-Score Guardrails — Dead-Air, Scene Holds & 0–30s Hook (`#001`):**
    - **Zero Dead-Air (`>= 1.2s`) & Max `<= 5` Holds `> 8.0s`:** Always use `edge_tts_pro` (with lead/trail silence trim) so `dead_air >= 1.2s` stays near `0`, and keep visual beats spaced `<= 6–7s` (never let >5 slides hold `> 8.0s` or Gate 5 deducts up to 26 pts across Pacing + Audio).
    - **0–30s Curiosity-Gap Hook & Punchy CTR Title:** Never open with 30s of bleak exposition without a sharp question or paradox, and never ship a purely descriptive title lacking a curiosity gap.
+21. **App ↔ `h2dev_flow` Bridge & Multi-Chrome Profile Rotation Gotchas:**
+   - In `D:\youtube-claude\h2dev_flow\sidepanel.js`, the folder input element is `els.folder` (NEVER `els.folderName`), and `buildFilename` must preserve `THUMB01-` / `THUMB02-` prefixes without `padStart(3, "0")`.
+   - `api_project_flow_start_auto` in `backend/main.py` must parse both `[MM:SS]` scenes and `[THUMB01]`/`[THUMB02]` prompts, skip already-downloaded serials, and rotate through `settings["flow_accounts"]` via `/api/flow/report-limit` when Google Flow hits limits.
 
 ---
 

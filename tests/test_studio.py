@@ -984,3 +984,65 @@ def test_youtube_scheduled_upload_and_status(tmp_path: Path, monkeypatch):
     st_after = yt.delete_youtube_channel("cat_ch")
     assert len(st_after["accounts"]) == 1
     assert st_after["accounts"][0]["id"] == "hist_ch"
+
+
+def test_flow_bridge_multi_profile_rotation(tmp_path: Path, monkeypatch):
+    from fastapi.testclient import TestClient
+    import backend.main as main_mod
+
+    client = TestClient(main_mod.app)
+    pdir = tmp_path / "099-flow-test"
+    (pdir / "src" / "image").mkdir(parents=True)
+    (pdir / "src" / "thumbnails").mkdir(parents=True)
+    (pdir / "out").mkdir(parents=True)
+    (pdir / "src" / "image_prompts_099-flow-test.txt").write_text(
+        "[00:00] Scene one prompt\n[00:05] Scene two prompt\n[THUMB01] Thumb one\n",
+        encoding="utf-8",
+    )
+    (pdir / "src" / "image" / "001-0000.png").write_bytes(b"img1")
+
+    from backend.models import ProjectState
+    st = ProjectState(
+        slug="099-flow-test",
+        title="Flow Test",
+        flow_folder_name="099-flow-test",
+        created_at="2026-12-12T00:00:00",
+        updated_at="2026-12-12T00:00:00",
+    )
+    monkeypatch.setattr(main_mod.orchestrator, "load_state", lambda s: st)
+    monkeypatch.setattr(main_mod.orchestrator, "project_dir", lambda s: pdir)
+    monkeypatch.setattr(
+        main_mod,
+        "load_settings",
+        lambda: {
+            "flow_downloads_dir": str(tmp_path / "dl"),
+            "flow_url": "https://labs.google/fx/tools/flow",
+            "flow_accounts": [
+                {"browser": "chrome", "profile_dir": "Profile 3", "name": "BitCoffee", "enabled": True},
+                {"browser": "chrome", "profile_dir": "Profile 1", "name": "StickHistory", "enabled": True},
+            ],
+        },
+    )
+    opened = []
+    monkeypatch.setattr(
+        main_mod,
+        "open_url_in_browser_profile",
+        lambda url, **kw: opened.append((url, kw.get("profile_dir"))) or {"ok": True},
+    )
+
+    r1 = client.post("/api/projects/099-flow-test/flow/start-auto", json={"auto_build": True})
+    assert r1.status_code == 200
+    body = r1.json()
+    # Serial 1 already exists -> only serial 2 and THUMB01 queued
+    assert [p["serial"] for p in body["prompts"]] == [2, "THUMB01"]
+    assert opened[-1][1] == "Profile 3"
+
+    # Simulate rate-limit on Profile 3 -> rotates to Profile 1
+    r2 = client.post(
+        "/api/flow/report-limit",
+        json={"slug": "099-flow-test", "profile_dir": "Profile 3", "remaining_prompts": body["prompts"]},
+    )
+    assert r2.status_code == 200
+    assert r2.json()["switched"] is True
+    assert r2.json()["next_profile"]["profile_dir"] == "Profile 1"
+    assert opened[-1][1] == "Profile 1"

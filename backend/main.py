@@ -260,34 +260,49 @@ def api_project_flow_start_auto(slug: str, req: FlowStartAutoRequest | None = No
     if not pr_files:
         raise HTTPException(status_code=400, detail="Chưa có file image_prompts_*.txt (cần chạy xong Stage 5 trước).")
 
-    # Parse prompt lines with serial numbers (skip [THUMB01/02] or include all)
+    # Parse scene prompts [MM:SS] and thumbnail prompts [THUMB01]/[THUMB02]
     raw_text = pr_files[0].read_text(encoding="utf-8")
     parsed_prompts: list[dict[str, Any]] = []
+    scene_num = 0
     import re as _re
     for line in raw_text.splitlines():
         line_s = line.strip()
         if not line_s:
             continue
+        m_thumb = _re.match(r"^\[(THUMB\d{2})\]\s*(.+)$", line_s, flags=_re.IGNORECASE)
+        if m_thumb:
+            parsed_prompts.append({"serial": m_thumb.group(1).upper(), "prompt": m_thumb.group(2).strip()})
+            continue
         m = _re.match(r"^\[(\d{2}):(\d{2})\]\s*(.+)$", line_s)
         if m:
-            parsed_prompts.append({"serial": len(parsed_prompts) + 1, "prompt": m.group(3).strip()})
+            scene_num += 1
+            parsed_prompts.append({"serial": scene_num, "prompt": m.group(3).strip()})
     if not parsed_prompts:
         raise HTTPException(status_code=400, detail="Không tìm thấy prompt ảnh nào trong file image_prompts.")
 
-    # Filter out prompts whose serial already exists in Downloads/<folder> or src/image/
-    existing_serials: set[int] = set()
+    # Filter out prompts whose serial or THUMBxx already exists in Downloads/<folder>, src/image/, or src/thumbnails/
+    existing_serials: set[str] = set()
     img_dir = pdir / "src" / "image"
+    thumb_dir = pdir / "src" / "thumbnails"
     dl_dir = Path(load_settings().get("flow_downloads_dir") or (Path.home() / "Downloads")) / (state.flow_folder_name or slug)
-    for folder in (img_dir, dl_dir):
+    for folder in (img_dir, dl_dir, thumb_dir):
         if folder.exists():
             for f in folder.iterdir():
                 if f.is_file():
+                    tm = _re.search(r"(THUMB\d{2})", f.name, flags=_re.IGNORECASE)
+                    if tm:
+                        existing_serials.add(tm.group(1).upper())
                     sm = _re.match(r"^(\d{3,})[-_]", f.name)
                     if sm:
-                        existing_serials.add(int(sm.group(1)))
-    pending_prompts = [p for p in parsed_prompts if p["serial"] not in existing_serials]
+                        existing_serials.add(str(int(sm.group(1))))
+                    thm = _re.match(r"^thumbnail_(\d{2})", f.name, flags=_re.IGNORECASE)
+                    if thm:
+                        existing_serials.add(f"THUMB{thm.group(1)}")
+    pending_prompts = [p for p in parsed_prompts if str(p["serial"]).upper() not in existing_serials]
     if not pending_prompts:
-        pending_prompts = parsed_prompts
+        api_sync_flow(slug, ImportFlowImagesRequest())
+        _flow_bridge_job = {"status": "done", "slug": slug, "message": "Đã đủ 100% ảnh — đã tự động sync & tiếp tục build!"}
+        return _flow_bridge_job
 
     s = load_settings()
     accounts = [a for a in (s.get("flow_accounts") or []) if isinstance(a, dict) and a.get("enabled", True)]
