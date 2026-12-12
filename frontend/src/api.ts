@@ -87,12 +87,16 @@ export const api = {
         account_name?: string;
         channel_title?: string;
       };
+      records?: {
+        main?: { url: string; studio_url: string; account_name?: string };
+        short?: { url: string; studio_url: string; account_name?: string };
+      };
     }>(`/api/projects/${slug}/youtube/upload-status`),
   uploadToYouTube: (
     slug: string,
     payload: {
       account_id?: string | null;
-      target: "main" | "short";
+      target: "main" | "short" | "both";
       privacy_status: "private" | "unlisted" | "public";
       publish_at?: string | null;
       thumbnail_filename?: string | null;

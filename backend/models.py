@@ -179,7 +179,7 @@ class YouTubeDisconnectRequest(BaseModel):
 
 class YouTubeUploadRequest(BaseModel):
     account_id: str | None = None
-    target: str = "main"  # "main" | "short"
+    target: str = "main"  # "main" | "short" | "both"
     privacy_status: str = "private"  # "private" | "unlisted" | "public"
     publish_at: str | None = None  # ISO-8601 UTC e.g. "2026-12-13T12:00:00Z"
     thumbnail_filename: str | None = None
