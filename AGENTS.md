@@ -110,6 +110,9 @@ Managed by `backend/pipeline/orchestrator.py` (`PipelineOrchestrator`), persiste
 19. **Image Context-Mismatch & Format Role Guard (`#005`):**
    - Never ship a video with `[Image Guard] Duplicate MD5` warnings on key story beats — inspect flagged slots against `image_prompts_*.txt` and regenerate any mismatched/duplicated frames before final render.
    - Shorts (`short_promo.mp4`) must start at `0.0s` (or a complete opening sentence, never mid-hook like `5.0s`); `tiktok_full.mp4` (> 3 min 9:16) is strictly for TikTok, whereas YouTube main episodes must always be 16:9 (`output.mp4`).
+20. **Gate 5 High-Score Guardrails — Dead-Air, Scene Holds & 0–30s Hook (`#001`):**
+   - **Zero Dead-Air (`>= 1.2s`) & Max `<= 5` Holds `> 8.0s`:** Always use `edge_tts_pro` (with lead/trail silence trim) so `dead_air >= 1.2s` stays near `0`, and keep visual beats spaced `<= 6–7s` (never let >5 slides hold `> 8.0s` or Gate 5 deducts up to 26 pts across Pacing + Audio).
+   - **0–30s Curiosity-Gap Hook & Punchy CTR Title:** Never open with 30s of bleak exposition without a sharp question or paradox, and never ship a purely descriptive title lacking a curiosity gap.
 
 ---
 
@@ -124,6 +127,7 @@ cd D:\youtube-claude\History-Unpacked\studio-app\frontend
 npm run build
 
 # 3. Build standalone StudioRenderVideoAI.exe + Desktop shortcut
+# ALWAYS run this after any backend/frontend fix because the user runs the Desktop .exe!
 cd D:\youtube-claude\History-Unpacked\studio-app
 cmd /c build_exe.bat
 ```
