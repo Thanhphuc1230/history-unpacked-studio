@@ -529,6 +529,8 @@ def api_get_project(slug: str) -> dict[str, Any]:
                 [p.name for p in (src / "thumbnails").glob("thumbnail_*.*") if p.suffix.lower() in {".png", ".jpg", ".jpeg", ".webp"}]
             )
 
+        plan_file = src / "scene_render_plan.json"
+        motion_file = src / f"video_motion_prompts_{slug}.txt"
         extras: dict[str, Any] = {
             "script_text": script_files[0].read_text(encoding="utf-8") if script_files else "",
             "prompts_count": len(
@@ -537,6 +539,8 @@ def api_get_project(slug: str) -> dict[str, Any]:
             if prompt_files
             else 0,
             "flow_queue_path": str(prompt_files[0]) if prompt_files else "",
+            "video_motion_prompts_path": str(motion_file) if motion_file.exists() else "",
+            "scene_render_plan": json.loads(plan_file.read_text(encoding="utf-8")) if plan_file.exists() else None,
             "image_count": len(scan_flow_folder(src / "image")),
             "thumbnails": thumb_files,
             "has_voice": (src / "voice.mp3").exists() or bool(list(src.glob("*.mp3"))),
@@ -1135,6 +1139,7 @@ def api_serve_media(slug: str, kind: str) -> FileResponse:
         "srt": pdir / "out" / "output.srt",
         "voice": pdir / "src" / "voice.mp3",
         "flow_queue": pdir / "src" / f"image_prompts_{slug}.txt",
+        "video_motion_prompts": pdir / "src" / f"video_motion_prompts_{slug}.txt",
     }
     path = mapping.get(kind)
     if not path or not path.exists():

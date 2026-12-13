@@ -531,6 +531,15 @@ export const ProjectWorkbench: React.FC<Props> = ({
           >
             {soundEnabled ? <Bell className="w-3.5 h-3.5" /> : <BellOff className="w-3.5 h-3.5" />}
           </button>
+          <button
+            type="button"
+            onClick={() => onRefresh()}
+            title={lang === "vi" ? "Tải lại dữ liệu từ ổ đĩa (F5)" : "Reload project data from disk (F5)"}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border border-line dark:border-graphite-line text-xs font-medium text-ink dark:text-stone-200 hover:bg-stone-50 dark:hover:bg-stone-800"
+          >
+            <RefreshCw className="w-3.5 h-3.5" />
+            {lang === "vi" ? "Làm mới (F5)" : "Refresh (F5)"}
+          </button>
           <a
             href="https://studio.youtube.com"
             onClick={(e) => {
@@ -880,6 +889,72 @@ export const ProjectWorkbench: React.FC<Props> = ({
               {flowAutoStatus && flowAutoStatus.status !== "idle" && (
                 <div className="w-full text-[11px] px-2.5 py-1.5 rounded bg-sky-50 dark:bg-sky-950/40 border border-sky-200 dark:border-sky-900 text-sky-800 dark:text-sky-200">
                   <b>Google Flow Auto:</b> {flowAutoStatus.message || flowAutoStatus.status}
+                </div>
+              )}
+              {artifacts.scene_render_plan && (
+                <div className="mt-2 pt-2.5 border-t border-amber-500/20 space-y-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="text-[11px] text-ink dark:text-stone-200">
+                      <span className="font-semibold text-violet-600 dark:text-violet-400">Phân luồng tiết kiệm Credit:</span>{" "}
+                      <span className="px-1.5 py-0.5 rounded bg-violet-500/15 text-violet-700 dark:text-violet-300 font-mono">
+                        {artifacts.scene_render_plan.video_3d_count} cảnh Model Video 3D (Veo/Kling)
+                      </span>{" "}
+                      ·{" "}
+                      <span className="px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 font-mono">
+                        {artifacts.scene_render_plan.image_only_count} cảnh Ảnh Thường
+                      </span>
+                    </div>
+                    {artifacts.video_motion_prompts_path && (
+                      <a
+                        href={`/api/projects/${slug}/media/video_motion_prompts`}
+                        download={`video_motion_prompts_${slug}.txt`}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-violet-600 text-white text-[11px] font-medium hover:bg-violet-700"
+                      >
+                        <Download className="w-3 h-3" />
+                        Tải Prompt Video 3D (.txt)
+                      </a>
+                    )}
+                  </div>
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-1.5 max-h-44 overflow-y-auto pr-1">
+                    {artifacts.scene_render_plan.scenes.map((sc) => (
+                      <div
+                        key={sc.seq}
+                        className={`text-[11px] rounded border px-2 py-1.5 ${
+                          sc.mode === "VIDEO_3D"
+                            ? "border-violet-500/30 bg-violet-500/5"
+                            : "border-line dark:border-graphite-line bg-stone-50/50 dark:bg-stone-900/40"
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-1">
+                          <span className="font-mono font-semibold text-ink dark:text-stone-200">
+                            {sc.slot_prefix}
+                          </span>
+                          <div className="flex items-center gap-1">
+                            <span
+                              className={`text-[10px] px-1.5 py-0.5 rounded font-medium ${
+                                sc.mode === "VIDEO_3D"
+                                  ? "bg-violet-600 text-white"
+                                  : "bg-stone-200 dark:bg-stone-700 text-stone-700 dark:text-stone-200"
+                              }`}
+                            >
+                              {sc.mode === "VIDEO_3D" ? "Video 3D" : "Ảnh Thường"}
+                            </span>
+                            {sc.mode === "VIDEO_3D" && sc.video_motion_prompt && (
+                              <button
+                                type="button"
+                                onClick={() => copyText(sc.video_motion_prompt || "")}
+                                className="text-[10px] px-1.5 py-0.5 rounded border border-violet-500/30 text-violet-600 dark:text-violet-300 hover:bg-violet-500/10"
+                                title="Copy Motion Prompt cho Veo / Kling"
+                              >
+                                Copy
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                        <div className="text-[10px] text-mute dark:text-stone-400 truncate mt-0.5">{sc.reason}</div>
+                      </div>
+                    ))}
+                  </div>
                 </div>
               )}
             </div>

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import re
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
@@ -389,6 +390,21 @@ TIMESTAMPS TO ILLUSTRATE:
     # Single unified file: [MM:SS] scenes + trailing [THUMB01]/[THUMB02] (ignored by build_video, separated by h2dev_bridge)
     out_prompts_path.write_text("\n".join(all_lines) + "\n", encoding="utf-8")
 
+    video_3d_count = 0
+    image_only_count = len(all_prompts)
+    if visual_style == "3d_animation" and all_prompts:
+        plan = _build_3d_scene_render_plan(
+            entries=entries,
+            scene_prompts=all_prompts,
+            series_scenes=series_data.get("scenes") or [],
+            out_dir=out_prompts_path.parent,
+            slug=out_prompts_path.stem.replace("image_prompts_", ""),
+            client=client,
+            log=log,
+        )
+        video_3d_count = int(plan.get("video_3d_count", 0))
+        image_only_count = int(plan.get("image_only_count", len(all_prompts)))
+
     if on_progress:
         on_progress(100, f"Generated {len(all_prompts)} scene prompts + {len(thumb_prompts)} thumbnail prompts.")
     if log:
@@ -400,10 +416,125 @@ TIMESTAMPS TO ILLUSTRATE:
     return {
         "prompt_count": len(all_prompts),
         "thumbnail_prompt_count": len(thumb_prompts),
+        "video_3d_count": video_3d_count,
+        "image_only_count": image_only_count,
         "batches": total_batches,
         "tokens_saved": total_saved,
         "prompts_path": str(out_prompts_path),
     }
+
+
+def _build_3d_scene_render_plan(
+    *,
+    entries: list[tuple[str, str]],
+    scene_prompts: list[str],
+    series_scenes: list[dict[str, Any]],
+    out_dir: Path,
+    slug: str,
+    client: Any = None,
+    log: Callable[[str], None] | None = None,
+) -> dict[str, Any]:
+    """Split 3D scenes into VIDEO_3D (Veo/Kling Image-to-Video) vs IMAGE_ONLY (Nano Banana still) to save credits."""
+    action_kw = (
+        "đổ", "đụng", "hắt", "chạy", "lau", "quay", "bước", "mở", "giật", "đặt", "cầm", "đưa",
+        "nhìn", "liếc", "khóc", "cười", "sốc", "ngỡ ngàng", "hoang mang", "tát", "ôm", "ngã", "rơi",
+        "spill", "bump", "rush", "wipe", "turn", "gaze", "hand", "push", "step", "react", "shock",
+    )
+    static_kw = ("chữ ký", "trang giấy", "ngồi thu mình", "tòa nhà", "ngoại cảnh", "signature", "document close-up")
+
+    scenes_out: list[dict[str, Any]] = []
+    for idx, prompt_line in enumerate(scene_prompts):
+        ts = entries[idx][0] if idx < len(entries) else "00:00"
+        spoken = entries[idx][1] if idx < len(entries) else ""
+        cue_obj = series_scenes[idx] if idx < len(series_scenes) else {}
+        visual_cue = str(cue_obj.get("visual") or "")
+        combined_low = f"{spoken} {visual_cue} {prompt_line}".lower()
+
+        is_static_obj = any(k in combined_low for k in static_kw) and idx != 0
+        has_action = any(k in combined_low for k in action_kw)
+        if idx == 0 or (has_action and not is_static_obj):
+            mode = "VIDEO_3D"
+            reason = "Hook mở đầu / Hành động & tương tác nhân vật rõ" if idx == 0 or has_action else "Điểm nhấn cảm xúc"
+        else:
+            mode = "IMAGE_ONLY"
+            reason = "Cảnh tĩnh / cận đồ vật / ít chuyển động — dùng ảnh + zoom nhẹ để tiết kiệm credit"
+
+        # Build concise Image-to-Video motion prompt for VIDEO_3D scenes
+        motion_prompt = ""
+        if mode == "VIDEO_3D":
+            # Extract action core after the style anchor
+            body = re.sub(r"^\[\d{2}:\d{2}\]\s*", "", prompt_line)
+            body = body.replace(STYLE_ANCHOR_3D, "").strip(" ,.")
+            body = re.sub(r",?\s*consistent photorealistic 3D MetaHuman.*", "", body, flags=re.IGNORECASE).strip(" ,.")
+            short_action = body[:220].rsplit(" ", 1)[0] if len(body) > 220 else body
+            motion_prompt = (
+                f"Smooth 24fps cinematic motion from this exact keyframe: {short_action}. "
+                f"Natural eye blinks, subtle breathing, realistic hair and fabric movement, gentle camera push-in, "
+                f"preserve exact character faces and outfits, no distortion."
+            )
+
+        scenes_out.append(
+            {
+                "seq": idx + 1,
+                "ts": ts,
+                "slot_prefix": f"{idx + 1:03d}_[{ts.replace(':', '')}]",
+                "mode": mode,
+                "reason": reason,
+                "spoken": spoken,
+                "image_prompt": prompt_line,
+                "video_motion_prompt": motion_prompt,
+            }
+        )
+
+    # Optionally refine VIDEO_3D motion prompts via Gemini in 1 compact call
+    video_items = [s for s in scenes_out if s["mode"] == "VIDEO_3D"]
+    if client is not None and video_items:
+        try:
+            brief = "\n".join(f"- #{s['seq']:02d} [{s['ts']}]: {s['spoken']} | {s['video_motion_prompt'][:160]}" for s in video_items)
+            refine_prompt = (
+                "Write ultra-concise 1-sentence English Image-to-Video motion prompts (for Google Flow Veo / Kling AI) "
+                "for each numbered 3D drama scene below. Focus ONLY on physical movement, facial expression shift, hair/cloth motion, and subtle camera move (24fps, preserve exact face/outfit). "
+                "Output JSON object mapping scene number string (e.g. \"1\") to motion prompt string:\n" + brief
+            )
+            refined = client.generate_json(refine_prompt, temperature=0.4)
+            if isinstance(refined, dict):
+                for s in video_items:
+                    cand = str(refined.get(str(s["seq"])) or refined.get(f"{s['seq']:02d}") or "").strip()
+                    if cand:
+                        s["video_motion_prompt"] = cand
+        except Exception:
+            pass
+
+    vid_cnt = sum(1 for s in scenes_out if s["mode"] == "VIDEO_3D")
+    img_cnt = len(scenes_out) - vid_cnt
+    plan = {
+        "video_3d_count": vid_cnt,
+        "image_only_count": img_cnt,
+        "total_scenes": len(scenes_out),
+        "scenes": scenes_out,
+    }
+    plan_path = out_dir / "scene_render_plan.json"
+    plan_path.write_text(json.dumps(plan, ensure_ascii=False, indent=2), encoding="utf-8")
+
+    # Write human-friendly copy/download file for Model Video 3D (Veo / Kling)
+    motion_lines = [
+        f"# HƯỚNG DẪN PHÂN LUỒNG 3D ({vid_cnt} cảnh Video 3D + {img_cnt} cảnh Ảnh Thường)",
+        "# Bước 1: Dùng file image_prompts_*.txt chạy Model Ảnh Thường (Nano Banana) lấy đủ ảnh keyframe trước.",
+        "# Bước 2: CHỈ nạp các ảnh dưới đây vào Model Video 3D (Veo / Kling I2V) và copy Motion Prompt tương ứng.",
+        f"# Lưu file .mp4 xuất ra theo đúng tiền tố (VD: 001_[0000]-clip.mp4) vào Downloads\\{slug}\\ rồi bấm Đồng bộ & Build.",
+        "",
+    ]
+    for s in scenes_out:
+        if s["mode"] == "VIDEO_3D":
+            motion_lines.append(f"[{s['slot_prefix']}] ({s['reason']})")
+            motion_lines.append(s["video_motion_prompt"])
+            motion_lines.append("")
+    motion_path = out_dir / f"video_motion_prompts_{slug}.txt"
+    motion_path.write_text("\n".join(motion_lines), encoding="utf-8")
+
+    if log:
+        log(f"[Stage 5] Smart 3D Split: {vid_cnt} VIDEO_3D (Veo/Kling) + {img_cnt} IMAGE_ONLY (save credits) -> {motion_path.name}")
+    return plan
 
 
 def _generate_thumbnail_prompts(

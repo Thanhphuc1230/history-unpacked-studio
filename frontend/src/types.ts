@@ -93,6 +93,21 @@ export interface ProjectArtifacts {
   script_text: string;
   prompts_count: number;
   flow_queue_path: string;
+  video_motion_prompts_path?: string;
+  scene_render_plan?: {
+    video_3d_count: number;
+    image_only_count: number;
+    total_scenes: number;
+    scenes: Array<{
+      seq: number;
+      ts: string;
+      slot_prefix: string;
+      mode: "VIDEO_3D" | "IMAGE_ONLY";
+      reason: string;
+      spoken: string;
+      video_motion_prompt?: string;
+    }>;
+  } | null;
   image_count: number;
   thumbnails?: string[];
   has_voice: boolean;
