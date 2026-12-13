@@ -879,6 +879,27 @@ export const ProjectWorkbench: React.FC<Props> = ({
                   <Play className="w-3.5 h-3.5" />
                   {lang === "vi" ? "Đẩy sang Flow đang mở" : "Push to Open Flow"}
                 </button>
+                {artifacts.scene_render_plan && artifacts.scene_render_plan.video_3d_count > 0 && (
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      const prof = flowProfiles.find((p) => p.profile_dir === selectedFlowProfile);
+                      const res = await api.startFlowAuto(slug, {
+                        browser: prof?.browser || "chrome",
+                        profile_dir: selectedFlowProfile || undefined,
+                        auto_build: true,
+                        skip_open: true,
+                        mode: "video_3d",
+                      });
+                      setFlowAutoStatus(res);
+                    }}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border border-violet-500/40 bg-violet-500/10 text-violet-700 dark:text-violet-300 text-xs font-medium hover:bg-violet-500/20"
+                    title="Đẩy riêng các cảnh Video 3D (Veo) sang tab Google Flow đang mở"
+                  >
+                    <Play className="w-3.5 h-3.5" />
+                    {`Đẩy ${artifacts.scene_render_plan.video_3d_count} Video 3D sang Flow`}
+                  </button>
+                )}
                 {artifacts.flow_queue_path && (
                   <a
                     href={`/api/projects/${slug}/media/flow_queue`}

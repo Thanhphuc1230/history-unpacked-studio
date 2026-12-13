@@ -223,3 +223,5 @@ class FlowStartAutoRequest(BaseModel):
     profile_dir: str | None = None
     auto_build: bool = True
     skip_open: bool = False
+    force_all: bool = False
+    mode: str = "images"  # "images" | "video_3d"

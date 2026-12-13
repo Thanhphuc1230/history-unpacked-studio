@@ -281,48 +281,82 @@ def api_project_flow_start_auto(slug: str, req: FlowStartAutoRequest | None = No
     if not pr_files:
         raise HTTPException(status_code=400, detail="Chưa có file image_prompts_*.txt (cần chạy xong Stage 5 trước).")
 
-    # Parse scene prompts [MM:SS] and thumbnail prompts [THUMB01]/[THUMB02]
-    raw_text = pr_files[0].read_text(encoding="utf-8")
+    mode = (req.mode if req and req.mode else "images").lower()
+    force_all = bool(req.force_all) if req else False
     parsed_prompts: list[dict[str, Any]] = []
-    scene_num = 0
     import re as _re
-    for line in raw_text.splitlines():
-        line_s = line.strip()
-        if not line_s:
-            continue
-        m_thumb = _re.match(r"^\[(THUMB\d{2})\]\s*(.+)$", line_s, flags=_re.IGNORECASE)
-        if m_thumb:
-            parsed_prompts.append({"serial": m_thumb.group(1).upper(), "prompt": m_thumb.group(2).strip()})
-            continue
-        m = _re.match(r"^\[(\d{2}):(\d{2})\]\s*(.+)$", line_s)
-        if m:
-            scene_num += 1
-            parsed_prompts.append({"serial": scene_num, "prompt": m.group(3).strip()})
-    if not parsed_prompts:
-        raise HTTPException(status_code=400, detail="Không tìm thấy prompt ảnh nào trong file image_prompts.")
+
+    if mode == "video_3d":
+        plan_file = pdir / "src" / "scene_render_plan.json"
+        if not plan_file.exists():
+            raise HTTPException(status_code=400, detail="Chưa có file scene_render_plan.json (chạy Stage 5 cho 3D trước).")
+        plan_data = json.loads(plan_file.read_text(encoding="utf-8"))
+        for sc in plan_data.get("scenes") or []:
+            if sc.get("mode") == "VIDEO_3D" and sc.get("video_motion_prompt"):
+                parsed_prompts.append({
+                    "serial": int(sc["seq"]),
+                    "prompt": str(sc["video_motion_prompt"]).strip(),
+                    "kind": "video_3d",
+                })
+        if not parsed_prompts:
+            raise HTTPException(status_code=400, detail="Không có cảnh VIDEO_3D nào trong scene_render_plan.json.")
+    else:
+        raw_text = pr_files[0].read_text(encoding="utf-8")
+        scene_num = 0
+        for line in raw_text.splitlines():
+            line_s = line.strip()
+            if not line_s:
+                continue
+            m_thumb = _re.match(r"^\[(THUMB\d{2})\]\s*(.+)$", line_s, flags=_re.IGNORECASE)
+            if m_thumb:
+                parsed_prompts.append({"serial": m_thumb.group(1).upper(), "prompt": m_thumb.group(2).strip()})
+                continue
+            m = _re.match(r"^\[(\d{2}):(\d{2})\]\s*(.+)$", line_s)
+            if m:
+                scene_num += 1
+                parsed_prompts.append({"serial": scene_num, "prompt": m.group(3).strip()})
+        if not parsed_prompts:
+            raise HTTPException(status_code=400, detail="Không tìm thấy prompt ảnh nào trong file image_prompts.")
 
     # Filter out prompts whose serial or THUMBxx already exists in Downloads/<folder>, src/image/, or src/thumbnails/
     existing_serials: set[str] = set()
     img_dir = pdir / "src" / "image"
     thumb_dir = pdir / "src" / "thumbnails"
     dl_dir = Path(load_settings().get("flow_downloads_dir") or (Path.home() / "Downloads")) / (state.flow_folder_name or slug)
-    for folder in (img_dir, dl_dir, thumb_dir):
-        if folder.exists():
-            for f in folder.iterdir():
-                if f.is_file():
-                    tm = _re.search(r"(THUMB\d{2})", f.name, flags=_re.IGNORECASE)
-                    if tm:
-                        existing_serials.add(tm.group(1).upper())
-                    sm = _re.match(r"^(\d{3,})[-_]", f.name)
-                    if sm:
-                        existing_serials.add(str(int(sm.group(1))))
-                    thm = _re.match(r"^thumbnail_(\d{2})", f.name, flags=_re.IGNORECASE)
-                    if thm:
-                        existing_serials.add(f"THUMB{thm.group(1)}")
+    if not force_all:
+        for folder in (img_dir, dl_dir, thumb_dir):
+            if folder.exists():
+                for f in folder.iterdir():
+                    if f.is_file():
+                        if mode == "video_3d":
+                            if f.suffix.lower() in {".mp4", ".mov", ".webm", ".mkv"}:
+                                sm = _re.match(r"^(\d{3,})[-_]", f.name)
+                                if sm:
+                                    existing_serials.add(str(int(sm.group(1))))
+                            continue
+                        tm = _re.search(r"(THUMB\d{2})", f.name, flags=_re.IGNORECASE)
+                        if tm:
+                            existing_serials.add(tm.group(1).upper())
+                        sm = _re.match(r"^(\d{3,})[-_]", f.name)
+                        if sm:
+                            existing_serials.add(str(int(sm.group(1))))
+                        thm = _re.match(r"^thumbnail_(\d{2})", f.name, flags=_re.IGNORECASE)
+                        if thm:
+                            existing_serials.add(f"THUMB{thm.group(1)}")
     pending_prompts = [p for p in parsed_prompts if str(p["serial"]).upper() not in existing_serials]
     if not pending_prompts:
-        api_sync_flow(slug, ImportFlowImagesRequest())
-        _flow_bridge_job = {"status": "done", "slug": slug, "message": "Đã đủ 100% ảnh — đã tự động sync & tiếp tục build!"}
+        if mode == "video_3d":
+            _flow_bridge_job = {"status": "done", "slug": slug, "message": "Đã đủ 100% clip .mp4 Video 3D!"}
+            return _flow_bridge_job
+        sync_res = api_sync_flow(slug, ImportFlowImagesRequest())
+        if sync_res.get("started_build"):
+            _flow_bridge_job = {"status": "done", "slug": slug, "message": "Đã đủ 100% ảnh — đã tự động sync & tiếp tục build!"}
+        else:
+            _flow_bridge_job = {
+                "status": "waiting",
+                "slug": slug,
+                "message": f"Đang thiếu {sync_res.get('missing_count', '?')} ảnh ({sync_res.get('missing_ranges', '')}) — đã chặn Build!",
+            }
         return _flow_bridge_job
 
     s = load_settings()
@@ -547,7 +581,7 @@ def api_get_project(slug: str) -> dict[str, Any]:
             "flow_queue_path": str(prompt_files[0]) if prompt_files else "",
             "video_motion_prompts_path": str(motion_file) if motion_file.exists() else "",
             "scene_render_plan": json.loads(plan_file.read_text(encoding="utf-8")) if plan_file.exists() else None,
-            "image_count": len(scan_flow_folder(src / "image")),
+            "image_count": len(scan_flow_folder(src / "image")) + len(scan_flow_folder(src / "thumbnails")),
             "thumbnails": thumb_files,
             "has_voice": (src / "voice.mp3").exists() or bool(list(src.glob("*.mp3"))),
             "has_video": (out / "output.mp4").exists(),
