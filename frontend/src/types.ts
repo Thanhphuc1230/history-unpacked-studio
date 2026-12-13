@@ -244,6 +244,33 @@ export interface YouTubeStatus {
   channel_id: string;
 }
 
+export interface SeriesCharacterBible {
+  name: string;
+  role: string;
+  gender: string;
+  age_group?: string;
+  lock_3d: string;
+  voice: string;
+}
+
+export interface SeriesEpisodeOutline {
+  ep: number;
+  title: string;
+  conflict_motif?: string;
+  proactive_move?: string;
+  twist?: string;
+}
+
+export interface SeriesBible {
+  id: string;
+  title: string;
+  premise: string;
+  narrator_voice?: string;
+  characters: SeriesCharacterBible[];
+  episode_outlines: SeriesEpisodeOutline[];
+  updated_at?: string;
+}
+
 export interface FlowAccountProfile {
   browser: "chrome" | "coccoc" | "edge";
   profile_dir: string;

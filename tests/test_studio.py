@@ -1053,6 +1053,99 @@ def test_flow_bridge_multi_profile_rotation(tmp_path: Path, monkeypatch):
     assert opened[-1][1] == "Profile 1"
 
 
+def test_series_3d_studio_bible_voices_and_2d_isolation(tmp_path: Path, monkeypatch):
+    import json
+    from backend.config import get_channel_profile, list_prompt_profiles
+    from backend.services import series_studio as ss
+    from backend.services import character_voices as cv
+
+    # 1. Verify 3d_chinese_drama profile & master prompt exist without altering 2D profiles
+    p3d = get_channel_profile("3d_chinese_drama", "vi")
+    assert p3d["visual_style"] == "3d_animation"
+    assert p3d["master_prompt_id"] == "chinese_drama_3d_default"
+    assert get_channel_profile("vi_short_edutainment", "vi").get("visual_style", "2d_doodle") != "3d_animation"
+    assert any(p["id"] == "chinese_drama_3d_default" for p in list_prompt_profiles())
+
+    # 2. Verify role-based auto voice casting
+    assert ss.auto_cast_character_voice("Nữ chính", "female", "young") == "vi-VN-HoaiMyNeural"
+    assert ss.auto_cast_character_voice("Tổng tài", "male", "young") == "vi-VN-NamMinhNeural@deep"
+    assert ss.auto_cast_character_voice("Phản diện nữ", "female", "young") == "vi-VN-HoaiMyNeural@bright"
+    assert ss.auto_cast_character_voice("Bà nội", "female", "elder") == "vi-VN-HoaiMyNeural@calm"
+
+    # 3. Verify Series Bible save + episode generation writes series_scenes.json & voices
+    monkeypatch.setattr(ss, "get_user_data_dir", lambda: tmp_path)
+    monkeypatch.setattr(cv, "get_user_data_dir", lambda: tmp_path)
+
+    bible = ss.save_series_bible(
+        {
+            "id": "test-series-3d",
+            "title": "Khế Ước Tổng Tài",
+            "premise": "Test premise",
+            "narrator_voice": "vi-VN-HoaiMyNeural",
+            "characters": [
+                {
+                    "name": "Thẩm Thanh Hoan",
+                    "role": "Nữ chính",
+                    "gender": "female",
+                    "lock_3d": "Thẩm Thanh Hoan (24yo East Asian woman, MetaHuman 3D, wearing #FAF8F5 suit)",
+                    "voice": "vi-VN-HoaiMyNeural",
+                },
+                {
+                    "name": "Cố Dạ Thần",
+                    "role": "Tổng tài",
+                    "gender": "male",
+                    "lock_3d": "Cố Dạ Thần (29yo East Asian CEO, MetaHuman 3D, wearing #18181B suit)",
+                    "voice": "vi-VN-NamMinhNeural@deep",
+                },
+            ],
+            "episode_outlines": [{"ep": 1, "title": "Bản hợp đồng lúc nửa đêm"}],
+        }
+    )
+    assert (tmp_path / "series_bibles" / "test-series-3d.json").exists()
+    voices_saved = json.loads((tmp_path / "series_character_voices.json").read_text(encoding="utf-8"))
+    assert voices_saved["Khế Ước Tổng Tài"]["Cố Dạ Thần"] == "vi-VN-NamMinhNeural@deep"
+
+    class FakeRouter:
+        def __init__(self, *a, **kw):
+            pass
+
+        def generate_json(self, role, prompt, temperature=0.7):
+            return (
+                {
+                    "episode_title": "Tập 1 · Bản hợp đồng lúc nửa đêm",
+                    "summary": "Thẩm Thanh Hoan giữ lại bản ghi âm gốc.",
+                    "scenes": [
+                        {
+                            "speaker": "Thẩm Thanh Hoan",
+                            "spoken": "Tổng giám đốc Cố, bản ghi âm này đủ để anh xem xét lại chưa?",
+                            "visual": "Close-up of Thẩm Thanh Hoan holding a silver voice recorder in a modern office.",
+                            "text": "BẰNG CHỨNG THẬT",
+                        },
+                        {
+                            "speaker": "Cố Dạ Thần",
+                            "spoken": "Cô thú vị đấy...",
+                            "visual": "Cố Dạ Thần narrows his eyes under cool office rim lighting.",
+                            "text": "",
+                        },
+                    ],
+                },
+                "gemini",
+            )
+
+    monkeypatch.setattr(ss, "LLMRouter", FakeRouter)
+    (tmp_path / "projects").mkdir(parents=True, exist_ok=True)
+    monkeypatch.setattr("backend.pipeline.orchestrator.get_projects_dir", lambda: tmp_path / "projects")
+    created = ss.generate_and_create_series_episodes("test-series-3d", start_ep=1, end_ep=1, settings={})
+    assert len(created) == 1
+    ep_dir = tmp_path / "projects" / created[0]["slug"]
+    sc_json = json.loads((ep_dir / "src" / "series_scenes.json").read_text(encoding="utf-8"))
+    assert "Thẩm Thanh Hoan" in sc_json["characters_lock"]
+    assert sc_json["character_voices"]["Cố Dạ Thần"] == "vi-VN-NamMinhNeural@deep"
+    st = ss.orchestrator.load_state(created[0]["slug"])
+    assert st.visual_style == "3d_animation"
+    assert st.channel_profile == "3d_chinese_drama"
+
+
 def test_character_voice_map_and_speaker_prefix(tmp_path: Path, monkeypatch) -> None:
     from backend.services import character_voices as cv
     from backend.providers.edge_tts_pro import _extract_speaker_prefix

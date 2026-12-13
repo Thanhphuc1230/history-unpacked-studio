@@ -59,6 +59,8 @@ from backend.models import (
     SeriesImportRequest,
     FlowOpenProfileRequest,
     FlowStartAutoRequest,
+    SeriesGenerateBibleRequest,
+    SeriesGenerateEpisodesRequest,
     YouTubeChannelSaveRequest,
     YouTubeConnectRequest,
     YouTubeDisconnectRequest,
@@ -72,6 +74,13 @@ from backend.pipeline.step_shorts import generate_tiktok_full_video
 from backend.pipeline.step_topics import generate_topic_ideas
 from backend.services.llm_router import test_provider_key
 from backend.services.series_importer import import_series_episodes
+from backend.services.series_studio import (
+    AVAILABLE_CHARACTER_VOICES,
+    generate_and_create_series_episodes,
+    generate_series_bible_with_ai,
+    list_series_bibles,
+    save_series_bible,
+)
 from backend.services.browser_helper import (
     discover_browser_profiles,
     open_url_in_browser_profile,
@@ -576,6 +585,36 @@ def api_import_series(req: SeriesImportRequest) -> dict[str, Any]:
             voice_name=req.voice_name,
             episodes=req.episodes,
         )
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@app.get("/api/series/bibles")
+def api_list_series_bibles() -> dict[str, Any]:
+    return {"bibles": list_series_bibles(), "voices": AVAILABLE_CHARACTER_VOICES}
+
+
+@app.post("/api/series/bibles/generate")
+def api_generate_series_bible(req: SeriesGenerateBibleRequest) -> dict[str, Any]:
+    try:
+        return generate_series_bible_with_ai(req.premise, num_episodes=req.num_episodes)
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@app.put("/api/series/bibles/{series_id}")
+def api_save_series_bible(series_id: str, payload: dict[str, Any]) -> dict[str, Any]:
+    payload["id"] = series_id
+    return save_series_bible(payload)
+
+
+@app.post("/api/series/bibles/{series_id}/generate-episodes")
+def api_generate_series_episodes(series_id: str, req: SeriesGenerateEpisodesRequest) -> dict[str, Any]:
+    try:
+        created = generate_and_create_series_episodes(
+            series_id, start_ep=req.start_ep, end_ep=req.end_ep
+        )
+        return {"ok": True, "created": created, "count": len(created)}
     except Exception as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 

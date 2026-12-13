@@ -146,6 +146,30 @@ export const api = {
       method: "POST",
       body: JSON.stringify(payload),
     }),
+  listSeriesBibles: () =>
+    req<{
+      bibles: import("./types").SeriesBible[];
+      voices: { id: string; label: string }[];
+    }>("/api/series/bibles"),
+  generateSeriesBible: (premise: string, num_episodes = 10) =>
+    req<import("./types").SeriesBible>("/api/series/bibles/generate", {
+      method: "POST",
+      body: JSON.stringify({ premise, num_episodes }),
+    }),
+  saveSeriesBible: (seriesId: string, bible: import("./types").SeriesBible) =>
+    req<import("./types").SeriesBible>(
+      `/api/series/bibles/${encodeURIComponent(seriesId)}`,
+      { method: "PUT", body: JSON.stringify(bible) }
+    ),
+  generateSeriesEpisodes: (seriesId: string, start_ep: number, end_ep: number) =>
+    req<{
+      ok: boolean;
+      created: { slug: string; episode: number; title: string; scenes: number }[];
+      count: number;
+    }>(`/api/series/bibles/${encodeURIComponent(seriesId)}/generate-episodes`, {
+      method: "POST",
+      body: JSON.stringify({ start_ep, end_ep }),
+    }),
   getChannelProfiles: () => req<import("./types").ChannelProfile[]>("/api/channel-profiles"),
   getChannelMemory: (profileId: string) =>
     req<import("./types").ChannelMemory>(`/api/channel-memory/${encodeURIComponent(profileId)}`),

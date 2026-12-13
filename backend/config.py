@@ -52,6 +52,7 @@ ENGINE_DIR = BUNDLE_ROOT / "engine"
 QA_DIR = ENGINE_DIR / "qa"
 DEFAULT_MASTER_PROMPT_PATH = BUNDLE_ROOT / "data" / "default_master_prompt.md"
 EVERYDAY_EDUCATION_VI_PROMPT_PATH = BUNDLE_ROOT / "data" / "everyday_education_vi_master_prompt.md"
+CHINESE_DRAMA_3D_PROMPT_PATH = BUNDLE_ROOT / "data" / "chinese_drama_3d_master_prompt.md"
 DEFAULT_COMPLETED_TOPICS_PATH = BUNDLE_ROOT / "data" / "completed_topics.json"
 
 DATA_DIR = get_user_data_dir()
@@ -275,6 +276,15 @@ def list_prompt_profiles() -> list[dict[str, str]]:
                 "content": EVERYDAY_EDUCATION_VI_PROMPT_PATH.read_text(encoding="utf-8"),
             }
         )
+    if CHINESE_DRAMA_3D_PROMPT_PATH.exists():
+        profiles.append(
+            {
+                "id": "chinese_drama_3d_default",
+                "name": "Phim Ngắn 3D Trung Quốc (Series Đa Nhân Vật) — Master Prompt",
+                "path": str(CHINESE_DRAMA_3D_PROMPT_PATH),
+                "content": CHINESE_DRAMA_3D_PROMPT_PATH.read_text(encoding="utf-8"),
+            }
+        )
     for fp in sorted(PROFILES_DIR.glob("*.json")):
         try:
             data = json.loads(fp.read_text(encoding="utf-8"))
@@ -312,7 +322,22 @@ CHANNEL_PROFILES: dict[str, dict[str, Any]] = {
         "hard_ceiling": 1700,
         "duration_label": "~6–7 min",
         "on_screen_text_rule": "100% English ultra-short bold uppercase labels (1–3 words).",
-        "description": "Fast-paced storytelling through survival, time-travel, Ice Age, or ancient human daily life angles.",
+        "description": "Fast-paced storytelling through survival, time-travel, Ice Age, and ancient human daily life angles.",
+    },
+    "3d_chinese_drama": {
+        "id": "3d_chinese_drama",
+        "name": "Phim Ngắn 3D Trung Quốc (Series Đa Nhân Vật)",
+        "subtitle": "Thoại tát mặt · Khóa cứng 3D MetaHuman · Giọng riêng từng nhân vật (~60–90s/tập)",
+        "language": "vi",
+        "visual_style": "3d_animation",
+        "master_prompt_id": "chinese_drama_3d_default",
+        "min_words": 180,
+        "max_words": 280,
+        "hard_floor": 140,
+        "hard_ceiling": 360,
+        "duration_label": "~60–90 giây",
+        "on_screen_text_rule": "Tiếng Việt IN HOA cực ngắn (2–5 từ) cho cú lật hoặc tên nhân vật.",
+        "description": "Series phim ngắn 3D Trung Quốc có khóa cứng ngoại hình nhân vật MetaHuman, phân vai giọng nói riêng từng nhân vật.",
     },
 }
 

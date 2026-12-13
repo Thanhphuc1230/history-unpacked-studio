@@ -222,6 +222,19 @@ class FlowStartAutoRequest(BaseModel):
     browser: str | None = None
     profile_dir: str | None = None
     auto_build: bool = True
+    mode: str = "images"
+    force_all: bool = False
+    skip_open: bool = False
+
+
+class SeriesGenerateBibleRequest(BaseModel):
+    premise: str
+    num_episodes: int = 10
+
+
+class SeriesGenerateEpisodesRequest(BaseModel):
+    start_ep: int = 1
+    end_ep: int = 3
     skip_open: bool = False
     force_all: bool = False
     mode: str = "images"  # "images" | "video_3d"

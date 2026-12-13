@@ -1,4 +1,4 @@
-import React, { useRef, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { ArrowRight, FileText, Loader2, Play, RefreshCw, Sparkles, Upload, Volume2 } from "lucide-react";
 import { api } from "../api";
 import { dict, type Lang } from "../i18n";
@@ -124,6 +124,34 @@ export const NewProjectView: React.FC<Props> = ({
   const [newProfileName, setNewProfileName] = useState("");
   const [launching, setLaunching] = useState(false);
   const [error, setError] = useState("");
+  const [seriesBibles, setSeriesBibles] = useState<import("../types").SeriesBible[]>([]);
+  const [seriesVoices, setSeriesVoices] = useState<{ id: string; label: string }[]>([]);
+  const [selectedBibleId, setSelectedBibleId] = useState<string>("");
+  const [newSeriesPremise, setNewSeriesPremise] = useState("");
+  const [newSeriesEpCount, setNewSeriesEpCount] = useState(10);
+  const [genBibleBusy, setGenBibleBusy] = useState(false);
+  const [savingBible, setSavingBible] = useState(false);
+  const [epStart, setEpStart] = useState(1);
+  const [epEnd, setEpEnd] = useState(3);
+  const [genEpsBusy, setGenEpsBusy] = useState(false);
+  const [seriesMsg, setSeriesMsg] = useState("");
+
+  useEffect(() => {
+    if (visualStyle === "3d_animation" || channelProfile === "3d_chinese_drama") {
+      api
+        .listSeriesBibles()
+        .then((res) => {
+          setSeriesBibles(res.bibles || []);
+          setSeriesVoices(res.voices || []);
+          if (!selectedBibleId && res.bibles?.length) {
+            setSelectedBibleId(res.bibles[0].id);
+          }
+        })
+        .catch(() => {});
+    }
+  }, [visualStyle, channelProfile]);
+
+  const activeBible = seriesBibles.find((b) => b.id === selectedBibleId) || null;
 
   const applyLanguageSwitch = (nextLang: "en" | "vi", engine = ttsEngine) => {
     setVideoLang(nextLang);
@@ -172,8 +200,23 @@ export const NewProjectView: React.FC<Props> = ({
     if (found) handlePromptTextChange(found.content);
   };
 
-  const handleQuickChannelProfile = (cpId: "vi_short_edutainment" | "en_history_survival") => {
+  const handleQuickChannelProfile = (
+    cpId: "vi_short_edutainment" | "en_history_survival" | "3d_chinese_drama"
+  ) => {
     setChannelProfile(cpId);
+    if (cpId === "3d_chinese_drama") {
+      setVisualStyle("3d_animation");
+      setVideoLang("vi");
+      setTtsEngine("edge_tts_pro");
+      setVoiceName("vi-VN-HoaiMyNeural");
+      const dramaProf = profiles.find((p) => p.id === "chinese_drama_3d_default");
+      if (dramaProf) {
+        setSelectedProfileId(dramaProf.id);
+        setPromptText(dramaProf.content);
+      }
+      return;
+    }
+    setVisualStyle("2d_doodle");
     if (cpId === "vi_short_edutainment") {
       applyLanguageSwitch("vi");
       const viProf = profiles.find((p) => p.id === "everyday_education_vi_default");
@@ -361,7 +404,7 @@ export const NewProjectView: React.FC<Props> = ({
       )}
 
       {/* Quick Channel Profiles */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
         <button
           type="button"
           onClick={() => handleQuickChannelProfile("vi_short_edutainment")}
@@ -373,14 +416,14 @@ export const NewProjectView: React.FC<Props> = ({
         >
           <div className="flex items-center justify-between gap-2">
             <span className="text-xs font-semibold text-ink dark:text-stone-100">
-              🇻🇳 Tiếng Việt: Giải trí ngắn & Đơn giản hóa
+              🇻🇳 Tiếng Việt: Giải trí 2D
             </span>
             <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300">
               750–1.050 từ
             </span>
           </div>
           <p className="text-[11px] text-muted mt-1">
-            ~4–5 phút · Giải mã 1 hiện tượng đời thường, nghe phát hiểu ngay, chữ trên ảnh IN HOA 1–3 từ.
+            ~4–5 phút · 2D Doodle · Giải mã hiện tượng đời thường.
           </p>
         </button>
 
@@ -395,14 +438,36 @@ export const NewProjectView: React.FC<Props> = ({
         >
           <div className="flex items-center justify-between gap-2">
             <span className="text-xs font-semibold text-ink dark:text-stone-100">
-              🇺🇸 English: History, Prehistory & Survival
+              🇺🇸 English: History 2D
             </span>
             <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-sky-100 text-sky-800 dark:bg-sky-950/60 dark:text-sky-300">
-              1,150–1,450 words
+              1,150–1,450w
             </span>
           </div>
           <p className="text-[11px] text-muted mt-1">
-            ~6–7 min · Fast-paced survival, Ice Age & ancient daily life storytelling.
+            ~6–7 min · 2D Doodle · Survival & ancient daily life.
+          </p>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => handleQuickChannelProfile("3d_chinese_drama")}
+          className={`text-left p-4 rounded-lg border transition-all ${
+            channelProfile === "3d_chinese_drama"
+              ? "border-accent bg-surface dark:bg-graphite-surface ring-1 ring-accent/40"
+              : "border-line dark:border-graphite-line bg-surface/60 dark:bg-graphite-surface/60 hover:border-stone-400"
+          }`}
+        >
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs font-semibold text-ink dark:text-stone-100">
+              🎬 Phim Ngắn 3D Trung Quốc
+            </span>
+            <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-orange-100 text-orange-800 dark:bg-orange-950/60 dark:text-orange-300">
+              Series 3D
+            </span>
+          </div>
+          <p className="text-[11px] text-muted mt-1">
+            ~60–90s/tập · Khóa cứng 3D MetaHuman · Đa giọng nhân vật.
           </p>
         </button>
       </div>
@@ -444,6 +509,200 @@ export const NewProjectView: React.FC<Props> = ({
           </button>
         </div>
       </div>
+
+      {/* 3D Chinese Drama Series Studio (Visible when 3D Animation is selected) */}
+      {visualStyle === "3d_animation" && (
+        <div className="bg-surface dark:bg-graphite-surface border border-violet-300 dark:border-violet-800 rounded-lg p-5 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <div className="text-xs font-semibold uppercase tracking-wider text-violet-700 dark:text-violet-300">
+                🎬 Series Studio 3D Trung Quốc (Khóa Nhân Vật + Đa Giọng + Tập 1–30)
+              </div>
+              <p className="text-[11px] text-muted mt-0.5">
+                Tạo Series Bible 1 lần để khóa cứng ngoại hình 3D MetaHuman & giọng nói từng nhân vật xuyên suốt cả bộ phim.
+              </p>
+            </div>
+            {seriesBibles.length > 0 && (
+              <select
+                value={selectedBibleId}
+                onChange={(e) => setSelectedBibleId(e.target.value)}
+                className="px-2.5 py-1.5 text-xs rounded border border-line dark:border-graphite-line bg-paper dark:bg-graphite"
+              >
+                {seriesBibles.map((b) => (
+                  <option key={b.id} value={b.id}>
+                    {b.title} ({b.characters.length} nhân vật)
+                  </option>
+                ))}
+              </select>
+            )}
+          </div>
+
+          {/* Generate new Series Bible */}
+          <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-line/60 dark:border-graphite-line/60">
+            <input
+              type="text"
+              value={newSeriesPremise}
+              onChange={(e) => setNewSeriesPremise(e.target.value)}
+              placeholder="Ý tưởng series mới (VD: Cô trợ lý giấu nghề ký hợp đồng hôn nhân với tổng tài lạnh lùng...)"
+              className="flex-1 min-w-[240px] px-3 py-1.5 text-xs rounded border border-line dark:border-graphite-line bg-paper dark:bg-graphite"
+            />
+            <select
+              value={newSeriesEpCount}
+              onChange={(e) => setNewSeriesEpCount(Number(e.target.value))}
+              className="px-2.5 py-1.5 text-xs rounded border border-line dark:border-graphite-line bg-paper dark:bg-graphite"
+            >
+              <option value={10}>10 tập</option>
+              <option value={20}>20 tập</option>
+              <option value={30}>30 tập</option>
+            </select>
+            <button
+              type="button"
+              disabled={genBibleBusy || !newSeriesPremise.trim()}
+              onClick={async () => {
+                setError("");
+                setSeriesMsg("");
+                setGenBibleBusy(true);
+                try {
+                  const created = await api.generateSeriesBible(newSeriesPremise.trim(), newSeriesEpCount);
+                  const nextList = [created, ...seriesBibles.filter((b) => b.id !== created.id)];
+                  setSeriesBibles(nextList);
+                  setSelectedBibleId(created.id);
+                  setNewSeriesPremise("");
+                  setSeriesMsg(`Đã tạo Series Bible '${created.title}' với ${created.characters.length} nhân vật & ${created.episode_outlines.length} tập!`);
+                } catch (e: any) {
+                  setError(e.message || "Không tạo được Series Bible");
+                } finally {
+                  setGenBibleBusy(false);
+                }
+              }}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded bg-violet-600 text-white text-xs font-medium hover:bg-violet-700 disabled:opacity-50"
+            >
+              {genBibleBusy && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+              AI Sinh Series Bible mới
+            </button>
+          </div>
+
+          {activeBible && (
+            <div className="space-y-3 pt-2 border-t border-line/60 dark:border-graphite-line/60">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-xs font-semibold text-ink dark:text-stone-100">
+                  Nhân vật & Giọng nói đã khóa ({activeBible.characters.length}):
+                </span>
+                <button
+                  type="button"
+                  disabled={savingBible}
+                  onClick={async () => {
+                    setSavingBible(true);
+                    try {
+                      const saved = await api.saveSeriesBible(activeBible.id, activeBible);
+                      setSeriesBibles((prev) => prev.map((b) => (b.id === saved.id ? saved : b)));
+                      setSeriesMsg("Đã lưu khóa nhân vật & phân vai giọng nói!");
+                    } finally {
+                      setSavingBible(false);
+                    }
+                  }}
+                  className="px-2.5 py-1 rounded border border-line dark:border-graphite-line text-[11px] font-medium hover:bg-muted/10"
+                >
+                  {savingBible ? "Đang lưu..." : "Lưu khóa nhân vật & giọng"}
+                </button>
+              </div>
+
+              <div className="space-y-2 max-h-64 overflow-y-auto pr-1">
+                {activeBible.characters.map((ch, cIdx) => (
+                  <div
+                    key={`${ch.name}-${cIdx}`}
+                    className="p-2.5 rounded border border-line dark:border-graphite-line bg-paper dark:bg-graphite space-y-1.5"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="text-xs font-semibold text-ink dark:text-stone-100">
+                        {ch.name} <span className="text-[11px] font-normal text-muted">· {ch.role}</span>
+                      </div>
+                      <select
+                        value={ch.voice}
+                        onChange={(e) => {
+                          const updatedChars = [...activeBible.characters];
+                          updatedChars[cIdx] = { ...ch, voice: e.target.value };
+                          setSeriesBibles((prev) =>
+                            prev.map((b) => (b.id === activeBible.id ? { ...b, characters: updatedChars } : b))
+                          );
+                        }}
+                        className="px-2 py-1 text-[11px] rounded border border-line dark:border-graphite-line bg-surface dark:bg-graphite-surface"
+                      >
+                        {seriesVoices.map((v) => (
+                          <option key={v.id} value={v.id}>
+                            {v.label}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <input
+                      type="text"
+                      value={ch.lock_3d}
+                      onChange={(e) => {
+                        const updatedChars = [...activeBible.characters];
+                        updatedChars[cIdx] = { ...ch, lock_3d: e.target.value };
+                        setSeriesBibles((prev) =>
+                          prev.map((b) => (b.id === activeBible.id ? { ...b, characters: updatedChars } : b))
+                        );
+                      }}
+                      className="w-full px-2 py-1 text-[11px] font-mono rounded border border-line/70 dark:border-graphite-line bg-surface dark:bg-graphite-surface text-muted"
+                    />
+                  </div>
+                ))}
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-line/60 dark:border-graphite-line/60">
+                <div className="flex items-center gap-2 text-xs">
+                  <span className="text-muted">Sinh tập:</span>
+                  <input
+                    type="number"
+                    min={1}
+                    max={30}
+                    value={epStart}
+                    onChange={(e) => setEpStart(Number(e.target.value))}
+                    className="w-16 px-2 py-1 text-xs rounded border border-line dark:border-graphite-line bg-paper dark:bg-graphite"
+                  />
+                  <span>→</span>
+                  <input
+                    type="number"
+                    min={1}
+                    max={30}
+                    value={epEnd}
+                    onChange={(e) => setEpEnd(Number(e.target.value))}
+                    className="w-16 px-2 py-1 text-xs rounded border border-line dark:border-graphite-line bg-paper dark:bg-graphite"
+                  />
+                </div>
+                <button
+                  type="button"
+                  disabled={genEpsBusy}
+                  onClick={async () => {
+                    setError("");
+                    setSeriesMsg("");
+                    setGenEpsBusy(true);
+                    try {
+                      await api.saveSeriesBible(activeBible.id, activeBible);
+                      const res = await api.generateSeriesEpisodes(activeBible.id, epStart, epEnd);
+                      setSeriesMsg(`Đã tạo ${res.count} tập 3D chuẩn khóa nhân vật & đa giọng!`);
+                      if (res.created?.[0]?.slug) {
+                        onCreated(res.created[0].slug);
+                      }
+                    } catch (e: any) {
+                      setError(e.message || "Không sinh được tập series");
+                    } finally {
+                      setGenEpsBusy(false);
+                    }
+                  }}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded bg-ink dark:bg-stone-100 text-white dark:text-ink text-xs font-medium hover:opacity-90 disabled:opacity-50"
+                >
+                  {genEpsBusy && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                  {genEpsBusy ? "Đang sinh kịch bản 3D..." : "Sinh Kịch Bản & Tạo Projects 3D"}
+                </button>
+              </div>
+              {seriesMsg && <div className="text-xs text-emerald-600 dark:text-emerald-400">{seriesMsg}</div>}
+            </div>
+          )}
+        </div>
+      )}
 
       {/* Master Prompt Selector */}
       <div className="bg-surface dark:bg-graphite-surface border border-line dark:border-graphite-line rounded-lg p-5 space-y-3">
