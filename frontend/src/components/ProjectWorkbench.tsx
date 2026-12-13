@@ -905,15 +905,43 @@ export const ProjectWorkbench: React.FC<Props> = ({
                       </span>
                     </div>
                     {artifacts.video_motion_prompts_path && (
-                      <a
-                        href={`/api/projects/${slug}/media/video_motion_prompts`}
-                        download={`video_motion_prompts_${slug}.txt`}
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          try {
+                            const r = await fetch(`/api/projects/${encodeURIComponent(slug)}/export-video-motion`, { method: "POST" });
+                            const data = await r.json();
+                            if (!r.ok) throw new Error(data?.detail || "Export failed");
+                            setNotice(`Đã xuất file ${data.filename} vào thư mục Downloads\\${data.folder_name}\\`);
+                          } catch (err) {
+                            setNotice(err instanceof Error ? err.message : "Lỗi xuất file Video Motion Prompts");
+                          }
+                        }}
                         className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-violet-600 text-white text-[11px] font-medium hover:bg-violet-700"
                       >
                         <Download className="w-3 h-3" />
                         Tải Prompt Video 3D (.txt)
-                      </a>
+                      </button>
                     )}
+                  </div>
+                  <div className="text-[11px] px-2.5 py-1.5 rounded bg-stone-100/80 dark:bg-stone-900/60 border border-line dark:border-graphite-line flex flex-wrap items-center gap-x-3 gap-y-1 text-ink dark:text-stone-200">
+                    <span>
+                      <b>File Prompt:</b>{" "}
+                      <code className="font-mono text-violet-700 dark:text-violet-300 select-all">
+                        video_motion_prompts_{slug}.txt
+                      </code>
+                    </span>
+                    <span>
+                      <b>Thư mục lưu clip (.mp4):</b>{" "}
+                      <button
+                        type="button"
+                        onClick={() => copyText(flowFolder)}
+                        className="font-mono text-emerald-700 dark:text-emerald-300 underline decoration-dotted hover:opacity-80"
+                        title="Bấm để copy tên thư mục Downloads"
+                      >
+                        Downloads\{flowFolder}
+                      </button>
+                    </span>
                   </div>
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-1.5 max-h-44 overflow-y-auto pr-1">
                     {artifacts.scene_render_plan.scenes.map((sc) => (
@@ -926,8 +954,8 @@ export const ProjectWorkbench: React.FC<Props> = ({
                         }`}
                       >
                         <div className="flex items-center justify-between gap-1">
-                          <span className="font-mono font-semibold text-ink dark:text-stone-200">
-                            {sc.slot_prefix}
+                          <span className="font-mono font-semibold text-ink dark:text-stone-200 select-all">
+                            {sc.mode === "VIDEO_3D" ? `${sc.slot_prefix}-clip.mp4` : sc.slot_prefix}
                           </span>
                           <div className="flex items-center gap-1">
                             <span

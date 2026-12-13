@@ -1149,7 +1149,33 @@ def api_serve_media(slug: str, kind: str) -> FileResponse:
                 path = mp3s[0]
     if not path or not path.exists():
         raise HTTPException(status_code=404, detail=f"Media '{kind}' not found.")
+    if kind in {"flow_queue", "video_motion_prompts", "srt"}:
+        return FileResponse(str(path), filename=path.name, media_type="text/plain; charset=utf-8")
     return FileResponse(str(path))
+
+
+@app.post("/api/projects/{slug}/export-video-motion")
+def api_export_video_motion(slug: str) -> dict[str, Any]:
+    """Copy video_motion_prompts_<slug>.txt to Downloads/<flow_folder>/ and return exact paths."""
+    pdir = orchestrator.project_dir(slug)
+    state = orchestrator.load_state(pdir)
+    src_file = pdir / "src" / f"video_motion_prompts_{slug}.txt"
+    if not src_file.exists():
+        raise HTTPException(status_code=404, detail="Chưa có file video_motion_prompts (cần chạy Stage 5 cho 3D trước).")
+    settings = load_settings()
+    dl_root = Path(settings.get("downloads_dir") or (Path.home() / "Downloads"))
+    folder_name = state.flow_folder_name or slug
+    target_dir = dl_root / folder_name
+    target_dir.mkdir(parents=True, exist_ok=True)
+    dst_file = target_dir / src_file.name
+    shutil.copy2(src_file, dst_file)
+    return {
+        "ok": True,
+        "filename": src_file.name,
+        "folder_name": folder_name,
+        "target_dir": str(target_dir),
+        "saved_path": str(dst_file),
+    }
 
 
 @app.post("/api/voice/preview")
