@@ -462,16 +462,16 @@ def _build_3d_scene_render_plan(
         # Build concise Image-to-Video motion prompt for VIDEO_3D scenes
         motion_prompt = ""
         if mode == "VIDEO_3D":
-            # Extract action core after the style anchor, keeping full Chinese 3D MetaHuman character & style lock
+            # Extract action core after the style anchor, using 100% positive Han Chinese locks (no negative words like 'Caucasian'/'Western' that backfire in Imagen/Veo)
             body = re.sub(r"^\[\d{2}:\d{2}\]\s*", "", prompt_line)
             body = body.replace(STYLE_ANCHOR_3D, "").strip(" ,.")
             body = re.sub(r",?\s*consistent photorealistic 3D MetaHuman.*", "", body, flags=re.IGNORECASE).strip(" ,.")
             short_action = body[:260].rsplit(" ", 1)[0] if len(body) > 260 else body
             motion_prompt = (
-                f"Hyper-realistic Unreal Engine 5 MetaHuman 3D CGI animation, young Chinese East Asian characters, "
-                f"fair porcelain skin, {short_action}. "
+                f"Hyper-realistic Unreal Engine 5 MetaHuman 3D CGI animation, 100% Han Chinese East Asian cast, "
+                f"authentic Chinese facial bone structure, fair porcelain skin, dark almond eyes, {short_action}. "
                 f"Smooth 24fps cinematic motion, natural eye blinks, realistic hair and fabric movement, gentle camera push-in, "
-                f"NEVER Caucasian, NEVER Western, NEVER South Asian or dark-skinned actors, preserve exact East Asian Chinese 3D MetaHuman faces and outfits."
+                f"preserve exact Chinese 3D MetaHuman faces and outfits, 8K Chinese modern drama."
             )
 
         scenes_out.append(
@@ -494,9 +494,10 @@ def _build_3d_scene_render_plan(
             brief = "\n".join(f"- #{s['seq']:02d} [{s['ts']}]: {s['spoken']} | {s['video_motion_prompt'][:220]}" for s in video_items)
             refine_prompt = (
                 "Write concise English 3D video prompts (for Google Flow Veo / Kling AI) for each numbered Chinese modern drama scene below. "
-                "CRITICAL: Every prompt MUST explicitly start with 'Hyper-realistic Unreal Engine 5 MetaHuman 3D CGI animation, young Chinese East Asian characters (fair porcelain skin),' "
+                "CRITICAL: Every prompt MUST explicitly start with 'Hyper-realistic Unreal Engine 5 MetaHuman 3D CGI animation, 100% Han Chinese East Asian cast (authentic Chinese facial features, fair porcelain skin, dark almond eyes),' "
                 "describe the exact Chinese characters' appearance/outfits (e.g. young Chinese woman in off-white silk blouse, coral ribbon tie, high ponytail with gold star hairpin; handsome young Chinese CEO in charcoal 3-piece suit, blue tie) "
-                "plus physical movement, facial expression shift, hair/cloth motion, and subtle 24fps camera move, and end with 'NEVER Caucasian, NEVER Western, NEVER South Asian actors, 8K UE5 MetaHuman 3D drama.' "
+                "plus physical movement, facial expression shift, hair/cloth motion, and subtle 24fps camera move, and end with '8K Unreal Engine 5 Chinese modern drama.' "
+                "FORBIDDEN WORDS: Do NOT write 'Caucasian', 'Western', 'South Asian', 'Indian', or 'American' even in negative form (diffusion models draw them if mentioned). "
                 "Output JSON object mapping scene number string (e.g. \"1\") to prompt string:\n" + brief
             )
             refined = client.generate_json(refine_prompt, temperature=0.35)
