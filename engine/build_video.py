@@ -16,6 +16,8 @@ from pathlib import Path
 
 FILENAME_PATTERN = re.compile(r"^(\d+)[_-]\[(\d{2})(\d{2})\]")
 IMAGE_EXTENSIONS = {".webp", ".png", ".jpg", ".jpeg"}
+VIDEO_EXTENSIONS = {".mp4", ".mov", ".webm", ".mkv"}
+MEDIA_EXTENSIONS = IMAGE_EXTENSIONS | VIDEO_EXTENSIONS
 _NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0) if sys.platform == "win32" else 0
 
 
@@ -51,7 +53,7 @@ def parse_slides(images_dir: Path) -> list[Slide]:
     skipped: list[str] = []
 
     for entry in sorted(images_dir.iterdir()):
-        if not entry.is_file() or entry.suffix.lower() not in IMAGE_EXTENSIONS:
+        if not entry.is_file() or entry.suffix.lower() not in MEDIA_EXTENSIONS:
             continue
         match = FILENAME_PATTERN.match(entry.name)
         if not match:
@@ -68,16 +70,24 @@ def parse_slides(images_dir: Path) -> list[Slide]:
         print(f"Warning: skipped {len(skipped)} file(s) without [MMSS] prefix: {skipped[:3]}", file=sys.stderr)
 
     if not slides:
-        raise ValueError(f"No valid timestamped images found in {images_dir}")
+        raise ValueError(f"No valid timestamped media found in {images_dir}")
 
-    slides.sort(key=lambda s: (s.start_sec, s.index))
-
-    for prev, curr in zip(slides, slides[1:]):
-        if curr.start_sec <= prev.start_sec:
+    # When both an image and a video clip share the same start_sec, prefer the video clip.
+    by_ts: dict[float, Slide] = {}
+    for sl in sorted(slides, key=lambda s: (s.start_sec, 0 if s.path.suffix.lower() in VIDEO_EXTENSIONS else 1, s.index)):
+        prev_sl = by_ts.get(sl.start_sec)
+        if prev_sl is None:
+            by_ts[sl.start_sec] = sl
+        elif prev_sl.path.suffix.lower() not in VIDEO_EXTENSIONS and sl.path.suffix.lower() in VIDEO_EXTENSIONS:
+            by_ts[sl.start_sec] = sl
+        elif prev_sl.path.suffix.lower() in VIDEO_EXTENSIONS and sl.path.suffix.lower() not in VIDEO_EXTENSIONS:
+            continue
+        else:
             raise ValueError(
-                f"Non-increasing timestamp: {prev.path.name} ({prev.start_sec}s) >= {curr.path.name} ({curr.start_sec}s)"
+                f"Non-increasing timestamp: {prev_sl.path.name} ({prev_sl.start_sec}s) >= {sl.path.name} ({sl.start_sec}s)"
             )
 
+    slides = sorted(by_ts.values(), key=lambda s: (s.start_sec, s.index))
     return slides
 
 
@@ -150,6 +160,8 @@ def clean_watermark_timeline(
 
     def process_one(item: tuple[int, Path, float]) -> tuple[Path, float]:
         i, img_path, duration = item
+        if img_path.suffix.lower() in VIDEO_EXTENSIONS:
+            return img_path, duration
         with Image.open(img_path) as im:
             rgb = im.convert("RGB")
             arr = np.asarray(rgb, dtype=np.float32).copy()
@@ -691,7 +703,7 @@ def parse_resolution(resolution: str, sample_image: Path | None = None) -> tuple
     if resolution != "source":
         w_str, h_str = resolution.lower().split("x", maxsplit=1)
         return int(w_str), int(h_str)
-    if sample_image is not None:
+    if sample_image is not None and sample_image.suffix.lower() not in VIDEO_EXTENSIONS:
         from PIL import Image
 
         with Image.open(sample_image) as img:
@@ -739,12 +751,13 @@ def render_zoom_segments(
     fps: int,
     width: int,
     height: int,
-    zoom_factor: float,
-    preset: str,
-    crf: int,
+    zoom_factor: float = 1.05,
+    preset: str = "veryfast",
+    crf: int = 20,
     encoder: str = "libx264",
+    zoom_mode: bool = True,
 ) -> Path:
-    """Render each slide as a slow-zoom MP4 segment in parallel and return the concat manifest."""
+    """Render each slide (still image or AI video clip) as a uniform MP4 segment in parallel."""
     seg_dir = work_dir / "zoom_segments"
     seg_dir.mkdir(parents=True, exist_ok=True)
     enc_args = build_encoder_args(encoder, fps, preset, crf, stillimage=False)
@@ -755,9 +768,56 @@ def render_zoom_segments(
     zw = int(round(width * oversample / 2.0)) * 2
     zh = int(round(height * oversample / 2.0)) * 2
 
+    def _probe_clip_dur(clip_path: Path) -> float:
+        try:
+            res = subprocess.run(
+                ["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "default=noprint_wrappers=1:nokey=1", str(clip_path)],
+                capture_output=True, text=True, check=True, stdin=subprocess.DEVNULL, creationflags=_NO_WINDOW,
+            )
+            return float(res.stdout.strip())
+        except Exception:
+            return 0.0
+
     def render_one(item: tuple[int, Path, float]) -> Path:
         i, img_path, dur = item
         frames = max(1, int(round(dur * fps)))
+        seg_dur = frames / fps
+        seg_path = seg_dir / f"seg_{i:04d}.mp4"
+
+        if img_path.suffix.lower() in VIDEO_EXTENSIONS:
+            clip_dur = _probe_clip_dur(img_path)
+            pad_filter = f",tpad=stop_mode=clone:stop_duration={max(0.2, seg_dur - clip_dur + 0.25):.3f}" if (0.0 < clip_dur < seg_dur) else ""
+            vf = (
+                f"scale={width}:{height}:force_original_aspect_ratio=increase:flags=bicubic:out_color_matrix=bt709,"
+                f"crop={width}:{height},fps={fps}{pad_filter},"
+                f"setsar=1,setparams=color_primaries=bt709:color_trc=bt709:colorspace=bt709,format=yuv420p"
+            )
+            cmd = [
+                "ffmpeg", "-y", "-v", "error",
+                "-i", str(img_path),
+                "-vf", vf,
+                "-t", f"{seg_dur:.6f}",
+                *enc_args, "-an", str(seg_path),
+            ]
+            subprocess.run(cmd, check=True, stdin=subprocess.DEVNULL, creationflags=_NO_WINDOW)
+            return seg_path
+
+        if not zoom_mode or zoom_factor <= 1.0:
+            vf = (
+                f"scale={width}:{height}:force_original_aspect_ratio=increase:flags=bicubic:out_color_matrix=bt709,"
+                f"crop={width}:{height},"
+                f"setsar=1,setparams=color_primaries=bt709:color_trc=bt709:colorspace=bt709,format=yuv420p"
+            )
+            cmd = [
+                "ffmpeg", "-y", "-v", "error",
+                "-loop", "1", "-i", str(img_path),
+                "-vf", vf,
+                "-r", str(fps), "-t", f"{seg_dur:.6f}",
+                *enc_args, "-an", str(seg_path),
+            ]
+            subprocess.run(cmd, check=True, stdin=subprocess.DEVNULL, creationflags=_NO_WINDOW)
+            return seg_path
+
         denom = max(1, frames - 1)
         mode = i % 4
         if mode == 0:
@@ -787,7 +847,6 @@ def render_zoom_segments(
             f"zoompan=z='{z_expr}':x='{x_expr}':y='{y_expr}':d={frames}:s={width}x{height}:fps={fps},"
             f"setsar=1,setparams=color_primaries=bt709:color_trc=bt709:colorspace=bt709,format=yuv420p"
         )
-        seg_path = seg_dir / f"seg_{i:04d}.mp4"
         cmd = [
             "ffmpeg",
             "-y",
@@ -798,7 +857,7 @@ def render_zoom_segments(
             "-vf",
             vf,
             "-t",
-            f"{frames / fps:.6f}",
+            f"{seg_dur:.6f}",
             *enc_args,
             "-an",
             str(seg_path),
@@ -1088,9 +1147,14 @@ def main(argv: list[str] | None = None) -> int:
         encoder = detect_video_encoder(args.encoder)
         print(f"Using video encoder: {encoder}")
 
+        has_video_clips = any(p.suffix.lower() in VIDEO_EXTENSIONS for p, _ in render_timeline)
         zoom_mode = args.zoom is not None and args.zoom > 1.0
-        if zoom_mode:
-            print(f"Warning: --zoom {args.zoom} enabled; per-slide zoompan rendering is significantly slower.")
+        if zoom_mode or has_video_clips:
+            if zoom_mode:
+                print(f"Warning: --zoom {args.zoom} enabled; per-slide zoompan rendering is significantly slower.")
+            if has_video_clips:
+                vid_cnt = sum(1 for p, _ in render_timeline if p.suffix.lower() in VIDEO_EXTENSIONS)
+                print(f"Hybrid video mode: {vid_cnt}/{len(render_timeline)} scenes are AI video clips.")
             w, h = parse_resolution(args.resolution, sample_image=render_timeline[0][0])
             concat_path = render_zoom_segments(
                 timeline=render_timeline,
@@ -1098,11 +1162,13 @@ def main(argv: list[str] | None = None) -> int:
                 fps=args.fps,
                 width=w,
                 height=h,
-                zoom_factor=args.zoom,
+                zoom_factor=args.zoom or 1.0,
                 preset=args.preset,
                 crf=args.crf,
                 encoder=encoder,
+                zoom_mode=zoom_mode,
             )
+            zoom_mode = True
         else:
             concat_path = work_dir / "concat.txt"
             write_concat_file(render_timeline, concat_path)

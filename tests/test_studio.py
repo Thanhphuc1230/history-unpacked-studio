@@ -1072,3 +1072,46 @@ def test_character_voice_map_and_speaker_prefix(tmp_path: Path, monkeypatch) -> 
     assert spk2 is None
     assert clean2 == "Lục Cẩn Thần: test"
 
+
+def test_hybrid_video_clip_and_image_build(tmp_path: Path) -> None:
+    import subprocess
+    from PIL import Image
+    from engine.build_video import parse_slides, render_zoom_segments
+
+    img_dir = tmp_path / "image"
+    img_dir.mkdir()
+    # Slot 001 has both .png and .mp4 -> parse_slides must prefer .mp4 without error
+    Image.new("RGB", (640, 360), (240, 240, 240)).save(img_dir / "001_[0000]-scene1.png")
+    clip1 = img_dir / "001_[0000]-scene1.mp4"
+    subprocess.run(
+        ["ffmpeg", "-y", "-v", "error", "-f", "lavfi", "-i", "color=c=blue:s=640x360:d=1.0", "-c:v", "libx264", str(clip1)],
+        check=True,
+    )
+    img2 = img_dir / "002_[0002]-scene2.png"
+    Image.new("RGB", (640, 360), (200, 220, 240)).save(img2)
+
+    slides = parse_slides(img_dir)
+    assert len(slides) == 2
+    assert slides[0].path.suffix == ".mp4"
+    assert slides[1].path.suffix == ".png"
+
+    work_dir = tmp_path / "work"
+    concat = render_zoom_segments(
+        [(slides[0].path, 2.0), (slides[1].path, 2.0)],
+        work_dir,
+        fps=24,
+        width=640,
+        height=360,
+        zoom_factor=1.0,
+        preset="ultrafast",
+        crf=28,
+        encoder="libx264",
+        zoom_mode=False,
+    )
+    assert concat.exists()
+    seg0 = work_dir / "zoom_segments" / "seg_0000.mp4"
+    seg1 = work_dir / "zoom_segments" / "seg_0001.mp4"
+    assert seg0.exists() and seg0.stat().st_size > 1000
+    assert seg1.exists() and seg1.stat().st_size > 1000
+
+

@@ -7,6 +7,8 @@ import shutil
 from pathlib import Path
 
 IMAGE_EXTS = {".png", ".jpg", ".jpeg", ".webp"}
+VIDEO_EXTS = {".mp4", ".mov", ".webm", ".mkv"}
+MEDIA_EXTS = IMAGE_EXTS | VIDEO_EXTS
 VALID_PREFIX_RE = re.compile(r"^(\d+)[_-]\[(\d{2})(\d{2})\]")
 PROMPT_LINE_RE = re.compile(r"^\[(\d{2}):(\d{2})\]\s*(.+)$")
 THUMB_TAG_RE = re.compile(r"\[THUMB(\d{2})\]", re.IGNORECASE)
@@ -57,10 +59,10 @@ def export_h2dev_flow_queue(prompts_path: Path, out_queue_path: Path) -> int:
 
 
 def scan_flow_folder(folder: Path) -> list[Path]:
-    """Return all image files currently present in a Downloads/<folder> directory."""
+    """Return all image and video clip files currently present in a Downloads/<folder> directory."""
     if not folder.exists() or not folder.is_dir():
         return []
-    files = [p for p in sorted(folder.iterdir()) if p.is_file() and p.suffix.lower() in IMAGE_EXTS]
+    files = [p for p in sorted(folder.iterdir()) if p.is_file() and p.suffix.lower() in MEDIA_EXTS]
     return [p for p in files if not p.name.endswith(".crdownload")]
 
 

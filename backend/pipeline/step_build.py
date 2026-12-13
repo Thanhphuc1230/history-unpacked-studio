@@ -106,7 +106,7 @@ def process_thumbnails(
         return []
     thumb_files = [
         p for p in sorted(thumb_src.iterdir())
-        if p.is_file() and p.suffix.lower() in {".png", ".jpg", ".jpeg", ".webp"}
+        if p.is_file() and p.suffix.lower() in {".png", ".jpg", ".jpeg", ".webp", ".mp4", ".mov", ".webm", ".mkv"}
     ]
     if not thumb_files:
         return []
@@ -147,6 +147,67 @@ def process_thumbnails(
     return exported
 
 
+def generate_contact_sheet(
+    images_dir: Path,
+    out_path: Path,
+    *,
+    cols: int = 6,
+    thumb_w: int = 320,
+    thumb_h: int = 180,
+    log: Callable[[str], None] | None = None,
+) -> Path | None:
+    """Build a labeled visual contact sheet grid from cleaned 16:9 images for rapid QA inspection."""
+    from PIL import Image, ImageDraw, ImageFont
+
+    exts = {".png", ".jpg", ".jpeg", ".webp", ".mp4", ".mov", ".webm", ".mkv"}
+    files = sorted([p for p in images_dir.iterdir() if p.is_file() and p.suffix.lower() in exts]) if images_dir.is_dir() else []
+    if not files:
+        return None
+
+    rows = max(1, (len(files) + cols - 1) // cols)
+    sheet = Image.new("RGB", (cols * thumb_w, rows * thumb_h), (20, 24, 34))
+    draw = ImageDraw.Draw(sheet)
+    try:
+        font = ImageFont.truetype(r"C:\Windows\Fonts\arialbd.ttf", 18)
+    except Exception:
+        font = ImageFont.load_default()
+
+    ts_re = re.compile(r"^(\d+)[_-]\[(\d{2})(\d{2})\]")
+    for i, img_path in enumerate(files):
+        m = ts_re.match(img_path.name)
+        label = f"#{int(m.group(1)):02d} {m.group(2)}:{m.group(3)}" if m else f"#{i + 1:02d}"
+        try:
+            if img_path.suffix.lower() in {".mp4", ".mov", ".webm", ".mkv"}:
+                import subprocess, tempfile
+                with tempfile.NamedTemporaryFile(suffix=".jpg", delete=False) as tf:
+                    tmp_jpg = Path(tf.name)
+                try:
+                    subprocess.run(
+                        ["ffmpeg", "-y", "-v", "error", "-i", str(img_path), "-vframes", "1", str(tmp_jpg)],
+                        check=True, capture_output=True,
+                    )
+                    with Image.open(tmp_jpg) as im:
+                        tile = im.convert("RGB").resize((thumb_w, thumb_h), Image.Resampling.LANCZOS)
+                finally:
+                    tmp_jpg.unlink(missing_ok=True)
+            else:
+                with Image.open(img_path) as im:
+                    tile = im.convert("RGB").resize((thumb_w, thumb_h), Image.Resampling.LANCZOS)
+        except Exception:
+            continue
+        x0 = (i % cols) * thumb_w
+        y0 = (i // cols) * thumb_h
+        sheet.paste(tile, (x0, y0))
+        draw.rectangle((x0 + 4, y0 + 4, x0 + 128, y0 + 28), fill=(20, 24, 34))
+        draw.text((x0 + 9, y0 + 6), label, font=font, fill=(245, 166, 35))
+
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    sheet.save(out_path, format="PNG", optimize=True)
+    if log:
+        log(f"[Stage 7] Generated QA contact sheet ({len(files)} slides) -> {out_path.name}")
+    return out_path
+
+
 def run_prebuild_image_guard(
     clean_images_dir: Path,
     prompts_path: Path | None = None,
@@ -156,7 +217,7 @@ def run_prebuild_image_guard(
     """Compute MD5 + 16x16 perceptual hash + STT sequence check to catch Flow duplicates/slot shifts."""
     from PIL import Image
 
-    exts = {".png", ".jpg", ".jpeg", ".webp"}
+    exts = {".png", ".jpg", ".jpeg", ".webp", ".mp4", ".mov", ".webm", ".mkv"}
     files = sorted([p for p in clean_images_dir.iterdir() if p.is_file() and p.suffix.lower() in exts]) if clean_images_dir.is_dir() else []
 
     seen_md5: dict[str, str] = {}
@@ -174,19 +235,20 @@ def run_prebuild_image_guard(
             md5_dups.append(f"{seen_md5[md5_hex]} == {f.name}")
         else:
             seen_md5[md5_hex] = f.name
-            try:
-                with Image.open(f) as im:
-                    gray = im.convert("L").resize((16, 16), Image.Resampling.BILINEAR)
-                    px = list(gray.getdata())
-                avg = sum(px) / len(px)
-                ah = "".join("1" if p >= avg else "0" for p in px)
-                for prev_name, prev_ah in seen_ahash:
-                    if sum(c1 != c2 for c1, c2 in zip(ah, prev_ah)) <= 6:
-                        phash_dups.append(f"{prev_name} ~= {f.name}")
-                        break
-                seen_ahash.append((f.name, ah))
-            except Exception:
-                pass
+            if f.suffix.lower() in {".png", ".jpg", ".jpeg", ".webp"}:
+                try:
+                    with Image.open(f) as im:
+                        gray = im.convert("L").resize((16, 16), Image.Resampling.BILINEAR)
+                        px = list(gray.getdata())
+                    avg = sum(px) / len(px)
+                    ah = "".join("1" if p >= avg else "0" for p in px)
+                    for prev_name, prev_ah in seen_ahash:
+                        if sum(c1 != c2 for c1, c2 in zip(ah, prev_ah)) <= 6:
+                            phash_dups.append(f"{prev_name} ~= {f.name}")
+                            break
+                    seen_ahash.append((f.name, ah))
+                except Exception:
+                    pass
 
     missing_seqs: list[int] = []
     if seqs:
@@ -342,12 +404,13 @@ def run_build_pipeline(
     if build_rc != 0 or not out_video.exists():
         raise RuntimeError(f"build_video.py failed (exit {build_rc}).")
 
-    # 4. ffprobe Metadata Verification
+    # 4. ffprobe Metadata Verification + Contact Sheet
     if on_progress:
         on_progress(90, "Verifying ffprobe metadata (bt709, 1080p, -14 LUFS)...")
     if log:
         log("[Stage 7] Step 4/4: Verifying ffprobe metadata (1920x1080, bt709, -14 LUFS)...")
     ffprobe_meta = verify_ffprobe_metadata(out_video)
+    contact_sheet_path = generate_contact_sheet(clean_images_dir, out_dir / "contact_sheet.png", log=log)
 
     if log:
         log(
@@ -360,6 +423,7 @@ def run_build_pipeline(
     return {
         "video_path": str(out_video),
         "srt_path": str(out_dir / "output.srt"),
+        "contact_sheet_path": str(contact_sheet_path) if contact_sheet_path else None,
         "thumbnails": exported_thumbs,
         "ffprobe": ffprobe_meta,
         "image_guard": image_guard,

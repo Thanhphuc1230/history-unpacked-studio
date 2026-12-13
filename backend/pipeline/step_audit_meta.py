@@ -18,7 +18,7 @@ from backend.providers.token_optimizer import distill_master_prompt
 from backend.services.llm_router import LLMRouter
 
 PACING_SCRIPT = QA_DIR / "analyze_video_pacing.py"
-IMAGE_EXTS = {".png", ".jpg", ".jpeg", ".webp"}
+IMAGE_EXTS = {".png", ".jpg", ".jpeg", ".webp", ".mp4", ".mov", ".webm", ".mkv"}
 
 
 def _clamp_int(val: Any, lo: int, hi: int, default: int) -> int:

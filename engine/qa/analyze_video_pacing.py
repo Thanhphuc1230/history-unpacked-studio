@@ -11,7 +11,7 @@ import sys
 from pathlib import Path
 
 SLIDE_RE = re.compile(r"^(\d+)[_-]\[(\d{2})(\d{2})\]")
-IMAGE_EXTS = {".png", ".jpg", ".jpeg", ".webp"}
+IMAGE_EXTS = {".png", ".jpg", ".jpeg", ".webp", ".mp4", ".mov", ".webm", ".mkv"}
 
 
 def parse_args() -> argparse.Namespace:

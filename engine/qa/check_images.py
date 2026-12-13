@@ -11,6 +11,8 @@ from pathlib import Path
 from PIL import Image
 
 IMAGE_EXTS = {".png", ".jpg", ".jpeg", ".webp"}
+VIDEO_EXTS = {".mp4", ".mov", ".webm", ".mkv"}
+MEDIA_EXTS = IMAGE_EXTS | VIDEO_EXTS
 SLIDE_RE = re.compile(r"^(\d+)[_-]\[(\d{2})(\d{2})\]")
 PROMPT_TS_RE = re.compile(r"^\[(\d{2}):(\d{2})\]", re.MULTILINE)
 
@@ -43,7 +45,7 @@ def main() -> int:
         print(f"FAIL: Directory not found: {img_dir}")
         return 1
 
-    files = sorted([f for f in img_dir.iterdir() if f.is_file() and f.suffix.lower() in IMAGE_EXTS])
+    files = sorted([f for f in img_dir.iterdir() if f.is_file() and f.suffix.lower() in MEDIA_EXTS])
     if not files:
         print(f"FAIL: No image files found in {img_dir}")
         return 1
@@ -67,6 +69,8 @@ def main() -> int:
         # Check image integrity & 16:9 aspect ratio
         if f.stat().st_size == 0:
             errors.append(f"Zero-byte file: {f.name}")
+            continue
+        if f.suffix.lower() in VIDEO_EXTS:
             continue
         try:
             with Image.open(f) as im:
@@ -110,15 +114,16 @@ def main() -> int:
             warnings.append(f"Duplicate MD5 (identical image bytes): {seen_md5[md5_hex]} == {f.name}")
         else:
             seen_md5[md5_hex] = f.name
-            try:
-                ah = _ahash_16x16(f)
-                for prev_name, prev_ah in seen_ahash:
-                    if _hamming(ah, prev_ah) <= 6:
-                        warnings.append(f"Near-duplicate perceptual hash (possible Flow slot shift): {prev_name} ~= {f.name}")
-                        break
-                seen_ahash.append((f.name, ah))
-            except Exception:
-                pass
+            if f.suffix.lower() in IMAGE_EXTS:
+                try:
+                    ah = _ahash_16x16(f)
+                    for prev_name, prev_ah in seen_ahash:
+                        if _hamming(ah, prev_ah) <= 6:
+                            warnings.append(f"Near-duplicate perceptual hash (possible Flow slot shift): {prev_name} ~= {f.name}")
+                            break
+                    seen_ahash.append((f.name, ah))
+                except Exception:
+                    pass
 
         prev_seq = seq
         prev_ts = ts_sec

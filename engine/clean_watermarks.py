@@ -14,6 +14,8 @@ import numpy as np
 from PIL import Image
 
 IMAGE_EXTENSIONS = {".webp", ".png", ".jpg", ".jpeg"}
+VIDEO_EXTENSIONS = {".mp4", ".mov", ".webm", ".mkv"}
+MEDIA_EXTENSIONS = IMAGE_EXTENSIONS | VIDEO_EXTENSIONS
 DEFAULT_MASK_PATH = Path(__file__).resolve().parent / "gemini_watermark_mask.npy"
 
 REF_W = 1376
@@ -136,6 +138,11 @@ def process_image(
                 return False, False
         except OSError:
             pass
+    if src_path.suffix.lower() in VIDEO_EXTENSIONS:
+        if not dry_run and dst_path != src_path:
+            dst_path.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(src_path, dst_path)
+        return False, False
     with Image.open(src_path) as im:
         arr = np.asarray(im.convert("RGB"), dtype=np.float32).copy()
 
@@ -203,7 +210,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"Error: images directory not found: {src_dir}", file=sys.stderr)
         return 1
 
-    files = sorted(p for p in src_dir.iterdir() if p.is_file() and p.suffix.lower() in IMAGE_EXTENSIONS)
+    files = sorted(p for p in src_dir.iterdir() if p.is_file() and p.suffix.lower() in MEDIA_EXTENSIONS)
     if not files:
         print(f"Error: no images found in {src_dir}", file=sys.stderr)
         return 1
