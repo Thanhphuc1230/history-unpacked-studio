@@ -207,6 +207,7 @@ export const ProjectWorkbench: React.FC<Props> = ({
   }, [ytUploading, slug]);
   const [syncingFlow, setSyncingFlow] = useState(false);
   const [copiedFolder, setCopiedFolder] = useState(false);
+  const [motionNotice, setMotionNotice] = useState<string>("");
   const [copiedSuppFolder, setCopiedSuppFolder] = useState(false);
   const [showLogs, setShowLogs] = useState(true);
   const [soundEnabled, setSoundEnabled] = useState(true);
@@ -860,6 +861,24 @@ export const ProjectWorkbench: React.FC<Props> = ({
                   <Play className="w-3.5 h-3.5" />
                   {lang === "vi" ? "Chạy Flow Tự Động" : "Auto-Run Flow"}
                 </button>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    const prof = flowProfiles.find((p) => p.profile_dir === selectedFlowProfile);
+                    const res = await api.startFlowAuto(slug, {
+                      browser: prof?.browser || "chrome",
+                      profile_dir: selectedFlowProfile || undefined,
+                      auto_build: true,
+                      skip_open: true,
+                    });
+                    setFlowAutoStatus(res);
+                  }}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border border-sky-500/40 bg-sky-500/10 text-sky-700 dark:text-sky-300 text-xs font-medium hover:bg-sky-500/20"
+                  title={lang === "vi" ? "Nếu bạn đã mở sẵn tab Google Flow + extension h2dev_flow" : "Push directly to already-open Google Flow tab"}
+                >
+                  <Play className="w-3.5 h-3.5" />
+                  {lang === "vi" ? "Đẩy sang Flow đang mở" : "Push to Open Flow"}
+                </button>
                 {artifacts.flow_queue_path && (
                   <a
                     href={`/api/projects/${slug}/media/flow_queue`}
@@ -912,9 +931,9 @@ export const ProjectWorkbench: React.FC<Props> = ({
                             const r = await fetch(`/api/projects/${encodeURIComponent(slug)}/export-video-motion`, { method: "POST" });
                             const data = await r.json();
                             if (!r.ok) throw new Error(data?.detail || "Export failed");
-                            setNotice(`Đã xuất file ${data.filename} vào thư mục Downloads\\${data.folder_name}\\`);
+                            setMotionNotice(`Đã lưu ${data.filename} vào Downloads\\${data.folder_name}\\`);
                           } catch (err) {
-                            setNotice(err instanceof Error ? err.message : "Lỗi xuất file Video Motion Prompts");
+                            setMotionNotice(err instanceof Error ? err.message : "Lỗi xuất file Video Motion Prompts");
                           }
                         }}
                         className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-violet-600 text-white text-[11px] font-medium hover:bg-violet-700"
@@ -924,6 +943,11 @@ export const ProjectWorkbench: React.FC<Props> = ({
                       </button>
                     )}
                   </div>
+                  {motionNotice && (
+                    <div className="text-[11px] px-2.5 py-1.5 rounded bg-emerald-500/10 border border-emerald-500/30 text-emerald-700 dark:text-emerald-300">
+                      {motionNotice}
+                    </div>
+                  )}
                   <div className="text-[11px] px-2.5 py-1.5 rounded bg-stone-100/80 dark:bg-stone-900/60 border border-line dark:border-graphite-line flex flex-wrap items-center gap-x-3 gap-y-1 text-ink dark:text-stone-200">
                     <span>
                       <b>File Prompt:</b>{" "}
@@ -935,11 +959,15 @@ export const ProjectWorkbench: React.FC<Props> = ({
                       <b>Thư mục lưu clip (.mp4):</b>{" "}
                       <button
                         type="button"
-                        onClick={() => copyText(flowFolder)}
+                        onClick={() => {
+                          const fName = liveState.flow_folder_name || slug;
+                          navigator.clipboard.writeText(fName);
+                          setMotionNotice(`Đã copy tên thư mục: ${fName}`);
+                        }}
                         className="font-mono text-emerald-700 dark:text-emerald-300 underline decoration-dotted hover:opacity-80"
                         title="Bấm để copy tên thư mục Downloads"
                       >
-                        Downloads\{flowFolder}
+                        Downloads\{liveState.flow_folder_name || slug}
                       </button>
                     </span>
                   </div>
@@ -970,7 +998,10 @@ export const ProjectWorkbench: React.FC<Props> = ({
                             {sc.mode === "VIDEO_3D" && sc.video_motion_prompt && (
                               <button
                                 type="button"
-                                onClick={() => copyText(sc.video_motion_prompt || "")}
+                                onClick={() => {
+                                  navigator.clipboard.writeText(sc.video_motion_prompt || "");
+                                  setMotionNotice(`Đã copy Motion Prompt cho ${sc.slot_prefix}`);
+                                }}
                                 className="text-[10px] px-1.5 py-0.5 rounded border border-violet-500/30 text-violet-600 dark:text-violet-300 hover:bg-violet-500/10"
                                 title="Copy Motion Prompt cho Veo / Kling"
                               >

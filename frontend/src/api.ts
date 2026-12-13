@@ -54,7 +54,7 @@ export const api = {
       active_profile?: { name?: string; email?: string; profile_dir?: string; browser?: string };
       limited_profiles?: string[];
     }>(`/api/projects/${slug}/flow/auto-status`),
-  startFlowAuto: (slug: string, payload?: { browser?: string; profile_dir?: string; auto_build?: boolean }) =>
+  startFlowAuto: (slug: string, payload?: { browser?: string; profile_dir?: string; auto_build?: boolean; skip_open?: boolean }) =>
     req<{
       status: string;
       slug: string;

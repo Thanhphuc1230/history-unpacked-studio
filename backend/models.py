@@ -222,3 +222,4 @@ class FlowStartAutoRequest(BaseModel):
     browser: str | None = None
     profile_dir: str | None = None
     auto_build: bool = True
+    skip_open: bool = False

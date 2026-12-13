@@ -339,6 +339,7 @@ def api_project_flow_start_auto(slug: str, req: FlowStartAutoRequest | None = No
         discovered = discover_browser_profiles("chrome")
         chosen_prof = discovered[0] if discovered else {"browser": "chrome", "profile_dir": "Default", "name": "Default"}
 
+    skip_open = bool(req.skip_open) if req else False
     _flow_bridge_job = {
         "slug": slug,
         "folder_name": state.flow_folder_name or slug,
@@ -348,15 +349,20 @@ def api_project_flow_start_auto(slug: str, req: FlowStartAutoRequest | None = No
         "limited_profiles": [],
         "auto_build": bool(req.auto_build) if req else True,
         "status": "pending",
-        "message": f"Đã mở {chosen_prof.get('name') or chosen_prof.get('profile_dir')} -> chờ h2dev_flow nhận {len(pending_prompts)} prompts...",
+        "message": (
+            f"Đã đẩy {len(pending_prompts)} prompts sang Google Flow đang mở -> chờ h2dev_flow nhận..."
+            if skip_open
+            else f"Đã mở {chosen_prof.get('name') or chosen_prof.get('profile_dir')} -> chờ h2dev_flow nhận {len(pending_prompts)} prompts..."
+        ),
     }
 
-    flow_url = str(s.get("flow_url") or "https://labs.google/fx/tools/flow")
-    open_url_in_browser_profile(
-        flow_url,
-        browser=str(chosen_prof.get("browser") or "chrome"),
-        profile_dir=str(chosen_prof.get("profile_dir") or "Default"),
-    )
+    if not skip_open:
+        flow_url = str(s.get("flow_url") or "https://labs.google/fx/tools/flow")
+        open_url_in_browser_profile(
+            flow_url,
+            browser=str(chosen_prof.get("browser") or "chrome"),
+            profile_dir=str(chosen_prof.get("profile_dir") or "Default"),
+        )
     return _flow_bridge_job
 
 
@@ -1163,7 +1169,7 @@ def api_export_video_motion(slug: str) -> dict[str, Any]:
     if not src_file.exists():
         raise HTTPException(status_code=404, detail="Chưa có file video_motion_prompts (cần chạy Stage 5 cho 3D trước).")
     settings = load_settings()
-    dl_root = Path(settings.get("downloads_dir") or (Path.home() / "Downloads"))
+    dl_root = Path(settings.get("flow_downloads_dir") or (Path.home() / "Downloads"))
     folder_name = state.flow_folder_name or slug
     target_dir = dl_root / folder_name
     target_dir.mkdir(parents=True, exist_ok=True)
