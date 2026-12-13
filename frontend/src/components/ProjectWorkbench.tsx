@@ -900,6 +900,18 @@ export const ProjectWorkbench: React.FC<Props> = ({
                     {`Đẩy ${artifacts.scene_render_plan.video_3d_count} Video 3D sang Flow`}
                   </button>
                 )}
+                <button
+                  type="button"
+                  onClick={async () => {
+                    const res = await api.stopFlowAuto();
+                    setFlowAutoStatus(res as any);
+                  }}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border border-rose-500/40 bg-rose-500/10 text-rose-700 dark:text-rose-300 text-xs font-medium hover:bg-rose-500/20"
+                  title={lang === "vi" ? "Dừng ngay hàng đợi Google Flow đang chạy" : "Stop active Google Flow queue"}
+                >
+                  <Square className="w-3.5 h-3.5" />
+                  {lang === "vi" ? "Dừng Flow" : "Stop Flow"}
+                </button>
                 {artifacts.flow_queue_path && (
                   <a
                     href={`/api/projects/${slug}/media/flow_queue`}

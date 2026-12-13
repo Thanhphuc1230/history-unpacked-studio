@@ -194,6 +194,18 @@ def api_flow_pending_job() -> dict[str, Any]:
     return _flow_bridge_job
 
 
+@app.post("/api/flow/stop")
+def api_flow_stop() -> dict[str, Any]:
+    global _flow_bridge_job
+    prev_slug = (_flow_bridge_job or {}).get("slug", "")
+    _flow_bridge_job = {
+        "status": "stopped",
+        "slug": prev_slug,
+        "message": "Đã gửi lệnh dừng Google Flow!",
+    }
+    return _flow_bridge_job
+
+
 @app.post("/api/flow/job-ack")
 def api_flow_job_ack(payload: dict[str, Any] | None = None) -> dict[str, Any]:
     if _flow_bridge_job.get("status") in ("pending", "switching"):

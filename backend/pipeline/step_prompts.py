@@ -462,15 +462,16 @@ def _build_3d_scene_render_plan(
         # Build concise Image-to-Video motion prompt for VIDEO_3D scenes
         motion_prompt = ""
         if mode == "VIDEO_3D":
-            # Extract action core after the style anchor
+            # Extract action core after the style anchor, keeping full Chinese 3D MetaHuman character & style lock
             body = re.sub(r"^\[\d{2}:\d{2}\]\s*", "", prompt_line)
             body = body.replace(STYLE_ANCHOR_3D, "").strip(" ,.")
             body = re.sub(r",?\s*consistent photorealistic 3D MetaHuman.*", "", body, flags=re.IGNORECASE).strip(" ,.")
-            short_action = body[:220].rsplit(" ", 1)[0] if len(body) > 220 else body
+            short_action = body[:260].rsplit(" ", 1)[0] if len(body) > 260 else body
             motion_prompt = (
-                f"Smooth 24fps cinematic motion from this exact keyframe: {short_action}. "
-                f"Natural eye blinks, subtle breathing, realistic hair and fabric movement, gentle camera push-in, "
-                f"preserve exact character faces and outfits, no distortion."
+                f"Hyper-realistic Unreal Engine 5 MetaHuman 3D CGI animation, young Chinese East Asian characters, "
+                f"fair porcelain skin, {short_action}. "
+                f"Smooth 24fps cinematic motion, natural eye blinks, realistic hair and fabric movement, gentle camera push-in, "
+                f"NEVER Caucasian, NEVER Western, NEVER South Asian or dark-skinned actors, preserve exact East Asian Chinese 3D MetaHuman faces and outfits."
             )
 
         scenes_out.append(
@@ -490,17 +491,21 @@ def _build_3d_scene_render_plan(
     video_items = [s for s in scenes_out if s["mode"] == "VIDEO_3D"]
     if client is not None and video_items:
         try:
-            brief = "\n".join(f"- #{s['seq']:02d} [{s['ts']}]: {s['spoken']} | {s['video_motion_prompt'][:160]}" for s in video_items)
+            brief = "\n".join(f"- #{s['seq']:02d} [{s['ts']}]: {s['spoken']} | {s['video_motion_prompt'][:220]}" for s in video_items)
             refine_prompt = (
-                "Write ultra-concise 1-sentence English Image-to-Video motion prompts (for Google Flow Veo / Kling AI) "
-                "for each numbered 3D drama scene below. Focus ONLY on physical movement, facial expression shift, hair/cloth motion, and subtle camera move (24fps, preserve exact face/outfit). "
-                "Output JSON object mapping scene number string (e.g. \"1\") to motion prompt string:\n" + brief
+                "Write concise English 3D video prompts (for Google Flow Veo / Kling AI) for each numbered Chinese modern drama scene below. "
+                "CRITICAL: Every prompt MUST explicitly start with 'Hyper-realistic Unreal Engine 5 MetaHuman 3D CGI animation, young Chinese East Asian characters (fair porcelain skin),' "
+                "describe the exact Chinese characters' appearance/outfits (e.g. young Chinese woman in off-white silk blouse, coral ribbon tie, high ponytail with gold star hairpin; handsome young Chinese CEO in charcoal 3-piece suit, blue tie) "
+                "plus physical movement, facial expression shift, hair/cloth motion, and subtle 24fps camera move, and end with 'NEVER Caucasian, NEVER Western, NEVER South Asian actors, 8K UE5 MetaHuman 3D drama.' "
+                "Output JSON object mapping scene number string (e.g. \"1\") to prompt string:\n" + brief
             )
-            refined = client.generate_json(refine_prompt, temperature=0.4)
+            refined = client.generate_json(refine_prompt, temperature=0.35)
             if isinstance(refined, dict):
                 for s in video_items:
                     cand = str(refined.get(str(s["seq"])) or refined.get(f"{s['seq']:02d}") or "").strip()
                     if cand:
+                        if "chinese" not in cand.lower() and "east asian" not in cand.lower():
+                            cand = f"Hyper-realistic Unreal Engine 5 MetaHuman 3D CGI animation, young Chinese East Asian characters, {cand}"
                         s["video_motion_prompt"] = cand
         except Exception:
             pass

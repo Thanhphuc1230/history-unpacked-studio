@@ -65,6 +65,10 @@ export const api = {
       method: "POST",
       body: JSON.stringify(payload || { auto_build: true }),
     }),
+  stopFlowAuto: () =>
+    req<{ status: string; slug?: string; message?: string }>("/api/flow/stop", {
+      method: "POST",
+    }),
   getYouTubeStatus: () =>
     req<import("./types").YouTubeStatus>("/api/youtube/status"),
   saveYouTubeChannel: (payload: {
