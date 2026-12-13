@@ -22,6 +22,7 @@ import { api } from "../api";
 import { dict, type Lang } from "../i18n";
 import type { ImagesStatus, ProjectArtifacts, ProjectState, StepDefinition } from "../types";
 import { PipelineStrip } from "./PipelineStrip";
+import { CharacterCastPanel } from "./CharacterCastPanel";
 import { StatusPicker } from "./StatusBadge";
 
 function playChime() {
@@ -782,6 +783,14 @@ export const ProjectWorkbench: React.FC<Props> = ({
               </button>
             </div>
           </div>
+        )}
+
+        {artifacts.character_cast && (
+          <CharacterCastPanel
+            slug={slug}
+            initialCast={artifacts.character_cast}
+            onUpdated={onRefresh}
+          />
         )}
 
         {/* Google Flow (h2dev_flow) Live Sync Card */}

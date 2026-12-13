@@ -397,6 +397,7 @@ TIMESTAMPS TO ILLUSTRATE:
             entries=entries,
             scene_prompts=all_prompts,
             series_scenes=series_data.get("scenes") or [],
+            characters_lock=str(series_data.get("characters_lock") or ""),
             out_dir=out_prompts_path.parent,
             slug=out_prompts_path.stem.replace("image_prompts_", ""),
             client=client,
@@ -429,6 +430,7 @@ def _build_3d_scene_render_plan(
     entries: list[tuple[str, str]],
     scene_prompts: list[str],
     series_scenes: list[dict[str, Any]],
+    characters_lock: str = "",
     out_dir: Path,
     slug: str,
     client: Any = None,
@@ -492,12 +494,18 @@ def _build_3d_scene_render_plan(
     if client is not None and video_items:
         try:
             brief = "\n".join(f"- #{s['seq']:02d} [{s['ts']}]: {s['spoken']} | {s['video_motion_prompt'][:220]}" for s in video_items)
+            lock_clause = (
+                f"\nMANDATORY VERBATIM CHARACTER & COSTUME LOCK (NEVER alter hair, hair accessory, or outfit in ANY scene — NEVER invent sweaters, loose hair, low buns, or different shirts):\n{characters_lock}\n"
+                if characters_lock
+                else ""
+            )
             refine_prompt = (
                 "Write concise English 3D video prompts (for Google Flow Veo / Kling AI) for each numbered Chinese modern drama scene below. "
                 "CRITICAL: Every prompt MUST explicitly start with 'Hyper-realistic Unreal Engine 5 MetaHuman 3D CGI animation, 100% Han Chinese East Asian cast (authentic Chinese facial features, fair porcelain skin, dark almond eyes),' "
-                "describe the exact Chinese characters' appearance/outfits (e.g. young Chinese woman in off-white silk blouse, coral ribbon tie, high ponytail with gold star hairpin; handsome young Chinese CEO in charcoal 3-piece suit, blue tie) "
-                "plus physical movement, facial expression shift, hair/cloth motion, and subtle 24fps camera move, and end with '8K Unreal Engine 5 Chinese modern drama.' "
-                "FORBIDDEN WORDS: Do NOT write 'Caucasian', 'Western', 'South Asian', 'Indian', or 'American' even in negative form (diffusion models draw them if mentioned). "
+                "and MUST COPY the EXACT locked hairstyle, hair accessory, and outfit colors from the CHARACTER LOCK below verbatim for every character present in that scene (100% identical face, hair, and clothing across all scenes), "
+                "plus physical movement, facial expression shift, hair/cloth motion, and subtle 24fps camera move, ending with '8K Unreal Engine 5 Chinese modern drama.' "
+                "FORBIDDEN WORDS: Do NOT write 'Caucasian', 'Western', 'South Asian', 'Indian', or 'American' even in negative form (diffusion models draw them if mentioned)."
+                f"{lock_clause}"
                 "Output JSON object mapping scene number string (e.g. \"1\") to prompt string:\n" + brief
             )
             refined = client.generate_json(refine_prompt, temperature=0.35)

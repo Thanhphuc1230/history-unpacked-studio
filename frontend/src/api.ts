@@ -69,6 +69,34 @@ export const api = {
     req<{ status: string; slug?: string; message?: string }>("/api/flow/stop", {
       method: "POST",
     }),
+  getProjectCharacters: (slug: string) =>
+    req<NonNullable<import("./types").ProjectArtifacts["character_cast"]>>(`/api/projects/${encodeURIComponent(slug)}/characters`),
+  saveProjectCharacters: (
+    slug: string,
+    payload: {
+      characters: NonNullable<import("./types").ProjectArtifacts["character_cast"]>["characters"];
+      cast_locked?: boolean;
+    }
+  ) =>
+    req<NonNullable<import("./types").ProjectArtifacts["character_cast"]>>(`/api/projects/${encodeURIComponent(slug)}/characters`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  uploadCharacterRefImage: async (slug: string, charId: string, file: File) => {
+    const dataUrl = await new Promise<string>((resolve, reject) => {
+      const fr = new FileReader();
+      fr.onload = () => resolve(String(fr.result || ""));
+      fr.onerror = () => reject(new Error("Không đọc được file ảnh"));
+      fr.readAsDataURL(file);
+    });
+    return req<NonNullable<import("./types").ProjectArtifacts["character_cast"]>>(
+      `/api/projects/${encodeURIComponent(slug)}/characters/${encodeURIComponent(charId)}/ref-image`,
+      {
+        method: "POST",
+        body: JSON.stringify({ filename: file.name, data_url: dataUrl }),
+      }
+    );
+  },
   getYouTubeStatus: () =>
     req<import("./types").YouTubeStatus>("/api/youtube/status"),
   saveYouTubeChannel: (payload: {

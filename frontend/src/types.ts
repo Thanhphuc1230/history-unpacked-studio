@@ -108,6 +108,23 @@ export interface ProjectArtifacts {
       video_motion_prompt?: string;
     }>;
   } | null;
+  character_cast?: {
+    series_name: string;
+    series_slug: string;
+    cast_locked: boolean;
+    episode_character_count: number;
+    characters: Array<{
+      id: string;
+      name: string;
+      role: string;
+      lock_3d: string;
+      portrait_prompt: string;
+      voice: string;
+      has_ref_image: boolean;
+      ref_image_url: string;
+      appears_in_episode: boolean;
+    }>;
+  } | null;
   image_count: number;
   thumbnails?: string[];
   has_voice: boolean;

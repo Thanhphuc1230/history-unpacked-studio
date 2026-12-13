@@ -1208,3 +1208,36 @@ def test_hybrid_video_clip_and_image_build(tmp_path: Path) -> None:
     assert seg1.exists() and seg1.stat().st_size > 1000
 
 
+def test_character_cast_extract_save_and_ref_image(tmp_path: Path, monkeypatch) -> None:
+    from backend.services import character_cast as cc
+    from backend.services import character_voices as cv
+
+    monkeypatch.setattr(cc, "get_user_data_dir", lambda: tmp_path)
+    monkeypatch.setattr(cv, "get_user_data_dir", lambda: tmp_path)
+
+    pdir = tmp_path / "019-hop-dong-bua-sang-tap-01"
+    (pdir / "src").mkdir(parents=True)
+    (pdir / "src" / "script_019.txt").write_text(
+        "Ngày đầu đi thực tập, mình đổ cà phê lên áo tổng tài và tối đó trợ lý mang tới hợp đồng.",
+        encoding="utf-8",
+    )
+    res = cc.extract_episode_characters(pdir, "019-hop-dong-bua-sang-tap-01", category="Phim 3D / Hợp Đồng Bữa Sáng")
+    appearing = [c["name"] for c in res["characters"] if c["appears_in_episode"]]
+    assert "Tô Niệm" in appearing
+    assert "Lục Cẩn Thần" in appearing
+    assert "Trần Mặc" in appearing
+
+    cc.save_character_ref_image("Hợp Đồng Bữa Sáng", "to-niem", b"\x89PNG\r\n\x1a\nfake", "to_niem.png")
+    saved = cc.save_episode_characters(
+        pdir,
+        "019-hop-dong-bua-sang-tap-01",
+        res["characters"],
+        cast_locked=True,
+        category="Phim 3D / Hợp Đồng Bữa Sáng",
+    )
+    assert saved["cast_locked"] is True
+    tn = next(c for c in saved["characters"] if c["name"] == "Tô Niệm")
+    assert tn["has_ref_image"] is True
+
+
+

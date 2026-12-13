@@ -86,6 +86,13 @@ from backend.services.browser_helper import (
     open_url_in_browser_profile,
     open_url_in_preferred_browser,
 )
+from backend.services.character_cast import (
+    _detect_series_name,
+    extract_episode_characters,
+    get_character_ref_image_path,
+    save_character_ref_image,
+    save_episode_characters,
+)
 from backend.services.youtube_uploader import (
     delete_youtube_channel,
     disconnect_youtube,
@@ -650,6 +657,11 @@ def api_get_project(slug: str) -> dict[str, Any]:
             "flow_queue_path": str(prompt_files[0]) if prompt_files else "",
             "video_motion_prompts_path": str(motion_file) if motion_file.exists() else "",
             "scene_render_plan": json.loads(plan_file.read_text(encoding="utf-8")) if plan_file.exists() else None,
+            "character_cast": (
+                extract_episode_characters(pdir, slug, category=state.category, language=state.language)
+                if (getattr(state, "visual_style", "2d_doodle") == "3d_animation" or (src / "series_scenes.json").exists())
+                else None
+            ),
             "image_count": len(scan_flow_folder(src / "image")) + len(scan_flow_folder(src / "thumbnails")),
             "thumbnails": thumb_files,
             "has_voice": (src / "voice.mp3").exists() or bool(list(src.glob("*.mp3"))),
@@ -1261,6 +1273,61 @@ def api_serve_media(slug: str, kind: str) -> FileResponse:
     if kind in {"flow_queue", "video_motion_prompts", "srt"}:
         return FileResponse(str(path), filename=path.name, media_type="text/plain; charset=utf-8")
     return FileResponse(str(path))
+
+
+@app.get("/api/projects/{slug}/characters")
+def api_get_project_characters(slug: str) -> dict[str, Any]:
+    pdir = orchestrator.project_dir(slug)
+    state = orchestrator.load_state(slug)
+    return extract_episode_characters(pdir, slug, category=state.category, language=state.language)
+
+
+@app.post("/api/projects/{slug}/characters")
+def api_save_project_characters(slug: str, payload: dict[str, Any]) -> dict[str, Any]:
+    pdir = orchestrator.project_dir(slug)
+    state = orchestrator.load_state(slug)
+    chars = payload.get("characters") or []
+    cast_locked = payload.get("cast_locked")
+    return save_episode_characters(
+        pdir,
+        slug,
+        chars,
+        cast_locked=cast_locked if isinstance(cast_locked, bool) else None,
+        category=state.category,
+        language=state.language,
+    )
+
+
+@app.post("/api/projects/{slug}/characters/{char_id}/ref-image")
+def api_upload_character_ref_image(slug: str, char_id: str, payload: dict[str, Any]) -> dict[str, Any]:
+    import base64
+
+    pdir = orchestrator.project_dir(slug)
+    state = orchestrator.load_state(slug)
+    series_name = _detect_series_name(pdir, state.category)
+    data_url = str(payload.get("data_url") or "")
+    filename = str(payload.get("filename") or "ref.png")
+    if "," in data_url:
+        data_url = data_url.split(",", 1)[1]
+    try:
+        raw = base64.b64decode(data_url)
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=f"Dữ liệu ảnh không hợp lệ: {exc}") from exc
+    if not raw:
+        raise HTTPException(status_code=400, detail="File ảnh trống.")
+    save_character_ref_image(series_name, char_id, raw, filename)
+    return extract_episode_characters(pdir, slug, category=state.category, language=state.language)
+
+
+@app.get("/api/projects/{slug}/characters/{char_id}/ref-image")
+def api_get_character_ref_image(slug: str, char_id: str) -> FileResponse:
+    pdir = orchestrator.project_dir(slug)
+    state = orchestrator.load_state(slug)
+    series_name = _detect_series_name(pdir, state.category)
+    ref_path = get_character_ref_image_path(series_name, char_id)
+    if not ref_path or not ref_path.is_file():
+        raise HTTPException(status_code=404, detail="Chưa có ảnh mẫu cho nhân vật này.")
+    return FileResponse(str(ref_path))
 
 
 @app.post("/api/projects/{slug}/export-video-motion")
