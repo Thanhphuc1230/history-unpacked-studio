@@ -303,13 +303,31 @@ def api_project_flow_start_auto(slug: str, req: FlowStartAutoRequest | None = No
         if not plan_file.exists():
             raise HTTPException(status_code=400, detail="Chưa có file scene_render_plan.json (chạy Stage 5 cho 3D trước).")
         plan_data = json.loads(plan_file.read_text(encoding="utf-8"))
+        # Map each scene serial -> clean keyframe image so h2dev_flow attaches the exact Chinese 3D MetaHuman face
+        kf_by_seq: dict[int, Path] = {}
+        for kf_dir in (pdir / "src" / "image_clean", pdir / "src" / "image"):
+            if kf_dir.is_dir():
+                for kf in sorted(kf_dir.iterdir()):
+                    if kf.is_file() and kf.suffix.lower() in {".png", ".jpg", ".jpeg", ".webp"}:
+                        m_seq = _re.match(r"^(\d{3,})[-_]", kf.name)
+                        if m_seq:
+                            sq = int(m_seq.group(1))
+                            if sq not in kf_by_seq:
+                                kf_by_seq[sq] = kf
         for sc in plan_data.get("scenes") or []:
             if sc.get("mode") == "VIDEO_3D" and sc.get("video_motion_prompt"):
-                parsed_prompts.append({
-                    "serial": int(sc["seq"]),
+                sq = int(sc["seq"])
+                kf = kf_by_seq.get(sq)
+                item_obj: dict[str, Any] = {
+                    "serial": sq,
                     "prompt": str(sc["video_motion_prompt"]).strip(),
                     "kind": "video_3d",
-                })
+                    "slot_prefix": str(sc.get("slot_prefix") or f"{sq:03d}"),
+                }
+                if kf is not None:
+                    item_obj["image_url"] = f"/api/projects/{slug}/media/image/{kf.name}"
+                    item_obj["image_name"] = kf.name
+                parsed_prompts.append(item_obj)
         if not parsed_prompts:
             raise HTTPException(status_code=400, detail="Không có cảnh VIDEO_3D nào trong scene_render_plan.json.")
     else:
