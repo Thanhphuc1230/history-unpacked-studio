@@ -193,6 +193,18 @@ def api_open_url(req: OpenUrlRequest) -> dict[str, Any]:
 _flow_bridge_job: dict[str, Any] = {"status": "idle"}
 
 
+@app.get("/api/flow/extension-version")
+def api_flow_extension_version() -> dict[str, Any]:
+    ext_dir = Path(r"D:\youtube-claude\h2dev_flow")
+    latest_mtime = 0
+    if ext_dir.is_dir():
+        for fname in ("manifest.json", "background.js", "content.js", "sidepanel.js", "sidepanel.html"):
+            fpath = ext_dir / fname
+            if fpath.is_file():
+                latest_mtime = max(latest_mtime, int(fpath.stat().st_mtime))
+    return {"version": str(latest_mtime)}
+
+
 @app.get("/api/flow/profiles")
 def api_flow_profiles(browser: str = "chrome") -> list[dict[str, str]]:
     return discover_browser_profiles(browser)
@@ -257,6 +269,16 @@ def api_flow_report_limit(payload: dict[str, Any]) -> dict[str, Any]:
         if accs0 and accs0[0].get("profile_dir") not in limited:
             limited.append(accs0[0]["profile_dir"])
     _flow_bridge_job["limited_profiles"] = limited
+    err_detail = str(payload.get("error") or "").strip()
+    if err_detail:
+        print(f"[flow/report-limit] slug={slug_val} err={err_detail}", flush=True)
+    # Never auto-switch Chrome profiles during video_3d (Edge Veo credits) — stop cleanly and surface error
+    if _flow_bridge_job.get("mode") == "video_3d" or any(
+        isinstance(p, dict) and p.get("kind") == "video_3d" for p in (_flow_bridge_job.get("prompts") or [])
+    ):
+        _flow_bridge_job["status"] = "paused_limit"
+        _flow_bridge_job["message"] = f"Video 3D Flow báo lỗi: {err_detail or 'Không thành công / limit'}"
+        return {"switched": False, "job": _flow_bridge_job}
     if isinstance(remaining, list) and remaining:
         _flow_bridge_job["prompts"] = remaining
 
@@ -343,6 +365,7 @@ def api_project_flow_start_auto(slug: str, req: FlowStartAutoRequest | None = No
                 if kf is not None:
                     item_obj["image_url"] = f"/api/projects/{slug}/media/image/{kf.name}"
                     item_obj["image_name"] = kf.name
+                    item_obj["image_path"] = str(kf.resolve())
                 parsed_prompts.append(item_obj)
         if not parsed_prompts:
             raise HTTPException(status_code=400, detail="Không có cảnh VIDEO_3D nào trong scene_render_plan.json.")
@@ -390,6 +413,12 @@ def api_project_flow_start_auto(slug: str, req: FlowStartAutoRequest | None = No
                         if thm:
                             existing_serials.add(f"THUMB{thm.group(1)}")
     pending_prompts = [p for p in parsed_prompts if str(p["serial"]).upper() not in existing_serials]
+    if req and req.only_serials:
+        allow = {str(x).strip().upper().lstrip("0") or "0" for x in req.only_serials}
+        pending_prompts = [
+            p for p in pending_prompts
+            if (str(p["serial"]).strip().upper().lstrip("0") or "0") in allow
+        ]
     if not pending_prompts:
         if mode == "video_3d":
             _flow_bridge_job = {"status": "done", "slug": slug, "message": "Đã đủ 100% clip .mp4 Video 3D!"}
