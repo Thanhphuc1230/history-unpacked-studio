@@ -112,6 +112,9 @@ export interface ProjectArtifacts {
     series_name: string;
     series_slug: string;
     cast_locked: boolean;
+    cast_ready?: boolean;
+    cast_missing?: string[];
+    cast_summary?: string;
     episode_character_count: number;
     characters: Array<{
       id: string;
@@ -123,6 +126,8 @@ export interface ProjectArtifacts {
       has_ref_image: boolean;
       ref_image_url: string;
       appears_in_episode: boolean;
+      is_narrator?: boolean;
+      sample_line?: string;
     }>;
   } | null;
   image_count: number;

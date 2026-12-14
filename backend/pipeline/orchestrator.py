@@ -577,10 +577,10 @@ class PipelineOrchestrator:
                             s_name = ""
                     speaker_voices = get_character_voice_map(
                         s_name or state.category or "Hợp Đồng Bữa Sáng",
-                        project_dir=project_dir,
+                        project_dir=pdir,
                         language=state.language,
                     )
-                    if not eff_voice and speaker_voices.get("__narrator__"):
+                    if speaker_voices.get("__narrator__"):
                         eff_voice = speaker_voices["__narrator__"]
                 res = generate_voiceover(
                     script_files[0],
@@ -623,7 +623,21 @@ class PipelineOrchestrator:
                 st.message = f"{res['line_count']} synced beats + {state.language.upper()} SRT"
                 st.status = StepStatus.PASSED
 
-            elif step_id == "prompts":
+            elif step_id in {"prompts", "images", "build"} and (
+                getattr(state, "visual_style", "2d_doodle") == "3d_animation" or (src / "series_scenes.json").exists()
+            ):
+                from backend.services.character_cast import validate_3d_cast_ready
+
+                readiness = validate_3d_cast_ready(
+                    pdir,
+                    state.slug,
+                    category=state.category,
+                    language=state.language,
+                )
+                if not readiness["ready"]:
+                    raise ValueError(readiness["summary"])
+
+            if step_id == "prompts":
                 ts_path = src / f"timestamped_script_{state.slug}.txt"
                 if not ts_path.exists():
                     raise FileNotFoundError("Timestamped script not found. Run Stage 4 first.")

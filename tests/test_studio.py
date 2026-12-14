@@ -1226,8 +1226,24 @@ def test_character_cast_extract_save_and_ref_image(tmp_path: Path, monkeypatch) 
     assert "Tô Niệm" in appearing
     assert "Lục Cẩn Thần" in appearing
     assert "Trần Mặc" in appearing
+    narrator = next(c for c in res["characters"] if c.get("is_narrator"))
+    assert narrator["id"] == "__narrator__"
 
+    # Hard gate: uploading only Tô Niệm's sheet leaves cast_locked=False until all appearing characters have sheets
     cc.save_character_ref_image("Hợp Đồng Bữa Sáng", "to-niem", b"\x89PNG\r\n\x1a\nfake", "to_niem.png")
+    partial = cc.save_episode_characters(
+        pdir,
+        "019-hop-dong-bua-sang-tap-01",
+        res["characters"],
+        cast_locked=True,
+        category="Phim 3D / Hợp Đồng Bữa Sáng",
+    )
+    assert partial["cast_locked"] is False
+    assert partial["cast_ready"] is False
+
+    # Upload 4-angle Character Sheets for remaining appearing characters -> lock succeeds
+    cc.save_character_ref_image("Hợp Đồng Bữa Sáng", "luc-can-than", b"\x89PNG\r\n\x1a\nfake", "luc.png")
+    cc.save_character_ref_image("Hợp Đồng Bữa Sáng", "tran-mac", b"\x89PNG\r\n\x1a\nfake", "tran.png")
     saved = cc.save_episode_characters(
         pdir,
         "019-hop-dong-bua-sang-tap-01",
@@ -1236,8 +1252,12 @@ def test_character_cast_extract_save_and_ref_image(tmp_path: Path, monkeypatch) 
         category="Phim 3D / Hợp Đồng Bữa Sáng",
     )
     assert saved["cast_locked"] is True
+    assert saved["cast_ready"] is True
     tn = next(c for c in saved["characters"] if c["name"] == "Tô Niệm")
     assert tn["has_ref_image"] is True
+    assert "4-angle character sheet" in tn["portrait_prompt"].lower()
+    refs = cc.get_scene_character_refs(pdir, "019-hop-dong-bua-sang-tap-01", "Tô Niệm và Lục Cẩn Thần đứng trong sảnh", category="Phim 3D / Hợp Đồng Bữa Sáng")
+    assert {r["id"] for r in refs} == {"to-niem", "luc-can-than"}
 
 
 

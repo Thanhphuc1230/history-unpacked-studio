@@ -58,11 +58,32 @@ def _cast_images_dir(series_name: str) -> Path:
 
 def _default_portrait_prompt(name: str, lock_3d: str) -> str:
     return (
-        f"Hyper-realistic Unreal Engine 5 MetaHuman 3D CGI character reference portrait, "
+        f"Hyper-realistic Unreal Engine 5 MetaHuman 3D CGI character turnaround reference sheet, "
+        f"4-angle character sheet showing 4 consistent views of the same character side-by-side: "
+        f"(1) front-facing portrait, (2) 3/4 angle upper body, (3) clean side profile, (4) full-body standing pose, "
         f"100% Han Chinese East Asian cast (authentic Chinese facial features, fair porcelain skin, dark almond eyes), "
-        f"{lock_3d}, clean studio lighting, sharp front-facing head-and-shoulders and upper body showing exact face, hairstyle, "
-        f"hair accessories, and outfit details, clean light neutral gray studio background, 16:9 widescreen, 8K Unreal Engine 5 MetaHuman."
+        f"{lock_3d}, exact same face, hairstyle, hair accessories, and outfit across all 4 views, "
+        f"even soft studio lighting, clean light neutral gray studio background, 16:9 widescreen, 8K Unreal Engine 5 MetaHuman, no text."
     )
+
+
+def _sample_voice_line(name: str, is_narrator: bool, language: str) -> str:
+    if language != "vi":
+        if is_narrator:
+            return "Everything changed the moment she walked into the lobby with that coffee."
+        return f"Hello, I am {name}. Let us begin right now."
+    if is_narrator:
+        return "Khoảnh khắc cửa thang máy mở ra, cả đại sảnh bỗng im bặt. Không ai ngờ, bản hợp đồng đó lại bắt đầu từ một ly cà phê."
+    low = name.lower()
+    if "lục cẩn thần" in low or "tổng tài" in low:
+        return "Cô làm ướt áo tôi rồi. Muốn bồi thường thế nào, nói thẳng đi."
+    if "tô niệm" in low:
+        return "Xin lỗi tổng giám đốc, tôi thực sự không cố ý. Tôi sẽ xử lý ngay ạ!"
+    if "trần mặc" in low or "trợ lý" in low:
+        return "Tổng giám đốc, lịch họp hội đồng quản trị mười phút nữa bắt đầu ạ."
+    if "nhược vy" in low:
+        return "Cô tưởng dựa vào chút thủ đoạn nhỏ này là có thể đứng cạnh anh ấy sao?"
+    return f"Xin chào, tôi là {name}. Chúng ta bắt đầu ngay bây giờ nhé."
 
 
 def get_character_ref_image_path(series_name: str, char_id: str) -> Path | None:
@@ -175,12 +196,18 @@ def extract_episode_characters(
     characters: list[dict[str, Any]] = []
     for disp_name, default_lock in ordered_names:
         cid = _slugify(disp_name)
+        if cid in {"__narrator__", "narrator", "nguoi-dan-chuyen-narrator", "nguoi-dan-chuyen"}:
+            continue
         saved = saved_by_id.get(cid) or {}
         role_default, hints = _ROLE_HINTS.get(disp_name.lower(), ("Nhân vật phụ", (disp_name.lower(),)))
         appears = any(h in ep_text_low for h in hints)
 
         lock_3d = str(saved.get("lock_3d") or default_lock).strip()
-        portrait_prompt = str(saved.get("portrait_prompt") or _default_portrait_prompt(disp_name, lock_3d)).strip()
+        raw_prompt = str(saved.get("portrait_prompt") or "").strip()
+        if not raw_prompt or "character reference portrait" in raw_prompt:
+            portrait_prompt = _default_portrait_prompt(disp_name, lock_3d)
+        else:
+            portrait_prompt = raw_prompt
         voice = str(saved.get("voice") or lookup_speaker_voice(disp_name, voice_map) or ("vi-VN-HoaiMyNeural" if language == "vi" else "en-US-AndrewNeural"))
         ref_path = get_character_ref_image_path(series_name, cid)
 
@@ -195,20 +222,134 @@ def extract_episode_characters(
                 "has_ref_image": ref_path is not None,
                 "ref_image_url": f"/api/projects/{slug}/characters/{cid}/ref-image?t={int(ref_path.stat().st_mtime)}" if ref_path else "",
                 "appears_in_episode": appears,
+                "is_narrator": False,
+                "sample_line": _sample_voice_line(disp_name, False, language),
             }
         )
 
-    # Sort so characters appearing in THIS episode come first
+    # Sort so visual characters appearing in THIS episode come first
     characters.sort(key=lambda c: (0 if c["appears_in_episode"] else 1, c["name"]))
     episode_count = sum(1 for c in characters if c["appears_in_episode"])
+
+    # Dedicated Narrator entry (voice-only, no Character Sheet required)
+    narrator_voice = str(
+        voice_map.get("__narrator__")
+        or ("vi-VN-HoaiMyNeural" if language == "vi" else "en-US-AndrewNeural")
+    )
+    narrator_name = "Người dẫn chuyện (Narrator)" if language == "vi" else "Narrator"
+    narrator_entry = {
+        "id": "__narrator__",
+        "name": narrator_name,
+        "role": "Giọng kể chuyện (không cần ảnh Sheet)" if language == "vi" else "Story Narrator (voice only)",
+        "lock_3d": "",
+        "portrait_prompt": "",
+        "voice": narrator_voice,
+        "has_ref_image": False,
+        "ref_image_url": "",
+        "appears_in_episode": True,
+        "is_narrator": True,
+        "sample_line": _sample_voice_line(narrator_name, True, language),
+    }
+    all_characters = [narrator_entry, *characters]
+    cast_locked = bool(saved_cast.get("cast_locked", False))
+    readiness = _evaluate_cast_readiness(all_characters, cast_locked, language=language)
 
     return {
         "series_name": series_name,
         "series_slug": series_slug,
-        "cast_locked": bool(saved_cast.get("cast_locked", False)),
+        "cast_locked": cast_locked,
+        "cast_ready": readiness["ready"],
+        "cast_missing": readiness["missing"],
+        "cast_summary": readiness["summary"],
         "episode_character_count": episode_count,
-        "characters": characters,
+        "characters": all_characters,
     }
+
+
+def _evaluate_cast_readiness(
+    characters: list[dict[str, Any]],
+    cast_locked: bool,
+    *,
+    language: str = "vi",
+) -> dict[str, Any]:
+    """Check whether all appearing 3D characters have voice + 4-angle sheet + lock."""
+    missing: list[str] = []
+    for c in characters:
+        if not c.get("appears_in_episode"):
+            continue
+        name = str(c.get("name") or c.get("id") or "Nhân vật")
+        if not str(c.get("voice") or "").strip():
+            missing.append(f"{name}: chưa chọn giọng đọc")
+        if not c.get("is_narrator") and not c.get("has_ref_image"):
+            missing.append(f"{name}: chưa tải ảnh Character Sheet 4 góc")
+    if not cast_locked:
+        missing.append("Chưa bấm nút 'Lưu & Khóa Dàn Nhân Vật'")
+    ready = len(missing) == 0
+    if ready:
+        summary = "Đã khóa đủ giọng đọc & Character Sheet 4 góc cho tập này." if language == "vi" else "All appearing characters & voices locked."
+    else:
+        summary = "Chưa đủ điều kiện dựng cảnh/video 3D: " + "; ".join(missing)
+    return {"ready": ready, "missing": missing, "cast_locked": cast_locked, "summary": summary}
+
+
+def validate_3d_cast_ready(
+    project_dir: Path,
+    slug: str,
+    *,
+    category: str = "",
+    language: str = "vi",
+) -> dict[str, Any]:
+    """Hard-gate check before Stage 5 (Prompts), Stage 6 (Flow), or Stage 7 (Build) on 3D episodes."""
+    data = extract_episode_characters(project_dir, slug, category=category, language=language)
+    return {
+        "ready": bool(data.get("cast_ready")),
+        "cast_locked": bool(data.get("cast_locked")),
+        "missing": list(data.get("cast_missing") or []),
+        "summary": str(data.get("cast_summary") or ""),
+    }
+
+
+def get_scene_character_refs(
+    project_dir: Path,
+    slug: str,
+    scene_text: str,
+    *,
+    category: str = "",
+    language: str = "vi",
+    max_refs: int = 3,
+) -> list[dict[str, str]]:
+    """Return uploaded 4-angle Character Sheet refs for characters appearing in a scene prompt."""
+    data = extract_episode_characters(project_dir, slug, category=category, language=language)
+    series_name = str(data.get("series_name") or "")
+    text_low = (scene_text or "").lower()
+    refs: list[dict[str, str]] = []
+    for c in data.get("characters") or []:
+        if c.get("is_narrator") or not c.get("has_ref_image"):
+            continue
+        cid = str(c.get("id") or "")
+        name = str(c.get("name") or "")
+        _, hints = _ROLE_HINTS.get(name.lower(), ("", (name.lower(),)))
+        matched = name.lower() in text_low or any(h and h in text_low for h in hints)
+        # Also match key English identifiers inside lock_3d (e.g. "CEO", "star hairpin")
+        if not matched and cid == "to-niem" and ("star hairpin" in text_low or "coral ribbon" in text_low or "ponytail" in text_low):
+            matched = True
+        if not matched and cid == "luc-can-than" and ("ceo" in text_low or "charcoal" in text_low):
+            matched = True
+        if matched:
+            ref_path = get_character_ref_image_path(series_name, cid)
+            if ref_path is not None:
+                refs.append(
+                    {
+                        "id": cid,
+                        "name": name,
+                        "image_path": str(ref_path.resolve()),
+                        "image_url": str(c.get("ref_image_url") or ""),
+                        "image_name": ref_path.name,
+                    }
+                )
+        if len(refs) >= max_refs:
+            break
+    return refs
 
 
 def save_episode_characters(
@@ -238,10 +379,15 @@ def save_episode_characters(
         name = str(c.get("name") or "").strip()
         if not name:
             continue
-        cid = _slugify(str(c.get("id") or name))
+        raw_id = str(c.get("id") or "")
+        voice = str(c.get("voice") or "").strip()
+        if c.get("is_narrator") or raw_id == "__narrator__":
+            if voice:
+                voice_updates["__narrator__"] = voice
+            continue
+        cid = _slugify(raw_id or name)
         lock_3d = str(c.get("lock_3d") or "").strip()
         portrait_prompt = str(c.get("portrait_prompt") or _default_portrait_prompt(name, lock_3d)).strip()
-        voice = str(c.get("voice") or "").strip()
         role = str(c.get("role") or "Nhân vật").strip()
         clean_chars.append(
             {
@@ -284,4 +430,14 @@ def save_episode_characters(
         except Exception:
             pass
 
-    return extract_episode_characters(project_dir, slug, category=category, language=language)
+    result = extract_episode_characters(project_dir, slug, category=category, language=language)
+    # Enforce hard gate: if user clicked Lock but some appearing character lacks voice or 4-angle sheet, keep cast_locked=False
+    if locked_flag and any(
+        c.get("appears_in_episode") and (not str(c.get("voice") or "").strip() or (not c.get("is_narrator") and not c.get("has_ref_image")))
+        for c in (result.get("characters") or [])
+    ):
+        payload["cast_locked"] = False
+        tmp.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+        tmp.replace(cast_path)
+        result = extract_episode_characters(project_dir, slug, category=category, language=language)
+    return result

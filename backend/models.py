@@ -226,6 +226,7 @@ class FlowStartAutoRequest(BaseModel):
     force_all: bool = False
     skip_open: bool = False
     only_serials: list[str] | None = None
+    target_url_substr: str | None = None
 
 
 class SeriesGenerateBibleRequest(BaseModel):

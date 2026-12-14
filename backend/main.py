@@ -90,8 +90,10 @@ from backend.services.character_cast import (
     _detect_series_name,
     extract_episode_characters,
     get_character_ref_image_path,
+    get_scene_character_refs,
     save_character_ref_image,
     save_episode_characters,
+    validate_3d_cast_ready,
 )
 from backend.services.youtube_uploader import (
     delete_youtube_channel,
@@ -191,10 +193,61 @@ def api_open_url(req: OpenUrlRequest) -> dict[str, Any]:
 
 
 _flow_bridge_job: dict[str, Any] = {"status": "idle"}
+_last_extension_ping_ts: float = 0.0
+_flow_log_lock = threading.Lock()
+
+
+def _flow_log_path() -> Path:
+    from backend.config import get_user_data_dir
+
+    p = get_user_data_dir() / "flow_bridge.log"
+    p.parent.mkdir(parents=True, exist_ok=True)
+    return p
+
+
+def _append_flow_log(level: str, step: str, message: str, detail: str = "") -> None:
+    ts = time.strftime("%Y-%m-%d %H:%M:%S")
+    line = f"[{ts}] [{level.upper()}] [{step}] {message}" + (f" | {detail}" if detail else "")
+    with _flow_log_lock:
+        try:
+            lp = _flow_log_path()
+            if lp.exists() and lp.stat().st_size > 512_000:
+                tail = lp.read_text(encoding="utf-8", errors="replace").splitlines()[-400:]
+                lp.write_text("\n".join(tail) + "\n", encoding="utf-8")
+            with lp.open("a", encoding="utf-8") as fh:
+                fh.write(line + "\n")
+        except Exception:
+            pass
+
+
+@app.post("/api/flow/log")
+def api_flow_post_log(payload: dict[str, Any]) -> dict[str, Any]:
+    level = str(payload.get("level") or "INFO")
+    step = str(payload.get("step") or "ext")
+    msg = str(payload.get("message") or "")
+    detail = str(payload.get("detail") or "")
+    _append_flow_log(level, step, msg, detail)
+    if _flow_bridge_job.get("status") == "running" and msg:
+        _flow_bridge_job["last_log"] = f"[{step}] {msg}"
+    return {"ok": True}
+
+
+@app.get("/api/flow/logs")
+def api_flow_get_logs(tail: int = 80) -> dict[str, Any]:
+    lp = _flow_log_path()
+    lines: list[str] = []
+    if lp.exists():
+        try:
+            lines = lp.read_text(encoding="utf-8", errors="replace").splitlines()[-max(1, min(tail, 500)):]
+        except Exception:
+            lines = []
+    return {"log_file": str(lp), "lines": lines}
 
 
 @app.get("/api/flow/extension-version")
 def api_flow_extension_version() -> dict[str, Any]:
+    global _last_extension_ping_ts
+    _last_extension_ping_ts = time.time()
     ext_dir = Path(r"D:\youtube-claude\h2dev_flow")
     latest_mtime = 0
     if ext_dir.is_dir():
@@ -218,7 +271,11 @@ def api_flow_open_profile(req: FlowOpenProfileRequest) -> dict[str, Any]:
 
 
 @app.get("/api/flow/pending-job")
-def api_flow_pending_job() -> dict[str, Any]:
+def api_flow_pending_job(browser: str = "") -> dict[str, Any]:
+    if browser and _flow_bridge_job.get("status") in ("pending", "switching"):
+        target_browser = str((_flow_bridge_job.get("active_profile") or {}).get("browser") or "chrome").lower()
+        if browser.strip().lower() != target_browser:
+            return {"status": "idle", "ignored_browser": browser}
     return _flow_bridge_job
 
 
@@ -247,10 +304,15 @@ def api_flow_job_ack(payload: dict[str, Any] | None = None) -> dict[str, Any]:
 def api_flow_report_limit(payload: dict[str, Any]) -> dict[str, Any]:
     global _flow_bridge_job
     remaining = payload.get("remaining_prompts") or []
-    slug_val = str(payload.get("slug") or _flow_bridge_job.get("slug") or "")
+    req_slug = str(payload.get("slug") or "").strip()
+    active_status = str(_flow_bridge_job.get("status") or "idle")
+    active_slug = str(_flow_bridge_job.get("slug") or "").strip()
+    if active_status not in ("idle", "stopped", "done", "paused_limit") and active_slug and req_slug != active_slug:
+        return {"switched": False, "ignored": True, "reason": "mismatched_or_manual_job"}
+    slug_val = str(req_slug or active_slug or "")
     folder_val = str(payload.get("folder_name") or _flow_bridge_job.get("folder_name") or slug_val)
     cur_prof = payload.get("profile_dir") or (_flow_bridge_job.get("active_profile") or {}).get("profile_dir") or ""
-    if _flow_bridge_job.get("status") == "idle":
+    if active_status == "idle":
         _flow_bridge_job = {
             "slug": slug_val,
             "folder_name": folder_val,
@@ -271,6 +333,7 @@ def api_flow_report_limit(payload: dict[str, Any]) -> dict[str, Any]:
     _flow_bridge_job["limited_profiles"] = limited
     err_detail = str(payload.get("error") or "").strip()
     if err_detail:
+        _append_flow_log("ERROR", "report-limit", f"slug={slug_val} prof={cur_prof}", err_detail)
         print(f"[flow/report-limit] slug={slug_val} err={err_detail}", flush=True)
     # Never auto-switch Chrome profiles during video_3d (Edge Veo credits) — stop cleanly and surface error
     if _flow_bridge_job.get("mode") == "video_3d" or any(
@@ -370,6 +433,11 @@ def api_project_flow_start_auto(slug: str, req: FlowStartAutoRequest | None = No
         if not parsed_prompts:
             raise HTTPException(status_code=400, detail="Không có cảnh VIDEO_3D nào trong scene_render_plan.json.")
     else:
+        is_3d_project = getattr(state, "visual_style", "2d_doodle") == "3d_animation" or (pdir / "src" / "series_scenes.json").exists()
+        if is_3d_project:
+            readiness = validate_3d_cast_ready(pdir, slug, category=state.category, language=state.language)
+            if not readiness["ready"]:
+                raise HTTPException(status_code=400, detail=readiness["summary"])
         raw_text = pr_files[0].read_text(encoding="utf-8")
         scene_num = 0
         for line in raw_text.splitlines():
@@ -383,7 +451,13 @@ def api_project_flow_start_auto(slug: str, req: FlowStartAutoRequest | None = No
             m = _re.match(r"^\[(\d{2}):(\d{2})\]\s*(.+)$", line_s)
             if m:
                 scene_num += 1
-                parsed_prompts.append({"serial": scene_num, "prompt": m.group(3).strip()})
+                p_text = m.group(3).strip()
+                item_dict: dict[str, Any] = {"serial": scene_num, "prompt": p_text}
+                if is_3d_project:
+                    refs = get_scene_character_refs(pdir, slug, p_text, category=state.category, language=state.language)
+                    if refs:
+                        item_dict["ref_images"] = refs
+                parsed_prompts.append(item_dict)
         if not parsed_prompts:
             raise HTTPException(status_code=400, detail="Không tìm thấy prompt ảnh nào trong file image_prompts.")
 
@@ -449,6 +523,9 @@ def api_project_flow_start_auto(slug: str, req: FlowStartAutoRequest | None = No
         chosen_prof = discovered[0] if discovered else {"browser": "chrome", "profile_dir": "Default", "name": "Default"}
 
     skip_open = bool(req.skip_open) if req else False
+    if not skip_open and not (req and req.profile_dir) and (time.time() - _last_extension_ping_ts <= 12.0):
+        skip_open = True
+    _append_flow_log("INFO", "start-auto", f"slug={slug} mode={mode} total={len(pending_prompts)} skip_open={skip_open}")
     _flow_bridge_job = {
         "slug": slug,
         "folder_name": state.flow_folder_name or slug,
@@ -457,6 +534,7 @@ def api_project_flow_start_auto(slug: str, req: FlowStartAutoRequest | None = No
         "active_profile": chosen_prof,
         "limited_profiles": [],
         "auto_build": bool(req.auto_build) if req else True,
+        "target_url_substr": (req.target_url_substr or "").strip() if req else "",
         "status": "pending",
         "message": (
             f"Đã đẩy {len(pending_prompts)} prompts sang Google Flow đang mở -> chờ h2dev_flow nhận..."
@@ -1417,7 +1495,7 @@ def api_preview_voice(req: PreviewVoiceRequest) -> FileResponse:
                 out_file,
                 voice=req.voice or settings.get("edge_tts_voice", "en-US-AndrewNeural"),
             )
-        return FileResponse(str(out_file), media_type="audio/mpeg")
+        return FileResponse(str(out_file), media_type="audio/mpeg", headers={"Cache-Control": "no-store"})
     except Exception as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
