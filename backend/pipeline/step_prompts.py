@@ -464,16 +464,12 @@ def _build_3d_scene_render_plan(
         # Build concise Image-to-Video motion prompt for VIDEO_3D scenes
         motion_prompt = ""
         if mode == "VIDEO_3D":
-            # Extract action core after the style anchor, using 100% positive Han Chinese locks (no negative words like 'Caucasian'/'Western' that backfire in Imagen/Veo)
-            body = re.sub(r"^\[\d{2}:\d{2}\]\s*", "", prompt_line)
-            body = body.replace(STYLE_ANCHOR_3D, "").strip(" ,.")
-            body = re.sub(r",?\s*consistent photorealistic 3D MetaHuman.*", "", body, flags=re.IGNORECASE).strip(" ,.")
-            short_action = body[:260].rsplit(" ", 1)[0] if len(body) > 260 else body
+            # Frames-to-Video (Veo I2V): Veo already sees the cast from the attached Start Frame.
+            # Keep prompts short (1-2 sentences), 100% policy-safe, with ZERO ethnicity, age numbers,
+            # character names, body-part words, or panic/terror words that trigger filters or text leakage.
             motion_prompt = (
-                f"Hyper-realistic Unreal Engine 5 MetaHuman 3D CGI animation, 100% Han Chinese East Asian cast, "
-                f"authentic Chinese facial bone structure, fair porcelain skin, dark almond eyes, {short_action}. "
-                f"Smooth 24fps cinematic motion, natural eye blinks, realistic hair and fabric movement, gentle camera push-in, "
-                f"preserve exact Chinese 3D MetaHuman faces and outfits, 8K Chinese modern drama."
+                "Gentle 24fps cinematic camera push-in, soft breeze moving hair and fabric slightly, "
+                "natural eye blinks, no on-screen text."
             )
 
         scenes_out.append(
@@ -493,19 +489,12 @@ def _build_3d_scene_render_plan(
     video_items = [s for s in scenes_out if s["mode"] == "VIDEO_3D"]
     if client is not None and video_items:
         try:
-            brief = "\n".join(f"- #{s['seq']:02d} [{s['ts']}]: {s['spoken']} | {s['video_motion_prompt'][:220]}" for s in video_items)
-            lock_clause = (
-                f"\nMANDATORY VERBATIM CHARACTER & COSTUME LOCK (NEVER alter hair, hair accessory, or outfit in ANY scene — NEVER invent sweaters, loose hair, low buns, or different shirts):\n{characters_lock}\n"
-                if characters_lock
-                else ""
-            )
+            brief = "\n".join(f"- #{s['seq']:02d} [{s['ts']}]: {s['spoken']}" for s in video_items)
             refine_prompt = (
-                "Write concise English 3D video prompts (for Google Flow Veo / Kling AI) for each numbered Chinese modern drama scene below. "
-                "CRITICAL: Every prompt MUST explicitly start with 'Hyper-realistic Unreal Engine 5 MetaHuman 3D CGI animation, 100% Han Chinese East Asian cast (authentic Chinese facial features, fair porcelain skin, dark almond eyes),' "
-                "and MUST COPY the EXACT locked hairstyle, hair accessory, and outfit colors from the CHARACTER LOCK below verbatim for every character present in that scene (100% identical face, hair, and clothing across all scenes), "
-                "plus physical movement, facial expression shift, hair/cloth motion, and subtle 24fps camera move, ending with '8K Unreal Engine 5 Chinese modern drama.' "
-                "FORBIDDEN WORDS: Do NOT write 'Caucasian', 'Western', 'South Asian', 'Indian', or 'American' even in negative form (diffusion models draw them if mentioned)."
-                f"{lock_clause}"
+                "Write ultra-concise English Frames-to-Video (Veo I2V) motion prompts (1-2 short sentences each) for each numbered scene below. "
+                "The Start Frame image ALREADY shows the characters, so DO NOT write any ethnicity words, age numbers, character names, body-part words (like chest), or alarm words (like terror, panic, mortified, stumbles, spilling). "
+                "Describe ONLY smooth 24fps camera motion, gentle natural facial expression shifts, eye blinks, hair sway, and subtle physical action while preserving the exact Start Frame faces, uniform warm-natural skin tone, exact hairstyles/accessories, and full outfits (never removing suit jackets). "
+                "Every prompt MUST end with 'no on-screen text, no floating labels.' "
                 "Output JSON object mapping scene number string (e.g. \"1\") to prompt string:\n" + brief
             )
             refined = client.generate_json(refine_prompt, temperature=0.35)
@@ -513,8 +502,8 @@ def _build_3d_scene_render_plan(
                 for s in video_items:
                     cand = str(refined.get(str(s["seq"])) or refined.get(f"{s['seq']:02d}") or "").strip()
                     if cand:
-                        if "chinese" not in cand.lower() and "east asian" not in cand.lower():
-                            cand = f"Hyper-realistic Unreal Engine 5 MetaHuman 3D CGI animation, young Chinese East Asian characters, {cand}"
+                        if "no on-screen text" not in cand.lower():
+                            cand = cand.rstrip(" .") + ", no on-screen text, no floating labels."
                         s["video_motion_prompt"] = cand
         except Exception:
             pass

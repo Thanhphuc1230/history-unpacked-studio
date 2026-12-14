@@ -18,13 +18,14 @@
 
 ---
 
-## 2. 9-Stage Pipeline (+ YouTube Upload Tracker)
+## 2. 10-Stage Pipeline (+ Script QA & YouTube Upload Tracker)
 Managed by `backend/pipeline/orchestrator.py` (`PipelineOrchestrator`), persisted atomically (`tmp` → `os.replace`) in `<project>/pipeline_state.json`:
 
 | Stage | ID | File | What it does |
 |---|---|---|---|
 | **1. Topic** | `topics` | `backend/pipeline/step_topics.py` | Generates 5 viral EN/VI topic ideas (with ALL-CAPS power words), excludes `completed_topics.json`, creates kebab-case ASCII slug + `001-` sequential prefix. |
 | **2. Script** | `script` | `backend/pipeline/step_script.py` | **Option 1:** 2-Pass **Witty Spoken Storytelling** AI Script (EN *Casually Explained* & VI *Vui Vẻ* cold-open, bait-and-switch comedy, `?`/`!`/`...` prosody cues, auto duration-to-word calibration: VI `~245–280 w/min`, EN `~170–195 w/min`) + Auto-Expansion QA Guard + Gate 1 QA. Optional **Pause after Stage 2**. **Option 2:** User imports script (paste or `.txt`) → skips AI, jumps straight to Stage 3. |
+| **2.5. Script QA** | `script_qa` | `backend/pipeline/step_script_qa.py` | Dual-AI Script QA Gate (`qa_critic` Groq 50 pts + `seo_optimizer` OpenRouter `:free` 50 pts). Flags `< 80/100` as `Needs Polish`, auto-extracts `learned_rules` into `channel_memory`, offers `Apply New Hook` / `Re-run Pass 2`. |
 | **3. Voice** | `voice` | `backend/pipeline/step_voice.py` | Multi-engine TTS: **Dynamic Edge-TTS Pro** (`edge_tts_pro.py` — expressive EN & VI comedic prosody with `...` punchline splitting, pitch/rate contrast, deadpan markers, anti-`1006` `Semaphore(4)`), **Gemini 3.8 Interactions TTS** (`gemini-3.8-flash-tts`, `gemini_client.py`), **VieNeu v4** (`vieneu_tts.py`), with auto-fallback on 429/503/timeout. |
 | **4. Align** | `align` | `backend/pipeline/step_align.py` | **Zero-Whisper Fast Path (0.05s)** when `voice.edge_timings.json` exists from Edge-TTS Pro; otherwise local `faster-whisper` (`tiny`/`tiny.en` on CPU, `batch_size=16`, FFmpeg 16kHz PCM decode) force-aligned to ground-truth script → `src/timestamped_script_<slug>.txt` + 100% clean `out/output.srt` + `out/output.mp4.transcript.json`. |
 | **5. Prompts** | `prompts` | `backend/pipeline/step_prompts.py` | Parallel `ThreadPoolExecutor(max_workers=6)` generates 16:9 **Comedy Comic-Panel** doodle prompts (batches of 20, `temp=0.68`, literal visual puns, meme expressions, zero academic/chart filler) + `[THUMB01]` & `[THUMB02]` **concurrently** with distilled Visual DNA & Flow safety sanitizer → `src/image_prompts_<slug>.txt`. |
@@ -54,10 +55,11 @@ Managed by `backend/pipeline/orchestrator.py` (`PipelineOrchestrator`), persiste
 
 ## 4. Important Files & Directories Map
 - **Backend entry & API:** `backend/main.py`, `backend/models.py`, `backend/config.py`, `backend/engine_runner.py`
-- **Pipeline stages:** `backend/pipeline/orchestrator.py`, `step_topics.py`, `step_script.py`, `step_voice.py`, `step_align.py`, `step_prompts.py`, `step_build.py`, `step_shorts.py`, `step_audit_meta.py`
+- **Pipeline stages:** `backend/pipeline/orchestrator.py`, `step_topics.py`, `step_script.py`, `step_script_qa.py`, `step_voice.py`, `step_align.py`, `step_prompts.py`, `step_build.py`, `step_shorts.py`, `step_audit_meta.py`
+- **Services:** `backend/services/llm_router.py`, `youtube_uploader.py`, `browser_helper.py`, `character_cast.py`, `character_voices.py`, `series_importer.py`, `series_studio.py`
 - **Providers:** `backend/providers/ai_router.py`, `gemini_client.py`, `edge_tts_pro.py`, `vieneu_tts.py`, `h2dev_bridge.py`, `token_optimizer.py`, `ai_cache.py`, `channel_memory.py`
 - **Master Prompts (Default):** `data/default_master_prompt.md` (EN — witty spoken comedy + comic-panel visual gags), `data/everyday_education_vi_master_prompt.md` (VI — văn nói dí dỏm kiểu Vui Vẻ + truyện tranh meme). Both auto-calibrate word count when the title specifies a duration (e.g. `"in 6 minutes"` / `"trong 6 phút"`).
-- **Frontend:** `frontend/src/App.tsx`, `api.ts`, `types.ts`, `i18n.ts`, `index.css`, `components/{NewProjectView,PipelineStrip,ProjectWorkbench,SettingsView,OnboardingModal}.tsx`
+- **Frontend:** `frontend/src/App.tsx`, `api.ts`, `types.ts`, `i18n.ts`, `index.css`, `components/{NewProjectView,PipelineStrip,ProjectWorkbench,CharacterCastPanel,SettingsView,OnboardingModal}.tsx`
 - **Tests:** `tests/test_studio.py` (**23 unit tests**).
 - **Packaging:** `StudioRenderVideoAI.spec`, `build_exe.bat`, `launcher.py`, `assets/app_icon.ico`.
 
@@ -104,7 +106,7 @@ Managed by `backend/pipeline/orchestrator.py` (`PipelineOrchestrator`), persiste
 17. **Natural Pinned Comments, Zero AI-Giveaway Emojis, TikTok Full 9:16 & Publish Checklist:**
    - Pinned first comments (`pinned_comment` in `youtube_metadata.json` & `short_metadata.json`) AND video descriptions / chapter headers (`description`, `MỤC LỤC`) MUST use **0 emojis / 0 icons** (plain human text only — NEVER use AI-giveaway icons like `🧠🔥⏱️👍😂🚀✨💡📌`) and **zero AI clichés** (ban `"It blows my mind"`, `"Makes you wonder"`, `"Do you ever feel"`, `"Watch the full video linked below to see"`, `"Ai trong các bạn"`, `"Vào xem cùng mình"`), passing `_qa_evaluate_pinned_comments` + `_strip_excess_emojis(..., max_emojis=0)`. Main video `pinned_comment` MUST be **one open-ended question (`?`, <= 16 words)** inviting viewer replies (never a statement or like/subscribe call).
    - `generate_tiktok_full_video` exports the entire `out/output.mp4` into `out/tiktok_full.mp4` (`1080×1920`, `bt709`, burned ASS captions) when `generate_tiktok=True` or triggered on demand.
-   - `publish_checklist` tracks 7 deliverable states (`in_review`, `uploaded_main`, `waiting_schedule`, `uploaded_main_no_short`, `comment_pending`, `commented`, `needs_check`) and is filterable in the sidebar's compact multi-select filter popover.
+   - `publish_checklist` tracks 8 deliverable states (`in_review`, `uploaded_main`, `uploaded_short`, `uploaded_tiktok`, `commented_main`, `commented_short`, `commented_tiktok`, `needs_check`) and is filterable in the sidebar's compact multi-select filter popover alongside EN/VI language filters.
 18. **Zero-Jitter `zoompan` Motion Rule (Never Regress):**
    - Never run FFmpeg `zoompan` on a `1.1×` canvas (`2112×1188` in `build_video.py` or `1134×638` in `step_shorts.py`) or with `-loop 1` + `abs(sin(...))` reversals. Always oversample `3.0×` (`5760×3240` for 1080p, `3192×1800` for Shorts `1064×600`) so `zoompan`'s integer `x/y` truncation stays sub-pixel (`<= 0.33px`) with zero shaky/jittery outlines.
 19. **Image Context-Mismatch & Format Role Guard (`#005`):**
@@ -150,8 +152,19 @@ cd D:\youtube-claude\History-Unpacked\studio-app
 cd D:\youtube-claude\History-Unpacked\studio-app\frontend
 npm run build
 
-# 3. Build standalone StudioRenderVideoAI.exe + Desktop shortcut
+# 3. One-command pre-release verification gate (tsc + pytest + h2dev_flow node --check)
+.\scripts\verify_release.ps1
+
+# 4. Build standalone StudioRenderVideoAI.exe + Desktop shortcut
 # ALWAYS run this after any backend/frontend fix because the user runs the Desktop .exe!
 cd D:\youtube-claude\History-Unpacked\studio-app
-cmd /c build_exe.bat
+.\scripts\verify_release.ps1 -BuildExe
 ```
+
+---
+
+## 7. Agent Standard Operating Procedure (SOP)
+1. **Pre-Flight Check:** Read `AGENTS.md` and run `git status -s` first; use targeted `read_file` ranges or symbol search instead of reading whole large files.
+2. **Extension Auto-Reload (`h2dev_flow`):** After editing `D:\youtube-claude\h2dev_flow\*.js`, validate with `node --check`. `background.js` auto-reloads within ~6s whenever the backend is running — do not ask the user to click Reload manually.
+3. **Desktop & UI Verification (`Windows-MCP`):** When debugging Chrome/Google Flow or the desktop `.exe` UI, use `Windows-MCP` tools (`Snapshot` / `Screenshot`) to inspect live windows directly instead of asking the user for screenshots.
+4. **Pre-Release Gate (Mandatory Before Reporting Done):** Always run `.\scripts\verify_release.ps1 -BuildExe` after backend/frontend edits, confirm `git status -s` is clean, and commit/push changes to `main`.

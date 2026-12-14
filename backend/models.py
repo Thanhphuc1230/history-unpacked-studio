@@ -225,6 +225,7 @@ class FlowStartAutoRequest(BaseModel):
     mode: str = "images"
     force_all: bool = False
     skip_open: bool = False
+    only_serials: list[str] | None = None
 
 
 class SeriesGenerateBibleRequest(BaseModel):

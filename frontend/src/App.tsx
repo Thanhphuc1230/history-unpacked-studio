@@ -164,7 +164,7 @@ export default function App() {
     setSettings(updated);
   };
 
-  const handleReloadProjects = async () => {
+  const handleReloadProjects = useCallback(async () => {
     setReloadingProjects(true);
     try {
       const projs = await api.listProjects();
@@ -175,7 +175,25 @@ export default function App() {
     } finally {
       setTimeout(() => setReloadingProjects(false), 300);
     }
-  };
+  }, [view, activeSlug, loadProject]);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "F5") {
+        e.preventDefault();
+        handleReloadProjects();
+      }
+    };
+    const onFocus = () => {
+      handleReloadProjects();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    window.addEventListener("focus", onFocus);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("focus", onFocus);
+    };
+  }, [handleReloadProjects]);
 
   const handleCloseGuide = async (dontShowAgain: boolean, goToSettings = false) => {
     setShowGuide(false);

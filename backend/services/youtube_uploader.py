@@ -419,7 +419,9 @@ def upload_caption_to_youtube(
     access_token = _refresh_access_token(account["client_id"], account["client_secret"], account["id"])
 
     lang_code = (language or "en").strip().lower()
-    track_name = name or ("Tiếng Việt" if lang_code == "vi" else "English")
+    # Keep track name empty ("") so YouTube treats it as the primary default subtitle track
+    # for `lang_code` instead of creating a secondary "Tiếng Việt - Tiếng Việt" track alongside ASR.
+    track_name = name if name is not None else ""
     snippet_json = json.dumps(
         {
             "snippet": {
