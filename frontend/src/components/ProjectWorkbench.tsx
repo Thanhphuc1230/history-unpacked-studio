@@ -308,6 +308,17 @@ export const ProjectWorkbench: React.FC<Props> = ({
     }
   }, [liveState?.current_step]);
 
+  const handleSelectStep = (stepId: string) => {
+    setSelectedStep(stepId);
+    if (stepId === "script" || stepId === "voice") {
+      setActiveTab("script");
+    } else if (stepId === "align") {
+      setActiveTab("srt");
+    } else if (stepId === "build" || stepId === "shorts" || stepId === "audit_meta") {
+      setActiveTab("review");
+    }
+  };
+
   useEffect(() => {
     logEndRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [liveState?.logs?.length]);
@@ -594,7 +605,7 @@ export const ProjectWorkbench: React.FC<Props> = ({
           definitions={definitions}
           steps={liveState.steps}
           selectedStep={selectedStep}
-          onSelectStep={setSelectedStep}
+          onSelectStep={handleSelectStep}
           onRerunFrom={(stepId) => api.runProject(slug, { from_step: stepId }).then(onRefresh)}
           isRunning={liveState.is_running}
           uploadedToYoutube={Boolean(liveState.uploaded_to_youtube)}
@@ -603,8 +614,33 @@ export const ProjectWorkbench: React.FC<Props> = ({
           }
         />
 
+        {/* Stage 1 Topic Summary Card */}
+        {selectedStep === "topics" && (
+          <div className="bg-surface dark:bg-graphite-surface border border-line dark:border-graphite-line rounded-lg p-4 flex flex-wrap items-center justify-between gap-3">
+            <div className="space-y-1">
+              <div className="text-xs font-semibold uppercase tracking-wider text-muted">
+                Stage 1 · {lang === "vi" ? "Chủ đề & Định dạng" : "Topic & Profile"}
+              </div>
+              <div className="text-sm font-semibold text-ink dark:text-stone-100">
+                {liveState.title}
+              </div>
+              <div className="text-xs text-muted font-mono">
+                {liveState.slug} · {liveState.channel_profile || "default"} · {(liveState.language || "vi").toUpperCase()}
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => api.runProject(slug, { from_step: "script" }).then(onRefresh)}
+              disabled={liveState.is_running}
+              className="px-3 py-1.5 rounded-md bg-ink dark:bg-stone-100 text-white dark:text-stone-900 text-xs font-medium disabled:opacity-50"
+            >
+              {lang === "vi" ? "Chạy lại từ Stage 2 (Kịch bản)" : "Re-run from Stage 2"}
+            </button>
+          </div>
+        )}
+
         {/* Stage 2 Pause & Approve Banner */}
-        {isPausedAfterScript && (
+        {isPausedAfterScript && selectedStep === "script" && (
           <div className="bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-300 dark:border-emerald-800 rounded-lg p-3.5 flex flex-wrap items-center justify-between gap-3">
             <div className="text-xs text-emerald-900 dark:text-emerald-200">
               <span className="font-semibold">
@@ -637,7 +673,24 @@ export const ProjectWorkbench: React.FC<Props> = ({
         )}
 
         {/* Stage 2.5 Script QA Gate Card */}
-        {(selectedStep === "script_qa" || liveState.steps["script_qa"]?.status === "needs_polish") && scriptQa && (
+        {selectedStep === "script_qa" && !scriptQa && (
+          <div className="bg-surface dark:bg-graphite-surface border border-line dark:border-graphite-line rounded-lg p-4 flex items-center justify-between gap-3">
+            <span className="text-xs text-muted">
+              {lang === "vi"
+                ? "Stage 2.5 (Script QA) chưa có dữ liệu chấm điểm cho dự án này."
+                : "Stage 2.5 (Script QA) has not been run for this project yet."}
+            </span>
+            <button
+              type="button"
+              onClick={() => api.runProject(slug, { from_step: "script_qa" }).then(onRefresh)}
+              disabled={liveState.is_running}
+              className="px-3 py-1.5 rounded-md bg-ink dark:bg-stone-100 text-white dark:text-stone-900 text-xs font-medium disabled:opacity-50"
+            >
+              {lang === "vi" ? "Chạy Stage 2.5 (Script QA)" : "Run Stage 2.5 (Script QA)"}
+            </button>
+          </div>
+        )}
+        {selectedStep === "script_qa" && scriptQa && (
           <div className="bg-surface dark:bg-graphite-surface border border-amber-300 dark:border-amber-700 rounded-lg p-5 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
@@ -785,7 +838,7 @@ export const ProjectWorkbench: React.FC<Props> = ({
           </div>
         )}
 
-        {artifacts.character_cast && (
+        {artifacts.character_cast && (selectedStep === "prompts" || selectedStep === "images") && (
           <CharacterCastPanel
             slug={slug}
             initialCast={artifacts.character_cast}
@@ -794,7 +847,7 @@ export const ProjectWorkbench: React.FC<Props> = ({
         )}
 
         {/* Google Flow (h2dev_flow) Live Sync Card */}
-        {(isWaitingFlow || selectedStep === "images" || selectedStep === "prompts") && (
+        {(selectedStep === "images" || selectedStep === "prompts") && (
           <div className="bg-surface dark:bg-graphite-surface border border-orange-300 dark:border-orange-800/80 rounded-lg p-4 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-4">
               <div className="space-y-1">
