@@ -1260,4 +1260,24 @@ def test_character_cast_extract_save_and_ref_image(tmp_path: Path, monkeypatch) 
     assert {r["id"] for r in refs} == {"to-niem", "luc-can-than"}
 
 
+def test_youtube_trim_tags_respects_quoted_limit():
+    from backend.services.youtube_uploader import _trim_tags
+
+    raw = [
+        "tâm lý học hành vi", "hiệu ứng mỏ neo", "mẹo mua sắm thông minh", "tiết kiệm tiền bạc",
+        "kinh tế học hành vi", "tài chính cá nhân", "khoa học thường thức", "tư duy tài chính",
+        "mẹo tiết kiệm", "tâm lý tiêu dùng", "não bộ con người", "kiến thức đời sống",
+        "phát triển bản thân", "giáo dục hằng ngày", "quản lý tiền bạc", "cách siêu thị thao túng",
+        "tại sao bạn mua sắm", "bẫy giảm giá", "tâm lý mua hàng", "cách não bộ hoạt động",
+        "quyết định tài chính", "mẹo mua sắm tiết kiệm", "bài học kinh tế", "tìm hiểu bản thân",
+        "khoa học não bộ", "bẫy tâm lý", "#bẫy <tâm> \"lý\"", "Tâm Lý Học Hành Vi",
+    ]
+    trimmed = _trim_tags(raw)
+    yt_len = sum(len(t) + (2 if " " in t else 0) for t in trimmed) + max(0, len(trimmed) - 1)
+    assert yt_len <= 460
+    assert all(not any(ch in t for ch in '<>"\'#') for t in trimmed)
+    assert len({t.lower() for t in trimmed}) == len(trimmed)
+
+
+
 

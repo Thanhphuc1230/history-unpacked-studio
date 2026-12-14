@@ -387,16 +387,25 @@ def start_youtube_oauth_flow(
     return get_youtube_status()
 
 
-def _trim_tags(tags: list[str] | None, max_total_chars: int = 480) -> list[str]:
+def _trim_tags(tags: list[str] | None, max_total_chars: int = 460) -> list[str]:
+    """Sanitize and trim tags to YouTube Data API v3 limits (<= 500 chars including quotes on multi-word tags)."""
     out: list[str] = []
+    seen: set[str] = set()
     total = 0
     for raw in tags or []:
-        t = raw.strip()
-        if not t:
+        t = re.sub(r'[<>"\'#]+', "", str(raw or ""))
+        t = re.sub(r"\s+", " ", t).strip()
+        if not t or len(t) > 100:
             continue
-        cost = len(t) + (1 if out else 0)
+        key = t.lower()
+        if key in seen:
+            continue
+        # YouTube counts enclosing quotes (+2) for any multi-word tag containing spaces
+        yt_len = len(t) + (2 if " " in t else 0)
+        cost = yt_len + (1 if out else 0)
         if total + cost > max_total_chars:
             break
+        seen.add(key)
         out.append(t)
         total += cost
         if len(out) >= 30:
@@ -540,6 +549,33 @@ def upload_video_to_youtube(
         json=metadata,
         timeout=30.0,
     )
+    if init_resp.status_code == 400 and "invalidTags" in init_resp.text:
+        # Fallback: retry with stricter tag cap (or drop tags if still rejected)
+        metadata["snippet"]["tags"] = _trim_tags(tags, max_total_chars=300)
+        init_resp = httpx.post(
+            f"{YT_UPLOAD_URL}?uploadType=resumable&part={','.join(parts)}",
+            headers={
+                "Authorization": f"Bearer {access_token}",
+                "Content-Type": "application/json; charset=UTF-8",
+                "X-Upload-Content-Length": str(file_size),
+                "X-Upload-Content-Type": "video/mp4",
+            },
+            json=metadata,
+            timeout=30.0,
+        )
+        if init_resp.status_code == 400 and "invalidTags" in init_resp.text:
+            metadata["snippet"].pop("tags", None)
+            init_resp = httpx.post(
+                f"{YT_UPLOAD_URL}?uploadType=resumable&part={','.join(parts)}",
+                headers={
+                    "Authorization": f"Bearer {access_token}",
+                    "Content-Type": "application/json; charset=UTF-8",
+                    "X-Upload-Content-Length": str(file_size),
+                    "X-Upload-Content-Type": "video/mp4",
+                },
+                json=metadata,
+                timeout=30.0,
+            )
     if init_resp.status_code >= 400:
         raise YouTubeUploadError(f"Upload init failed ({init_resp.status_code}): {init_resp.text[:300]}")
     upload_url = init_resp.headers.get("Location")
