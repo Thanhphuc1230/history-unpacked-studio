@@ -133,12 +133,16 @@ Managed by `backend/pipeline/orchestrator.py` (`PipelineOrchestrator`), persiste
    - **Character Cast Lock Before Production (`character_cast.py`, `CharacterCastPanel.tsx`):** Every 3D episode automatically extracts all characters appearing in the episode (`GET/POST /api/projects/{slug}/characters`, `POST/GET .../ref-image`), showing each character's canonical Google Flow portrait prompt, reference image upload, persistent Edge-TTS voice, and verbatim `lock_3d` (saved across all 30 episodes of the series).
    - **Strict Verbatim Costume & Hair Lock in Stage 5 (`_build_3d_scene_render_plan`):** Never allow LLM motion-prompt refinement to invent new outfits or hairstyles (e.g., knit sweater, loose hair, low bun, blue shirt) between scenes — always pass `characters_lock` verbatim and enforce identical hairstyle, gold star hairpin, and outfit colors across every scene.
    - **Google Flow `video_3d` Mode:** In Google Flow UI, always use **Khung hình (Frames to Video)** + **16:9** + **5s** + **x1** (not `Thành phần` / 8s), and `h2dev_flow` `WAIT_IMAGE` must run with `videoOnly: true` for `video_3d` items so it never downloads `34 KB` `.jpg` preview thumbnails instead of `.mp4`.
+26. **Extension Auto-Reload, `Windows-MCP` Desktop Control & Build Gotchas:**
+   - **`h2dev_flow` Auto-Reload (`ef15eb8`):** `backend/main.py` exposes `GET /api/flow/extension-version` (max `mtime` of `manifest.json`, `background.js`, `content.js`, `sidepanel.js`, `sidepanel.html`), and `D:\youtube-claude\h2dev_flow\background.js` runs `checkExtensionAutoReload()` every 6s when idle (`!bgRunningJob`), calling `chrome.runtime.reload()` automatically when files change on disk (no manual `chrome://extensions` Reload needed once loaded).
+   - **`Windows-MCP` (`CursorTouch/Windows-MCP`) Setup:** Installed in an isolated venv (`C:\Users\Dell\.gemini\antigravity\windows-mcp-venv\Scripts\windows-mcp.exe`) and registered in `C:\Users\Dell\.gemini\antigravity\mcp_config.json` with `args: ["serve", "--transport", "stdio"]`. Never install `windows-mcp` into `studio-app\.venv` (bloats PyInstaller `.exe`), and never omit `serve --transport stdio` (bare `windows-mcp.exe` only prints Click CLI `--help` and exits).
+   - **`build_exe.bat` Mandatory Rebuild:** Always run `.\.venv\Scripts\python.exe -m pytest tests/test_studio.py -q` and `New-Item -ItemType Directory -Force -Path build\StudioRenderVideoAI | Out-Null; cmd /c build_exe.bat` after any backend/frontend change because the user launches `Desktop\Studio Render Video AI.lnk` (`.exe`).
 
 ---
 
 ## 6. Standard Dev, Test & Build Commands (PowerShell)
 ```powershell
-# 1. Run full unit test suite (30 tests)
+# 1. Run full unit test suite (41 tests)
 cd D:\youtube-claude\History-Unpacked\studio-app
 .\.venv\Scripts\python.exe -m pytest tests/test_studio.py -q
 
