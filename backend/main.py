@@ -367,7 +367,12 @@ def api_flow_report_limit(payload: dict[str, Any]) -> dict[str, Any]:
 
 @app.post("/api/flow/complete-job")
 def api_flow_complete_job(payload: dict[str, Any] | None = None) -> dict[str, Any]:
-    slug = str((payload or {}).get("slug") or _flow_bridge_job.get("slug") or "")
+    req_slug = str((payload or {}).get("slug") or "").strip()
+    active_status = str(_flow_bridge_job.get("status") or "idle")
+    active_slug = str(_flow_bridge_job.get("slug") or "").strip()
+    if active_status in ("pending", "running", "switching") and active_slug and req_slug != active_slug:
+        return {"ok": False, "ignored": True, "reason": "mismatched_or_manual_job"}
+    slug = str(req_slug or active_slug or "")
     _flow_bridge_job["status"] = "done"
     _flow_bridge_job["message"] = "Đã tải xong toàn bộ ảnh từ Google Flow!"
     if slug:

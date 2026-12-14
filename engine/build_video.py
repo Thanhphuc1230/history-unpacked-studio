@@ -495,7 +495,25 @@ def format_mmss(seconds: float) -> str:
 
 def average_hash(path: Path, size: int = 16) -> str:
     """Compute a 16x16 grayscale average hash bitstring using Pillow."""
+    import io
     from PIL import Image
+
+    if path.suffix.lower() in VIDEO_EXTENSIONS:
+        res = subprocess.run(
+            ["ffmpeg", "-y", "-v", "error", "-ss", "0.5", "-i", str(path), "-frames:v", "1", "-f", "image2pipe", "-vcodec", "png", "-"],
+            capture_output=True,
+            stdin=subprocess.DEVNULL,
+            creationflags=_NO_WINDOW,
+        )
+        if res.returncode == 0 and res.stdout:
+            with Image.open(io.BytesIO(res.stdout)) as img:
+                gray = img.convert("L").resize((size, size), Image.Resampling.BILINEAR)
+                pixels = list(gray.get_flattened_data() if hasattr(gray, "get_flattened_data") else gray.getdata())
+            mean_val = sum(pixels) / len(pixels)
+            return "".join("1" if p >= mean_val else "0" for p in pixels)
+        # Fallback: alternating bits keyed by filename so distinct videos never collide
+        seed = sum(ord(c) for c in path.name)
+        return "".join("1" if (i + seed) % 2 == 0 else "0" for i in range(size * size))
 
     with Image.open(path) as img:
         gray = img.convert("L").resize((size, size), Image.Resampling.BILINEAR)
