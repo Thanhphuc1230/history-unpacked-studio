@@ -23,6 +23,17 @@ import { dict, type Lang } from "../i18n";
 import type { ImagesStatus, ProjectArtifacts, ProjectState, StepDefinition } from "../types";
 import { PipelineStrip } from "./PipelineStrip";
 import { CharacterCastPanel } from "./CharacterCastPanel";
+
+function getDefaultYouTubeSchedule(isVi: boolean): string {
+  const targetHour = isVi ? 19 : 5; // 19:00 VN for VI; 05:00 VN (~17:00 US East) for EN
+  const now = new Date();
+  const cand = new Date(now.getFullYear(), now.getMonth(), now.getDate(), targetHour, 0, 0, 0);
+  if (cand.getTime() - now.getTime() < 15 * 60 * 1000) {
+    cand.setDate(cand.getDate() + 1);
+  }
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${cand.getFullYear()}-${pad(cand.getMonth() + 1)}-${pad(cand.getDate())}T${pad(cand.getHours())}:${pad(cand.getMinutes())}`;
+}
 import { StatusPicker } from "./StatusBadge";
 
 function playChime() {
@@ -121,8 +132,8 @@ export const ProjectWorkbench: React.FC<Props> = ({
   const [ytStatus, setYtStatus] = useState<import("../types").YouTubeStatus | null>(null);
   const [ytAccountId, setYtAccountId] = useState<string>("");
   const [ytTarget, setYtTarget] = useState<"main" | "short" | "both">("main");
-  const [ytMode, setYtMode] = useState<"private" | "schedule" | "unlisted" | "public">("private");
-  const [ytScheduleLocal, setYtScheduleLocal] = useState("");
+  const [ytMode, setYtMode] = useState<"private" | "schedule" | "unlisted" | "public">("schedule");
+  const [ytScheduleLocal, setYtScheduleLocal] = useState(() => getDefaultYouTubeSchedule(true));
   const [ytThumb, setYtThumb] = useState("");
   const [ytPostComment, setYtPostComment] = useState(true);
   const [ytShowLikes, setYtShowLikes] = useState(false);
@@ -307,6 +318,11 @@ export const ProjectWorkbench: React.FC<Props> = ({
       setSelectedStep(liveState.current_step);
     }
   }, [liveState?.current_step]);
+
+  useEffect(() => {
+    if (!liveState) return;
+    setYtScheduleLocal(getDefaultYouTubeSchedule(liveState.language === "vi"));
+  }, [slug, liveState?.language]);
 
   const handleSelectStep = (stepId: string) => {
     setSelectedStep(stepId);
@@ -1497,7 +1513,18 @@ export const ProjectWorkbench: React.FC<Props> = ({
 
                 {ytMode === "schedule" && (
                   <div className="space-y-1 lg:col-span-2">
-                    <label className="text-[11px] text-muted">{lang === "vi" ? "Ngày & giờ hẹn đăng" : "Schedule Date/Time"}</label>
+                    <div className="flex items-center justify-between gap-2">
+                      <label className="text-[11px] text-muted">{lang === "vi" ? "Ngày & giờ hẹn đăng" : "Schedule Date/Time"}</label>
+                      <button
+                        type="button"
+                        onClick={() => setYtScheduleLocal(getDefaultYouTubeSchedule(isViVideo))}
+                        className="text-[10px] text-accent hover:underline"
+                      >
+                        {isViVideo
+                          ? "Giờ vàng VN: 19:00"
+                          : "Giờ vàng Mỹ (~17:00 EST): 05:00 sáng"}
+                      </button>
+                    </div>
                     <input
                       type="datetime-local"
                       value={ytScheduleLocal}
