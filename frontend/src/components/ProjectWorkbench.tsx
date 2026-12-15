@@ -254,8 +254,11 @@ export const ProjectWorkbench: React.FC<Props> = ({
   useEffect(() => {
     setSuppFolder(`${liveState?.flow_folder_name || slug}-bosung`);
     setFlowActionMsg("");
+  }, [slug]);
+
+  useEffect(() => {
     api.getImagesStatus(slug).then(setImgStatus).catch(() => setImgStatus(null));
-  }, [slug, liveState?.updated_at]);
+  }, [slug, liveState?.updated_at, artifacts?.image_count, artifacts?.thumbnails?.length]);
 
   useEffect(() => {
     api
@@ -562,7 +565,10 @@ export const ProjectWorkbench: React.FC<Props> = ({
           </button>
           <button
             type="button"
-            onClick={() => onRefresh()}
+            onClick={() => {
+              onRefresh();
+              api.getImagesStatus(slug).then(setImgStatus).catch(() => {});
+            }}
             title={lang === "vi" ? "Tải lại dữ liệu từ ổ đĩa (F5)" : "Reload project data from disk (F5)"}
             className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border border-line dark:border-graphite-line text-xs font-medium text-ink dark:text-stone-200 hover:bg-stone-50 dark:hover:bg-stone-800"
           >
@@ -1184,6 +1190,7 @@ export const ProjectWorkbench: React.FC<Props> = ({
                   {flowActionMsg && (
                     <span
                       className={`text-[11px] font-medium ${
+                        !/^(Đã xuất|Exported|Đã gộp|Merged)/i.test(flowActionMsg) &&
                         /not found|error|fail|lỗi|chưa đủ|thiếu/i.test(flowActionMsg)
                           ? "text-red-600 dark:text-red-400"
                           : "text-emerald-700 dark:text-emerald-400"

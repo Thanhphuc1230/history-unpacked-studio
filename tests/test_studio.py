@@ -510,26 +510,25 @@ def test_llm_router_role_chain_and_openrouter_fallback(monkeypatch):
             "groq_api_key": "gsk_test",
             "groq_model": "openai/gpt-oss-120b",
             "openrouter_api_key": "or_test",
-            "openrouter_model": "openrouter/free",
+            "openrouter_model": "deepseek/deepseek-chat",
             "gemini_api_key": "gem_test",
         }
     )
     qa_chain = router._provider_chain("qa_critic")
     assert qa_chain[0]["name"] == "groq"
-    assert "openrouter" in [c["name"] for c in qa_chain]
-    assert qa_chain[-1]["name"] == "gemini"
+    assert "gemini" in [c["name"] for c in qa_chain]
+    assert qa_chain[-1]["name"] == "openrouter"
 
     seo_chain = router._provider_chain("seo_optimizer")
-    assert seo_chain[0]["name"] == "openrouter"
-    assert seo_chain[0]["model"] == "openrouter/free"
-    assert any(c["model"] == "google/gemma-4-26b-a4b-it:free" for c in seo_chain)
-    assert seo_chain[-1]["name"] == "gemini"
+    assert seo_chain[0]["name"] == "gemini"
+    assert seo_chain[0]["model"] == "gemini-4-hydrogen"
+    assert any(c["model"] == "deepseek/deepseek-chat" for c in seo_chain)
 
     # Strip <think>...</think> and markdown fences from reasoning models
     parsed = _parse_json_relaxed('<think>internal reasoning</think>\n```json\n{"score": 92}\n```')
     assert parsed == {"score": 92}
 
-    # Simulate Groq 429 -> automatic fallback to OpenRouter :free
+    # Simulate Groq 429 + Gemini 429 -> automatic fallback to OpenRouter DeepSeek
     calls = []
 
     async def fake_compat(self, *, provider_name, **kwargs):
@@ -538,11 +537,15 @@ def test_llm_router_role_chain_and_openrouter_fallback(monkeypatch):
             raise RuntimeError("groq HTTP 429: rate limit")
         return '{"ok": true}'
 
+    def fake_gemini_429(self, **kwargs):
+        raise RuntimeError("gemini HTTP 429: rate limit")
+
     monkeypatch.setattr(LLMRouter, "_call_openai_compat_async", fake_compat)
+    monkeypatch.setattr(LLMRouter, "_call_gemini_sync", fake_gemini_429)
     data, used = router.generate_json("qa_critic", "test prompt", use_cache=False)
     assert data == {"ok": True}
     assert calls == ["groq", "openrouter"]
-    assert used.startswith("openrouter:")
+    assert used == "openrouter:deepseek/deepseek-chat"
 
 
 def test_channel_profiles_and_manual_chat_stripping():

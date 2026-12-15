@@ -112,6 +112,10 @@ Managed by `backend/pipeline/orchestrator.py` (`PipelineOrchestrator`), persiste
 19. **Image Context-Mismatch & Format Role Guard (`#005`):**
    - Never ship a video with `[Image Guard] Duplicate MD5` warnings on key story beats — inspect flagged slots against `image_prompts_*.txt` and regenerate any mismatched/duplicated frames before final render.
    - Shorts (`short_promo.mp4`) must start at `0.0s` (or a complete opening sentence, never mid-hook like `5.0s`); `tiktok_full.mp4` (> 3 min 9:16) is strictly for TikTok, whereas YouTube main episodes must always be 16:9 (`output.mp4`).
+20. **`script_qa` Rhythm & 4-Thumbnail Prompt Check (`#011`):**
+   - If `script_qa` scores `<= 80` (especially `spoken_rhythm < 18/25` due to >22-word textbook sentences, dry academic citations, or sparse `?`/`!`/`...` prosody cues), polish the script into punchy 8–16 word spoken beats within the profile's `target_range` and re-run `script_qa` + `voice` + `align` + `prompts` **before** downloading Flow images.
+   - Always verify `src/image_prompts_*.txt` includes all **4 thumbnail prompts (`[THUMB01]`–`[THUMB04]`)** (legacy runs only generated 2).
+   - **Pre-Upload Duplicate & Metadata Check (`#011`):** `h2dev_flow` batch downloads can silently duplicate images at a fixed offset (e.g. `+7` slots apart, causing `dup_hashes=16`). Always check `run_prebuild_image_guard()` for `md5_duplicates` (especially in `0:00–0:30` / Short range) and verify `youtube_metadata.json` `description` has clean line-broken Chapters (no mid-word truncation) and no duplicate hashtags before uploading.
 20. **Gate 5 High-Score Guardrails — Dead-Air, Scene Holds & 0–30s Hook (`#001`):**
    - **Zero Dead-Air (`>= 1.2s`) & Max `<= 5` Holds `> 8.0s`:** Always use `edge_tts_pro` (with lead/trail silence trim) so `dead_air >= 1.2s` stays near `0`, and keep visual beats spaced `<= 6–7s` (never let >5 slides hold `> 8.0s` or Gate 5 deducts up to 26 pts across Pacing + Audio).
    - **0–30s Curiosity-Gap Hook & Punchy CTR Title:** Never open with 30s of bleak exposition without a sharp question or paradox, and never ship a purely descriptive title lacking a curiosity gap.
@@ -153,6 +157,9 @@ Managed by `backend/pipeline/orchestrator.py` (`PipelineOrchestrator`), persiste
     - **LUFS & `qa_report.md` Sync:** Always verify `integrated_lufs` lands in `-15.5..-13.5 LUFS` (target `-14 LUFS`, pre-gaining quiet `-17 LUFS` tracks if single-pass `loudnorm` settles near `-16.2`) and update `qa_report.md` whenever audio is re-normalized post-build.
 30. **YouTube `400 invalidTags` Upload Guard (`youtube_uploader.py`):**
     - YouTube Data API v3 counts **`+2` quote chars** around every multi-word tag containing spaces against the 500-char `tags` limit and rejects `<>"'#`. Always compute `len(t) + (2 if " " in t else 0)` in `_trim_tags(..., max_total_chars=460)` and keep the `400 invalidTags` retry fallback in `upload_video_to_youtube`.
+31. **Vietnamese `vi_short_edutainment` Word-Count Floor, Non-Cliché Hook & Re-Run Image Cleanup (`#012`):**
+    - Keep `vi_short_edutainment` scripts inside **`750–1050` words** (never `< 750` like `678` words) and open with a concrete sensory/paradox beat instead of generic cliché questions (`"Bạn nghĩ mình không...?"`) so Stage 2.5 `Hook` & `Pacing` score high cleanly.
+    - Whenever re-running Stages `3–5` on an existing project, clear stale `src/image/` and `src/image_clean/` so leftover serials from the old script don't mix with the new timestamps in Stage 6.
 
 ---
 

@@ -690,7 +690,7 @@ export const SettingsView: React.FC<Props> = ({ lang, settings, onSaved }) => {
                   handleTestKey(
                     "openrouter",
                     form.openrouter_api_key || "",
-                    form.openrouter_model || "openrouter/free",
+                    form.openrouter_model || "deepseek/deepseek-chat",
                     form.openrouter_base_url || "https://openrouter.ai/api/v1"
                   )
                 }
@@ -709,15 +709,13 @@ export const SettingsView: React.FC<Props> = ({ lang, settings, onSaved }) => {
                 className="sm:col-span-2 px-3 py-1.5 text-xs font-mono rounded-md border border-line dark:border-graphite-line bg-paper dark:bg-graphite"
               />
               <select
-                value={form.openrouter_model || "openrouter/free"}
+                value={form.openrouter_model || "deepseek/deepseek-chat"}
                 onChange={(e) => setForm({ ...form, openrouter_model: e.target.value })}
                 className="px-2.5 py-1.5 text-xs font-mono rounded-md border border-line dark:border-graphite-line bg-paper dark:bg-graphite"
               >
-                <option value="openrouter/free">Auto Free Router (Khuyên dùng - Không lo lỗi 404)</option>
-                <option value="mistralai/mistral-small-3.1-24b-instruct:free">Mistral Small 3.1 24B (Free)</option>
-                <option value="google/gemma-4-26b-a4b-it:free">Google Gemma 4 26B (Free)</option>
-                <option value="google/gemma-4-31b-it:free">Google Gemma 4 31B (Free)</option>
-                <option value="nvidia/nemotron-3-ultra-550b-a55b:free">NVIDIA Nemotron 3 Ultra (Free)</option>
+                <option value="deepseek/deepseek-chat">DeepSeek V3 (deepseek/deepseek-chat · Khuyên dùng)</option>
+                <option value="deepseek/deepseek-reasoner">DeepSeek R1 (deepseek/deepseek-reasoner)</option>
+                <option value="google/gemini-3.8-flash">Gemini 3.8 Flash (qua OpenRouter)</option>
               </select>
             </div>
             {testResults.openrouter && (

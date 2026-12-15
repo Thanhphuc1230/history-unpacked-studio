@@ -26,20 +26,16 @@ GROQ_BASE_URL = "https://api.groq.com/openai/v1"
 OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1"
 
 DEFAULT_GROQ_MODEL = "openai/gpt-oss-120b"
-DEFAULT_OPENROUTER_MODEL = "openrouter/free"
-GEMINI_ROLE_FALLBACKS = ("gemini-3.8-flash", "gemini-3.5-flash-lite", "gemini-2.5-flash")
-OPENROUTER_FREE_MODELS = (
-    "openrouter/free",
-    "mistralai/mistral-small-3.1-24b-instruct:free",
-    "google/gemma-4-26b-a4b-it:free",
-    "google/gemma-4-31b-it:free",
-    "nvidia/nemotron-3-ultra-550b-a55b:free",
+DEFAULT_OPENROUTER_MODEL = "deepseek/deepseek-chat"
+GEMINI_ROLE_FALLBACKS = ("gemini-4-hydrogen", "gemini-3.8-flash", "gemini-3.5-flash-lite")
+OPENROUTER_MODELS = (
+    "deepseek/deepseek-chat",
+    "deepseek/deepseek-reasoner",
+    "google/gemini-3.8-flash",
 )
+OPENROUTER_FREE_MODELS = OPENROUTER_MODELS
 OPENROUTER_FREE_FALLBACKS = (
-    "openrouter/free",
-    "google/gemma-4-26b-a4b-it:free",
-    "google/gemma-4-31b-it:free",
-    "nvidia/nemotron-3-ultra-550b-a55b:free",
+    "deepseek/deepseek-chat",
 )
 
 
@@ -135,26 +131,26 @@ class LLMRouter:
         chain: list[dict[str, str]] = []
         if role == "writer":
             if has_gemini:
-                chain.append({"kind": "gemini", "name": "gemini", "model": str(s.get("text_model") or "gemini-3.8-flash")})
-            chain.extend(or_entries[:2])
+                chain.append({"kind": "gemini", "name": "gemini", "model": str(s.get("text_model") or "gemini-4-hydrogen")})
+            chain.extend(or_entries)
         elif role == "qa_critic":
             if groq_key:
                 chain.append({"kind": "openai_compat", "name": "groq", "base_url": groq_url, "api_key": groq_key, "model": groq_model})
-            chain.extend(or_entries)
             if has_gemini:
-                chain.append({"kind": "gemini", "name": "gemini", "model": str(s.get("fast_model") or "gemini-2.5-flash")})
+                chain.append({"kind": "gemini", "name": "gemini", "model": str(s.get("fast_model") or "gemini-3.8-flash")})
+            chain.extend(or_entries)
         elif role == "seo_optimizer":
-            chain.extend(or_entries)
+            if has_gemini:
+                chain.append({"kind": "gemini", "name": "gemini", "model": str(s.get("text_model") or "gemini-4-hydrogen")})
             if groq_key:
                 chain.append({"kind": "openai_compat", "name": "groq", "base_url": groq_url, "api_key": groq_key, "model": groq_model})
-            if has_gemini:
-                chain.append({"kind": "gemini", "name": "gemini", "model": str(s.get("fast_model") or "gemini-2.5-flash")})
+            chain.extend(or_entries)
         else:  # "fallback"
-            chain.extend(or_entries)
+            if has_gemini:
+                chain.append({"kind": "gemini", "name": "gemini", "model": str(s.get("fast_model") or "gemini-3.8-flash")})
             if groq_key:
                 chain.append({"kind": "openai_compat", "name": "groq", "base_url": groq_url, "api_key": groq_key, "model": groq_model})
-            if has_gemini:
-                chain.append({"kind": "gemini", "name": "gemini", "model": str(s.get("fast_model") or "gemini-2.5-flash")})
+            chain.extend(or_entries)
 
         return chain
 
