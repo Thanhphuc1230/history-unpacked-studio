@@ -30,13 +30,68 @@ export default function App() {
   const [showGuide, setShowGuide] = useState(false);
   const [reloadingProjects, setReloadingProjects] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
-  const [selectedStatuses, setSelectedStatuses] = useState<ProjectStatusKey[]>([]);
-  const [selectedLanguages, setSelectedLanguages] = useState<string[]>([]);
-  const [selectedChecklist, setSelectedChecklist] = useState<string[]>([]);
-  const [selectedCategories, setSelectedCategories] = useState<string[]>([]);
+  const [selectedStatuses, setSelectedStatuses] = useState<ProjectStatusKey[]>(() => {
+    try {
+      const raw = JSON.parse(localStorage.getItem("studio_sidebar_filters_v1") || "{}");
+      return Array.isArray(raw.statuses) ? raw.statuses : [];
+    } catch {
+      return [];
+    }
+  });
+  const [selectedLanguages, setSelectedLanguages] = useState<string[]>(() => {
+    try {
+      const raw = JSON.parse(localStorage.getItem("studio_sidebar_filters_v1") || "{}");
+      return Array.isArray(raw.languages) ? raw.languages : [];
+    } catch {
+      return [];
+    }
+  });
+  const [selectedChecklist, setSelectedChecklist] = useState<string[]>(() => {
+    try {
+      const raw = JSON.parse(localStorage.getItem("studio_sidebar_filters_v1") || "{}");
+      return Array.isArray(raw.checklist) ? raw.checklist : [];
+    } catch {
+      return [];
+    }
+  });
+  const [selectedCategories, setSelectedCategories] = useState<string[]>(() => {
+    try {
+      const raw = JSON.parse(localStorage.getItem("studio_sidebar_filters_v1") || "{}");
+      return Array.isArray(raw.categories) ? raw.categories : [];
+    } catch {
+      return [];
+    }
+  });
   const [categories, setCategories] = useState<string[]>([]);
   const [newCatInput, setNewCatInput] = useState("");
-  const [sortBy, setSortBy] = useState<"updated_desc" | "stt_asc" | "stt_desc" | "abc_asc">("updated_desc");
+  const [sortBy, setSortBy] = useState<"updated_desc" | "stt_asc" | "stt_desc" | "abc_asc">(() => {
+    try {
+      const raw = JSON.parse(localStorage.getItem("studio_sidebar_filters_v1") || "{}");
+      if (["updated_desc", "stt_asc", "stt_desc", "abc_asc"].includes(raw.sortBy)) {
+        return raw.sortBy;
+      }
+    } catch {
+      // ignore storage errors
+    }
+    return "updated_desc";
+  });
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(
+        "studio_sidebar_filters_v1",
+        JSON.stringify({
+          statuses: selectedStatuses,
+          languages: selectedLanguages,
+          checklist: selectedChecklist,
+          categories: selectedCategories,
+          sortBy,
+        })
+      );
+    } catch {
+      // ignore storage errors
+    }
+  }, [selectedStatuses, selectedLanguages, selectedChecklist, selectedCategories, sortBy]);
   const [showFilterPopup, setShowFilterPopup] = useState(false);
   const [sidebarWidth, setSidebarWidth] = useState<number>(() => {
     try {

@@ -1,11 +1,14 @@
 import React, { useEffect, useState } from "react";
 import {
+  ArrowDown,
+  ArrowUp,
   Brain,
   Check,
   Cpu,
   Eye,
   EyeOff,
   Globe,
+  GripVertical,
   Loader2,
   Plus,
   Save,
@@ -86,7 +89,31 @@ export const SettingsView: React.FC<Props> = ({ lang, settings, onSaved }) => {
   const [scanBrowser, setScanBrowser] = useState<"chrome" | "coccoc" | "edge">("chrome");
   const [scannedProfiles, setScannedProfiles] = useState<import("../types").FlowAccountProfile[]>([]);
   const [scanningProfiles, setScanningProfiles] = useState(false);
+  const [dragProfileIdx, setDragProfileIdx] = useState<number | null>(null);
+  const [dragOverIdx, setDragOverIdx] = useState<number | null>(null);
   const [activeTab, setActiveTab] = useState<"general" | "ai" | "voice" | "youtube" | "flow" | "memory">("general");
+
+  const moveFlowAccount = async (fromIdx: number, toIdx: number) => {
+    const list = [...(form.flow_accounts || [])];
+    if (
+      fromIdx < 0 ||
+      toIdx < 0 ||
+      fromIdx >= list.length ||
+      toIdx >= list.length ||
+      fromIdx === toIdx
+    ) {
+      return;
+    }
+    const [moved] = list.splice(fromIdx, 1);
+    list.splice(toIdx, 0, moved);
+    setForm((prev) => ({ ...prev, flow_accounts: list }));
+    try {
+      const updated = await api.saveSettings({ flow_accounts: list });
+      onSaved(updated);
+    } catch {
+      // user can still click Save manually if needed
+    }
+  };
 
   useEffect(() => {
     api.getYouTubeStatus().then(setYtStatus).catch(() => {});
@@ -1319,30 +1346,95 @@ export const SettingsView: React.FC<Props> = ({ lang, settings, onSaved }) => {
             (form.flow_accounts || []).map((acc, idx) => (
               <div
                 key={`${acc.browser}:${acc.profile_dir}`}
-                className="flex flex-wrap items-center justify-between gap-2 p-2.5 rounded-md border border-line dark:border-graphite-line bg-paper dark:bg-graphite"
+                draggable
+                onDragStart={() => {
+                  setDragProfileIdx(idx);
+                  setDragOverIdx(idx);
+                }}
+                onDragOver={(e) => {
+                  e.preventDefault();
+                  if (dragOverIdx !== idx) setDragOverIdx(idx);
+                }}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  if (dragProfileIdx !== null) {
+                    moveFlowAccount(dragProfileIdx, idx);
+                  }
+                  setDragProfileIdx(null);
+                  setDragOverIdx(null);
+                }}
+                onDragEnd={() => {
+                  setDragProfileIdx(null);
+                  setDragOverIdx(null);
+                }}
+                className={`flex flex-wrap items-center justify-between gap-2 p-2.5 rounded-md border bg-paper dark:bg-graphite transition-colors ${
+                  dragOverIdx === idx && dragProfileIdx !== null && dragProfileIdx !== idx
+                    ? "border-amber-500 ring-1 ring-amber-500/40"
+                    : "border-line dark:border-graphite-line"
+                } ${dragProfileIdx === idx ? "opacity-60" : ""}`}
               >
-                <label className="flex items-center gap-2.5 cursor-pointer min-w-0">
-                  <input
-                    type="checkbox"
-                    checked={acc.enabled !== false}
-                    onChange={(e) => {
-                      const next = [...(form.flow_accounts || [])];
-                      next[idx] = { ...acc, enabled: e.target.checked };
-                      setForm({ ...form, flow_accounts: next });
-                    }}
-                    className="rounded border-line accent-ink"
-                  />
-                  <div className="min-w-0">
-                    <div className="text-xs font-semibold text-ink dark:text-stone-100 truncate">
-                      {acc.name}{" "}
-                      <span className="text-[10px] font-mono text-muted">
-                        ({acc.browser} · {acc.profile_dir})
-                      </span>
+                <div className="flex items-center gap-2 min-w-0">
+                  <span
+                    title={activeLang === "vi" ? "Kéo thả để đổi thứ tự ưu tiên" : "Drag to reorder priority"}
+                    className="cursor-grab active:cursor-grabbing text-muted hover:text-ink dark:hover:text-white p-0.5"
+                  >
+                    <GripVertical className="w-4 h-4" />
+                  </span>
+                  <span
+                    className={`shrink-0 font-mono text-[10px] font-bold px-1.5 py-0.5 rounded ${
+                      idx === 0 && acc.enabled !== false
+                        ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300"
+                        : "bg-stone-200/80 dark:bg-stone-700/80 text-ink dark:text-stone-200"
+                    }`}
+                    title={
+                      activeLang === "vi"
+                        ? `Thứ tự ưu tiên #${idx + 1} (trên cùng dùng trước khi gọi Google Flow)`
+                        : `Priority #${idx + 1} (top profile is used first for Google Flow)`
+                    }
+                  >
+                    #{idx + 1}
+                  </span>
+                  <label className="flex items-center gap-2 cursor-pointer min-w-0">
+                    <input
+                      type="checkbox"
+                      checked={acc.enabled !== false}
+                      onChange={(e) => {
+                        const next = [...(form.flow_accounts || [])];
+                        next[idx] = { ...acc, enabled: e.target.checked };
+                        setForm({ ...form, flow_accounts: next });
+                      }}
+                      className="rounded border-line accent-ink"
+                    />
+                    <div className="min-w-0">
+                      <div className="text-xs font-semibold text-ink dark:text-stone-100 truncate">
+                        {acc.name}{" "}
+                        <span className="text-[10px] font-mono text-muted">
+                          ({acc.browser} · {acc.profile_dir})
+                        </span>
+                      </div>
+                      {acc.email && <div className="text-[11px] text-muted truncate">{acc.email}</div>}
                     </div>
-                    {acc.email && <div className="text-[11px] text-muted truncate">{acc.email}</div>}
-                  </div>
-                </label>
-                <div className="flex items-center gap-1.5">
+                  </label>
+                </div>
+                <div className="flex items-center gap-1">
+                  <button
+                    type="button"
+                    disabled={idx === 0}
+                    onClick={() => moveFlowAccount(idx, idx - 1)}
+                    title={activeLang === "vi" ? "Đưa lên ưu tiên cao hơn" : "Move up"}
+                    className="p-1 rounded border border-line dark:border-graphite-line text-muted hover:text-ink dark:hover:text-white disabled:opacity-30"
+                  >
+                    <ArrowUp className="w-3.5 h-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    disabled={idx === (form.flow_accounts || []).length - 1}
+                    onClick={() => moveFlowAccount(idx, idx + 1)}
+                    title={activeLang === "vi" ? "Đưa xuống ưu tiên thấp hơn" : "Move down"}
+                    className="p-1 rounded border border-line dark:border-graphite-line text-muted hover:text-ink dark:hover:text-white disabled:opacity-30"
+                  >
+                    <ArrowDown className="w-3.5 h-3.5" />
+                  </button>
                   <button
                     type="button"
                     onClick={() =>
