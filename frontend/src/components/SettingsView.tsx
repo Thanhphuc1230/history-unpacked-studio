@@ -1267,6 +1267,105 @@ export const SettingsView: React.FC<Props> = ({ lang, settings, onSaved }) => {
             </button>
           </div>
         </div>
+
+        {/* Google Sheets Sync */}
+        <div className="border-t border-line dark:border-graphite-line pt-4 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <div className="text-xs font-semibold text-ink dark:text-stone-100">
+                {activeLang === "vi"
+                  ? "Đồng bộ quản lý đa kênh qua Google Sheets"
+                  : "Google Sheets Multi-Channel Sync"}
+              </div>
+              <p className="text-[11px] text-muted">
+                {activeLang === "vi"
+                  ? "Tự đồng bộ Dashboard, Schedule, từng tab kênh và giữ nguyên cột Ghi chú."
+                  : "Auto-syncs Dashboard, Schedule, per-channel tabs, preserving manual Notes."}
+              </p>
+            </div>
+            <label className="inline-flex items-center gap-1.5 text-xs text-ink dark:text-stone-200 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={form.google_sheets_auto_sync ?? true}
+                onChange={(e) =>
+                  setForm({ ...form, google_sheets_auto_sync: e.target.checked })
+                }
+                className="rounded border-line accent-ink"
+              />
+              <span>{activeLang === "vi" ? "Tự động đồng bộ" : "Auto-sync"}</span>
+            </label>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            <div className="space-y-1">
+              <label className="text-[11px] text-muted">Spreadsheet ID</label>
+              <input
+                type="text"
+                value={form.google_sheets_spreadsheet_id || ""}
+                onChange={(e) =>
+                  setForm({ ...form, google_sheets_spreadsheet_id: e.target.value.trim() })
+                }
+                placeholder="1_tgzRdsMw2ykgxPftdTe01Vtt690EXmKdwlZhrHBxbY"
+                className="w-full px-2.5 py-1.5 text-xs font-mono rounded border border-line dark:border-graphite-line bg-paper dark:bg-graphite"
+              />
+            </div>
+            <div className="space-y-1">
+              <label className="text-[11px] text-muted">
+                {activeLang === "vi" ? "Đường dẫn Service Account JSON (tuỳ chọn)" : "Service Account JSON path (optional)"}
+              </label>
+              <input
+                type="text"
+                value={form.google_sheets_key_path || ""}
+                onChange={(e) =>
+                  setForm({ ...form, google_sheets_key_path: e.target.value.trim() })
+                }
+                placeholder="secrets/google_service_account.json"
+                className="w-full px-2.5 py-1.5 text-xs font-mono rounded border border-line dark:border-graphite-line bg-paper dark:bg-graphite"
+              />
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={async () => {
+                setYtErr("");
+                setYtConnectingId("__sheets__");
+                try {
+                  await api.saveSettings({
+                    google_sheets_spreadsheet_id: form.google_sheets_spreadsheet_id || "",
+                    google_sheets_key_path: form.google_sheets_key_path || "",
+                    google_sheets_auto_sync: form.google_sheets_auto_sync ?? true,
+                  });
+                  const r = await api.syncSheets();
+                  setYtErr(`✓ Đã đồng bộ ${r.projects} dự án (${r.schedule_rows} lịch) lúc ${r.synced_at}`);
+                } catch (e: any) {
+                  setYtErr(e.message || "Google Sheets sync failed");
+                } finally {
+                  setYtConnectingId(null);
+                }
+              }}
+              disabled={ytConnectingId === "__sheets__"}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-emerald-600 text-white text-xs font-medium hover:bg-emerald-700 disabled:opacity-50"
+            >
+              {ytConnectingId === "__sheets__" && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+              {activeLang === "vi" ? "Lưu & Đồng bộ Sheet ngay" : "Save & Sync Sheet Now"}
+            </button>
+            {form.google_sheets_spreadsheet_id && (
+              <button
+                type="button"
+                onClick={() =>
+                  api.openUrl(
+                    `https://docs.google.com/spreadsheets/d/${form.google_sheets_spreadsheet_id}/edit`
+                  )
+                }
+                className="px-3 py-1.5 rounded-md border border-line dark:border-graphite-line text-xs hover:bg-stone-50 dark:hover:bg-stone-800"
+              >
+                {activeLang === "vi" ? "Mở Google Sheet" : "Open Google Sheet"}
+              </button>
+            )}
+          </div>
+        </div>
       </div>
           )}
 

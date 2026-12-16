@@ -67,12 +67,20 @@ from backend.models import (
     YouTubeUploadRequest,
 )
 from backend.pipeline.orchestrator import orchestrator
-from backend.pipeline.step_audit_meta import generate_pinned_comments_for_project
+from backend.pipeline.step_audit_meta import generate_pinned_comments_for_project, recommend_best_thumbnail
 from backend.pipeline.step_script import generate_optimized_script
 from backend.pipeline.step_script_qa import apply_rewritten_opening, run_script_qa_gate
 from backend.pipeline.step_shorts import generate_tiktok_full_video
 from backend.pipeline.step_topics import generate_topic_ideas
 from backend.services.llm_router import test_provider_key
+from backend.services.sheets_sync import (
+    SheetsSyncError,
+    last_sync_result,
+    resolve_key_path,
+    service_account_email,
+    sync_projects_to_sheet,
+    trigger_background_sync,
+)
 from backend.services.series_importer import import_series_episodes
 from backend.services.series_studio import (
     AVAILABLE_CHARACTER_VOICES,
@@ -738,6 +746,26 @@ def api_generate_series_episodes(series_id: str, req: SeriesGenerateEpisodesRequ
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
+@app.delete("/api/projects/{slug}")
+def api_delete_project(slug: str) -> dict[str, Any]:
+    pdir = orchestrator.project_dir(slug)
+    if not pdir.exists():
+        raise HTTPException(status_code=404, detail=f"Project not found: {slug}")
+    root = get_projects_dir().resolve()
+    resolved = pdir.resolve()
+    if resolved == root or root not in resolved.parents:
+        raise HTTPException(status_code=400, detail="Invalid project path")
+    try:
+        state = orchestrator.load_state(slug)
+        if state.is_running:
+            orchestrator.stop_project(slug)
+    except Exception:
+        pass
+    import shutil
+    shutil.rmtree(resolved)
+    return {"deleted": slug}
+
+
 @app.get("/api/projects/{slug}")
 def api_get_project(slug: str) -> dict[str, Any]:
     try:
@@ -828,9 +856,36 @@ def api_set_publish_checklist(slug: str, req: SetPublishChecklistRequest) -> dic
         if "uploaded_main" in cleaned:
             state.uploaded_to_youtube = bool(cleaned["uploaded_main"])
         orchestrator.save_state(state)
+        trigger_background_sync(get_projects_dir())
         return state.model_dump()
     except FileNotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+
+@app.get("/api/sheets/status")
+def api_sheets_status() -> dict[str, Any]:
+    s = load_settings()
+    sid = str(s.get("google_sheets_spreadsheet_id") or "").strip()
+    kp = resolve_key_path(s)
+    return {
+        "configured": bool(sid and kp),
+        "spreadsheet_id": sid,
+        "url": f"https://docs.google.com/spreadsheets/d/{sid}/edit" if sid else "",
+        "auto_sync": bool(s.get("google_sheets_auto_sync", True)),
+        "service_account_email": service_account_email(s),
+        "has_key": bool(kp),
+        "last_sync": last_sync_result(),
+    }
+
+
+@app.post("/api/sheets/sync")
+def api_sheets_sync() -> dict[str, Any]:
+    try:
+        return sync_projects_to_sheet(get_projects_dir())
+    except SheetsSyncError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except Exception as exc:  # noqa: BLE001
+        raise HTTPException(status_code=500, detail=str(exc)) from exc
 
 
 @app.post("/api/projects/{slug}/pinned-comments/regenerate")
@@ -846,6 +901,22 @@ def api_regenerate_pinned_comments(slug: str) -> dict[str, Any]:
             settings=settings,
         )
         return res
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@app.post("/api/projects/{slug}/recommend-thumbnail")
+def api_recommend_thumbnail(slug: str) -> dict[str, Any]:
+    try:
+        state = orchestrator.load_state(slug)
+        pdir = orchestrator.project_dir(slug)
+        settings = load_settings()
+        return recommend_best_thumbnail(
+            pdir,
+            state.title,
+            settings,
+            language=state.language,
+        )
     except Exception as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
@@ -1025,6 +1096,7 @@ def api_upload_to_youtube(slug: str, req: YouTubeUploadRequest) -> dict[str, Any
                     existing_rec[kind] = res
                     record_path.write_text(json.dumps(existing_rec, indent=2, ensure_ascii=False), encoding="utf-8")
 
+                trigger_background_sync(get_projects_dir())
                 primary_res = results_map.get("main") or results_map.get("short")
                 job["status"] = "done"
                 job["progress"] = 100

@@ -15,6 +15,7 @@ import {
   Save,
   Square,
   Terminal,
+  Trash2,
   Upload,
   Youtube,
 } from "lucide-react";
@@ -27,10 +28,8 @@ import { CharacterCastPanel } from "./CharacterCastPanel";
 function getDefaultYouTubeSchedule(isVi: boolean): string {
   const targetHour = isVi ? 19 : 5; // 19:00 VN for VI; 05:00 VN (~17:00 US East) for EN
   const now = new Date();
-  const cand = new Date(now.getFullYear(), now.getMonth(), now.getDate(), targetHour, 0, 0, 0);
-  if (cand.getTime() - now.getTime() < 15 * 60 * 1000) {
-    cand.setDate(cand.getDate() + 1);
-  }
+  // Default +2 days from today so YouTube has time to process HD/captions/checks before going public
+  const cand = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 2, targetHour, 0, 0, 0);
   const pad = (n: number) => String(n).padStart(2, "0");
   return `${cand.getFullYear()}-${pad(cand.getMonth() + 1)}-${pad(cand.getDate())}T${pad(cand.getHours())}:${pad(cand.getMinutes())}`;
 }
@@ -67,6 +66,7 @@ interface Props {
   categories?: string[];
   onCategoriesUpdated?: (cats: string[]) => void;
   onRefresh: () => void;
+  onDeleted?: (slug: string) => void;
 }
 
 const CopyBox: React.FC<{ label: string; value: string; mono?: boolean; rows?: number }> = ({
@@ -114,6 +114,7 @@ export const ProjectWorkbench: React.FC<Props> = ({
   categories = [],
   onCategoriesUpdated,
   onRefresh,
+  onDeleted,
 }) => {
   const t = dict[lang];
   const [creatingCat, setCreatingCat] = useState(false);
@@ -229,6 +230,8 @@ export const ProjectWorkbench: React.FC<Props> = ({
   const [suppFolder, setSuppFolder] = useState("");
   const [flowActionMsg, setFlowActionMsg] = useState("");
   const [busyFlowAction, setBusyFlowAction] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [deletingProject, setDeletingProject] = useState(false);
   const [flowProfiles, setFlowProfiles] = useState<import("../types").FlowAccountProfile[]>([]);
   const [selectedFlowProfile, setSelectedFlowProfile] = useState<string>("");
   const [flowAutoStatus, setFlowAutoStatus] = useState<{
@@ -254,6 +257,7 @@ export const ProjectWorkbench: React.FC<Props> = ({
   useEffect(() => {
     setSuppFolder(`${liveState?.flow_folder_name || slug}-bosung`);
     setFlowActionMsg("");
+    setConfirmDelete(false);
   }, [slug]);
 
   useEffect(() => {
@@ -594,6 +598,48 @@ export const ProjectWorkbench: React.FC<Props> = ({
             <FolderOpen className="w-3.5 h-3.5" />
             {t.openOut}
           </button>
+          {confirmDelete ? (
+            <div className="inline-flex items-center gap-1 px-2 py-1 rounded-md border border-red-400 bg-red-50 dark:bg-red-950/40">
+              <span className="text-[11px] font-medium text-red-700 dark:text-red-300">
+                {lang === "vi" ? "Xóa vĩnh viễn?" : "Delete?"}
+              </span>
+              <button
+                type="button"
+                disabled={deletingProject}
+                onClick={async () => {
+                  setDeletingProject(true);
+                  try {
+                    await api.deleteProject(slug);
+                    setConfirmDelete(false);
+                    onDeleted?.(slug);
+                  } finally {
+                    setDeletingProject(false);
+                  }
+                }}
+                className="px-2 py-0.5 rounded bg-red-600 text-white text-[11px] font-medium hover:bg-red-700 disabled:opacity-50"
+              >
+                {deletingProject ? "..." : lang === "vi" ? "Xác nhận" : "Confirm"}
+              </button>
+              <button
+                type="button"
+                disabled={deletingProject}
+                onClick={() => setConfirmDelete(false)}
+                className="px-1.5 py-0.5 rounded text-[11px] text-muted hover:text-ink dark:hover:text-white"
+              >
+                {lang === "vi" ? "Hủy" : "Cancel"}
+              </button>
+            </div>
+          ) : (
+            <button
+              type="button"
+              onClick={() => setConfirmDelete(true)}
+              title={lang === "vi" ? "Xóa dự án này khỏi ổ đĩa" : "Delete this project from disk"}
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md border border-line dark:border-graphite-line text-xs font-medium text-muted hover:text-red-600 hover:border-red-300 dark:hover:border-red-800"
+            >
+              <Trash2 className="w-3.5 h-3.5" />
+              {lang === "vi" ? "Xóa" : "Delete"}
+            </button>
+          )}
           {liveState.is_running ? (
             <button
               onClick={() => api.stopProject(slug).then(onRefresh)}
@@ -1528,8 +1574,8 @@ export const ProjectWorkbench: React.FC<Props> = ({
                         className="text-[10px] text-accent hover:underline"
                       >
                         {isViVideo
-                          ? "Giờ vàng VN: 19:00"
-                          : "Giờ vàng Mỹ (~17:00 EST): 05:00 sáng"}
+                          ? "Giờ vàng VN: 19:00 (+2 ngày)"
+                          : "Giờ vàng Mỹ (~17:00 EST): 05:00 (+2 ngày)"}
                       </button>
                     </div>
                     <input
@@ -1690,40 +1736,84 @@ export const ProjectWorkbench: React.FC<Props> = ({
 
               {/* YouTube Thumbnails Preview (16:9 · 1280x720) */}
               <div className="bg-surface dark:bg-graphite-surface border border-line dark:border-graphite-line rounded-lg p-4 space-y-3">
-                <div className="flex items-center justify-between">
+                <div className="flex items-center justify-between gap-2 flex-wrap">
                   <span className="text-xs font-semibold uppercase tracking-wider text-muted">
                     {lang === "vi" ? "YouTube Thumbnails (16:9 · 1280×720)" : "YouTube Thumbnails (16:9 · 1280×720)"}
                   </span>
-                  <span className="font-mono text-[11px] text-muted">
-                    [THUMB01] · [THUMB02]
-                  </span>
+                  <div className="flex items-center gap-2">
+                    <span className="font-mono text-[11px] text-muted">
+                      [THUMB01]–[THUMB04]
+                    </span>
+                    {artifacts.thumbnails && artifacts.thumbnails.length > 1 && (
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          try {
+                            await api.recommendThumbnail(slug);
+                            onRefresh();
+                          } catch (e) {
+                            console.error(e);
+                          }
+                        }}
+                        className="px-2 py-0.5 rounded border border-line dark:border-graphite-line bg-paper dark:bg-graphite hover:border-accent text-[11px] font-medium text-ink dark:text-stone-200 transition-colors"
+                      >
+                        {lang === "vi" ? "★ Đề xuất Thumbnail" : "★ Recommend"}
+                      </button>
+                    )}
+                  </div>
                 </div>
                 {artifacts.thumbnails && artifacts.thumbnails.length > 0 ? (
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    {artifacts.thumbnails.map((fname) => (
-                      <div
-                        key={fname}
-                        className="border border-line dark:border-graphite-line rounded-md overflow-hidden bg-paper dark:bg-graphite"
-                      >
-                        <img
-                          src={`/api/projects/${slug}/thumbnails/${encodeURIComponent(fname)}?t=${cacheBust}`}
-                          alt={fname}
-                          className="w-full aspect-video object-cover"
-                        />
-                        <div className="px-2.5 py-1.5 flex items-center justify-between gap-2 text-[11px]">
-                          <span className="font-mono text-muted truncate">{fname}</span>
-                          <a
-                            href={`/api/projects/${slug}/thumbnails/${encodeURIComponent(fname)}`}
-                            download={`${slug}_${fname}`}
-                            className="inline-flex items-center gap-1 font-medium text-ink dark:text-stone-200 hover:text-accent shrink-0"
+                  <>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      {artifacts.thumbnails.map((fname) => {
+                        const isRec = artifacts.youtube_metadata?.recommended_thumbnail === fname;
+                        return (
+                          <div
+                            key={fname}
+                            className={`rounded-md overflow-hidden bg-paper dark:bg-graphite border ${
+                              isRec
+                                ? "border-accent ring-2 ring-accent/25"
+                                : "border-line dark:border-graphite-line"
+                            }`}
                           >
-                            <Download className="w-3 h-3" />
-                            {lang === "vi" ? "Tải về" : "Download"}
-                          </a>
-                        </div>
+                            <div className="relative">
+                              <img
+                                src={`/api/projects/${slug}/thumbnails/${encodeURIComponent(fname)}?t=${cacheBust}`}
+                                alt={fname}
+                                className="w-full aspect-video object-cover"
+                              />
+                              {isRec && (
+                                <span className="absolute top-2 left-2 px-2 py-0.5 rounded bg-accent text-white text-[10px] font-semibold shadow">
+                                  {lang === "vi" ? "★ Đề xuất CTR cao nhất" : "★ Recommended CTR"}
+                                </span>
+                              )}
+                            </div>
+                            <div className="px-2.5 py-1.5 flex items-center justify-between gap-2 text-[11px]">
+                              <span className={`font-mono truncate ${isRec ? "text-accent font-semibold" : "text-muted"}`}>
+                                {fname}
+                              </span>
+                              <a
+                                href={`/api/projects/${slug}/thumbnails/${encodeURIComponent(fname)}`}
+                                download={`${slug}_${fname}`}
+                                className="inline-flex items-center gap-1 font-medium text-ink dark:text-stone-200 hover:text-accent shrink-0"
+                              >
+                                <Download className="w-3 h-3" />
+                                {lang === "vi" ? "Tải về" : "Download"}
+                              </a>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                    {artifacts.youtube_metadata?.recommended_thumbnail_reason && (
+                      <div className="text-xs text-muted bg-paper dark:bg-graphite border border-line dark:border-graphite-line rounded-md px-3 py-2">
+                        <span className="font-semibold text-ink dark:text-stone-200">
+                          {lang === "vi" ? "Gợi ý chọn Thumbnail: " : "Thumbnail Pick: "}
+                        </span>
+                        {artifacts.youtube_metadata.recommended_thumbnail_reason}
                       </div>
-                    ))}
-                  </div>
+                    )}
+                  </>
                 ) : (
                   <div className="p-4 rounded-md bg-paper dark:bg-graphite border border-dashed border-line dark:border-graphite-line text-center text-xs text-muted">
                     {lang === "vi"

@@ -31,6 +31,27 @@ export const api = {
       "/api/settings/test-key",
       { method: "POST", body: JSON.stringify(payload) }
     ),
+  getSheetsStatus: () =>
+    req<{
+      configured: boolean;
+      spreadsheet_id: string;
+      url: string;
+      auto_sync: boolean;
+      service_account_email: string;
+      has_key: boolean;
+      last_sync?: { ok?: boolean; projects?: number; synced_at?: string; error?: string };
+    }>("/api/sheets/status"),
+  syncSheets: () =>
+    req<{
+      ok: boolean;
+      spreadsheet_id: string;
+      url: string;
+      title: string;
+      projects: number;
+      schedule_rows: number;
+      per_channel: Record<string, number>;
+      synced_at: string;
+    }>("/api/sheets/sync", { method: "POST" }),
   openUrl: (url: string) =>
     req<{ ok: string; browser: string }>("/api/open-url", {
       method: "POST",
@@ -255,6 +276,8 @@ export const api = {
     req<ProjectState>(`/api/projects/${slug}/run`, { method: "POST", body: JSON.stringify(opts) }),
   stopProject: (slug: string) =>
     req<ProjectState>(`/api/projects/${slug}/stop`, { method: "POST" }),
+  deleteProject: (slug: string) =>
+    req<{ deleted: string }>(`/api/projects/${slug}`, { method: "DELETE" }),
   applyScriptHook: (slug: string, rewritten_opening: string) =>
     req<{ saved: string; word_count: number; script_qa: any }>(
       `/api/projects/${slug}/script-qa/apply-hook`,
@@ -287,6 +310,11 @@ export const api = {
       qa_score: number;
       qa_notes: string;
     }>(`/api/projects/${slug}/pinned-comments/regenerate`, { method: "POST" }),
+  recommendThumbnail: (slug: string) =>
+    req<{
+      recommended_thumbnail: string;
+      recommended_thumbnail_reason: string;
+    }>(`/api/projects/${slug}/recommend-thumbnail`, { method: "POST" }),
   generateTiktokFull: (slug: string) =>
     req<{ tiktok_path: string; duration_sec: number; headline: string }>(
       `/api/projects/${slug}/tiktok/generate`,

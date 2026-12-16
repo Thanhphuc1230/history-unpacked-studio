@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from "react";
-import { BookOpen, Film, Monitor, Moon, Plus, RefreshCw, Settings, SlidersHorizontal, Sun } from "lucide-react";
+import { BookOpen, FileSpreadsheet, Film, Monitor, Moon, Plus, RefreshCw, Settings, SlidersHorizontal, Sun } from "lucide-react";
 import { api, connectWs } from "./api";
 import { NewProjectView } from "./components/NewProjectView";
 import { OnboardingModal } from "./components/OnboardingModal";
@@ -29,6 +29,7 @@ export default function App() {
   const [themeMode, setThemeMode] = useState<"light" | "dark" | "system">("system");
   const [showGuide, setShowGuide] = useState(false);
   const [reloadingProjects, setReloadingProjects] = useState(false);
+  const [syncingSheet, setSyncingSheet] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedStatuses, setSelectedStatuses] = useState<ProjectStatusKey[]>(() => {
     try {
@@ -342,15 +343,36 @@ export default function App() {
             <span className="text-[10px] font-semibold uppercase tracking-wider text-muted">
               {t.projects} ({projects.length})
             </span>
-            <button
-              type="button"
-              onClick={handleReloadProjects}
-              disabled={reloadingProjects}
-              title={lang === "vi" ? "Tải lại danh sách dự án từ ổ đĩa" : "Reload projects from disk"}
-              className="p-1 rounded text-muted hover:text-ink dark:hover:text-white hover:bg-stone-100 dark:hover:bg-stone-800 disabled:opacity-50"
-            >
-              <RefreshCw className={`w-3 h-3 ${reloadingProjects ? "animate-spin" : ""}`} />
-            </button>
+            <div className="flex items-center gap-0.5">
+              <button
+                type="button"
+                onClick={async () => {
+                  setSyncingSheet(true);
+                  try {
+                    const r = await api.syncSheets();
+                    if (r.url) await api.openUrl(r.url);
+                  } catch {
+                    setView("settings");
+                  } finally {
+                    setSyncingSheet(false);
+                  }
+                }}
+                disabled={syncingSheet}
+                title={lang === "vi" ? "Đồng bộ & mở Google Sheet quản lý kênh" : "Sync & open Google Sheet"}
+                className="p-1 rounded text-emerald-700 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 disabled:opacity-50"
+              >
+                <FileSpreadsheet className={`w-3.5 h-3.5 ${syncingSheet ? "animate-pulse" : ""}`} />
+              </button>
+              <button
+                type="button"
+                onClick={handleReloadProjects}
+                disabled={reloadingProjects}
+                title={lang === "vi" ? "Tải lại danh sách dự án từ ổ đĩa" : "Reload projects from disk"}
+                className="p-1 rounded text-muted hover:text-ink dark:hover:text-white hover:bg-stone-100 dark:hover:bg-stone-800 disabled:opacity-50"
+              >
+                <RefreshCw className={`w-3 h-3 ${reloadingProjects ? "animate-spin" : ""}`} />
+              </button>
+            </div>
           </div>
           <div className="relative flex items-center gap-1.5">
             <input
@@ -763,6 +785,19 @@ export default function App() {
             onRefresh={() => {
               loadProject(activeSlug);
               api.listProjects().then(setProjects);
+            }}
+            onDeleted={async () => {
+              const projs = await api.listProjects();
+              setProjects(projs);
+              setProjectState(null);
+              setArtifacts(null);
+              if (projs.length > 0) {
+                setActiveSlug(projs[0].slug);
+                setView("project");
+              } else {
+                setActiveSlug(null);
+                setView("new");
+              }
             }}
           />
         )}

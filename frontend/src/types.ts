@@ -147,6 +147,8 @@ export interface ProjectArtifacts {
     hashtags?: string[];
     pinned_comment?: string;
     thumbnail_prompt?: string;
+    recommended_thumbnail?: string;
+    recommended_thumbnail_reason?: string;
   } | null;
   script_qa?: {
     total_score: number;
@@ -347,6 +349,9 @@ export interface StudioSettings {
   theme: "light" | "dark" | "system";
   language: "vi" | "en";
   show_guide_on_startup: boolean;
+  google_sheets_spreadsheet_id?: string;
+  google_sheets_key_path?: string;
+  google_sheets_auto_sync?: boolean;
 }
 
 export interface ChannelProfile {

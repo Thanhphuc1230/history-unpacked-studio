@@ -486,6 +486,13 @@ class PipelineOrchestrator:
             state.is_running = False
             state.current_step = None
             self.save_state(state)
+            try:
+                from ..config import get_projects_dir
+                from ..services.sheets_sync import trigger_background_sync
+
+                trigger_background_sync(get_projects_dir())
+            except Exception:  # noqa: BLE001
+                pass
 
     def _execute_step(
         self,

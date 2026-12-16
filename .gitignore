@@ -27,3 +27,8 @@ extension/
 .DS_Store
 Thumbs.db
 .vscode/
+
+# Google Sheets service account key (never commit)
+secrets/
+*service_account*.json
+sheet-ytb-*.json

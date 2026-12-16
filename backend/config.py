@@ -125,6 +125,10 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     "theme": "system",  # "light" | "dark" | "system"
     "language": "vi",
     "show_guide_on_startup": True,
+    # Google Sheets Sync
+    "google_sheets_spreadsheet_id": "",
+    "google_sheets_key_path": "",
+    "google_sheets_auto_sync": True,
 }
 
 

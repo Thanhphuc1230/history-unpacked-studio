@@ -1282,5 +1282,50 @@ def test_youtube_trim_tags_respects_quoted_limit():
     assert len({t.lower() for t in trimmed}) == len(trimmed)
 
 
+def test_delete_project_endpoint(tmp_path: Path, monkeypatch):
+    from fastapi.testclient import TestClient
+    import backend.main as main_mod
+
+    pdir = tmp_path / "098-delete-me"
+    (pdir / "src").mkdir(parents=True)
+    (pdir / "pipeline_state.json").write_text(
+        '{"slug":"098-delete-me","title":"Delete Test","created_at":"2026-12-15","updated_at":"2026-12-15"}',
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(main_mod, "get_projects_dir", lambda: tmp_path)
+    monkeypatch.setattr(main_mod.orchestrator, "project_dir", lambda s: tmp_path / s)
+
+    client = TestClient(main_mod.app)
+    r = client.delete("/api/projects/098-delete-me")
+    assert r.status_code == 200
+    assert r.json() == {"deleted": "098-delete-me"}
+    assert not pdir.exists()
 
 
+
+
+
+
+def test_sheets_sync_collect_and_channel_mapping(tmp_path: Path):
+    from backend.services.sheets_sync import collect_projects, normalize_channel
+
+    assert normalize_channel({"category": "Kênh Daily Why", "language": "vi"}) == "Daily Why"
+    assert normalize_channel({"category": "History Unpacked", "language": "en"}) == "History Unpacked"
+    assert normalize_channel({"category": "Phim 3D / Hợp Đồng Bữa Sáng", "visual_style": "3d_animation"}) == "Phim 3D"
+    assert normalize_channel({"category": "Kênh mèo", "language": "vi"}) == "Kênh Mèo"
+
+    pdir = tmp_path / "001-demo-vi"
+    (pdir / "out").mkdir(parents=True)
+    (pdir / "pipeline_state.json").write_text(
+        '{"slug":"001-demo-vi","title":"Demo VI","language":"vi","category":"Kênh Daily Why","publish_checklist":{"uploaded_main":true}}',
+        encoding="utf-8",
+    )
+    (pdir / "out" / "youtube_upload_result.json").write_text(
+        '{"main":{"video_id":"abc123","publish_at":"2026-12-20T12:00:00Z"}}',
+        encoding="utf-8",
+    )
+    rows = collect_projects(tmp_path)
+    assert len(rows) == 1
+    assert rows[0]["channel"] == "Daily Why"
+    assert rows[0]["publish_time"] == "2026-12-20 19:00"
+    assert rows[0]["main_id"] == "abc123"
