@@ -30,10 +30,10 @@ VN_TZ = timezone(timedelta(hours=7))
 # Channel definitions (tab name, header color)
 # ---------------------------------------------------------------------------
 CHANNELS: list[dict[str, Any]] = [
-    {"name": "Daily Why", "color": (0.086, 0.141, 0.278), "lang": "VI"},
-    {"name": "History Unpacked", "color": (0.580, 0.255, 0.075), "lang": "EN"},
-    {"name": "Phim 3D", "color": (0.400, 0.180, 0.560), "lang": "VI"},
-    {"name": "Kênh Mèo", "color": (0.055, 0.455, 0.400), "lang": "VI"},
+    {"name": "Daily Why", "color": (0.118, 0.251, 0.486), "badge": (0.859, 0.918, 0.996), "lang": "VI"},
+    {"name": "History Unpacked", "color": (0.604, 0.259, 0.078), "badge": (1.000, 0.929, 0.835), "lang": "EN"},
+    {"name": "Phim 3D", "color": (0.420, 0.129, 0.659), "badge": (0.953, 0.910, 1.000), "lang": "VI"},
+    {"name": "Kênh Mèo", "color": (0.067, 0.369, 0.349), "badge": (0.800, 0.984, 0.945), "lang": "VI"},
 ]
 CHANNEL_NAMES = [c["name"] for c in CHANNELS]
 
@@ -96,7 +96,7 @@ PROJECT_HEADERS = [
     "Ghi chú",
     "Cập nhật",
 ]
-PROJECT_WIDTHS = [45, 120, 70, 230, 330, 110, 115, 95, 95, 85, 85, 135, 90, 95, 100, 90, 100, 105, 80, 320, 260, 300, 260, 130]
+PROJECT_WIDTHS = [60, 145, 95, 250, 380, 130, 135, 120, 120, 100, 100, 160, 110, 115, 120, 115, 125, 130, 100, 360, 300, 340, 300, 150]
 PROJECT_BOOL_COLS = [12, 13, 14, 15, 16, 17, 18]  # 0-based
 PROJECT_STATUS_COL = 6
 PROJECT_NOTES_COL = 22
@@ -113,7 +113,7 @@ SCHEDULE_HEADERS = [
     "Short_Linked",
     "Short_Commented",
 ]
-SCHEDULE_WIDTHS = [140, 140, 150, 110, 120, 140, 105, 105, 125]
+SCHEDULE_WIDTHS = [165, 150, 170, 135, 160, 150, 130, 135, 165]
 
 MANAGED_TABS = ["Dashboard", "Schedule", *CHANNEL_NAMES, "All Projects"]
 
@@ -431,7 +431,7 @@ def _format_project_tab(sheet_id: int, color: tuple[float, float, float], n_rows
                 "cell": {
                     "userEnteredFormat": {
                         "backgroundColor": _rgb(color),
-                        "textFormat": {"bold": True, "foregroundColor": _rgb((1, 1, 1)), "fontSize": 10},
+                        "textFormat": {"fontFamily": "Roboto", "bold": True, "foregroundColor": _rgb((1, 1, 1)), "fontSize": 10},
                         "horizontalAlignment": "CENTER",
                         "verticalAlignment": "MIDDLE",
                         "wrapStrategy": "WRAP",
@@ -443,15 +443,36 @@ def _format_project_tab(sheet_id: int, color: tuple[float, float, float], n_rows
         {
             "updateDimensionProperties": {
                 "range": {"sheetId": sheet_id, "dimension": "ROWS", "startIndex": 0, "endIndex": 1},
-                "properties": {"pixelSize": 40},
+                "properties": {"pixelSize": 44},
+                "fields": "pixelSize",
+            }
+        },
+        {
+            "updateDimensionProperties": {
+                "range": {"sheetId": sheet_id, "dimension": "ROWS", "startIndex": 1, "endIndex": last},
+                "properties": {"pixelSize": 34},
                 "fields": "pixelSize",
             }
         },
         {
             "repeatCell": {
                 "range": {"sheetId": sheet_id, "startRowIndex": 1, "endRowIndex": last, "startColumnIndex": 0, "endColumnIndex": ncols},
-                "cell": {"userEnteredFormat": {"verticalAlignment": "MIDDLE", "textFormat": {"fontSize": 10}, "wrapStrategy": "CLIP"}},
+                "cell": {"userEnteredFormat": {"verticalAlignment": "MIDDLE", "textFormat": {"fontFamily": "Roboto", "fontSize": 10}, "wrapStrategy": "CLIP"}},
                 "fields": "userEnteredFormat(verticalAlignment,textFormat,wrapStrategy)",
+            }
+        },
+        {
+            "repeatCell": {
+                "range": {"sheetId": sheet_id, "startRowIndex": 1, "endRowIndex": last, "startColumnIndex": 4, "endColumnIndex": 5},
+                "cell": {"userEnteredFormat": {"wrapStrategy": "WRAP"}},
+                "fields": "userEnteredFormat.wrapStrategy",
+            }
+        },
+        {
+            "repeatCell": {
+                "range": {"sheetId": sheet_id, "startRowIndex": 1, "endRowIndex": last, "startColumnIndex": 19, "endColumnIndex": 22},
+                "cell": {"userEnteredFormat": {"wrapStrategy": "WRAP"}},
+                "fields": "userEnteredFormat.wrapStrategy",
             }
         },
         {
@@ -615,7 +636,7 @@ def _format_project_tab(sheet_id: int, color: tuple[float, float, float], n_rows
 
 def _format_schedule_tab(sheet_id: int, n_rows: int) -> list[dict[str, Any]]:
     last = max(n_rows + 1, 2)
-    navy = (0.086, 0.141, 0.278)
+    navy = (0.118, 0.161, 0.231)
     reqs: list[dict[str, Any]] = [
         {
             "updateSheetProperties": {
@@ -629,19 +650,34 @@ def _format_schedule_tab(sheet_id: int, n_rows: int) -> list[dict[str, Any]]:
                 "cell": {
                     "userEnteredFormat": {
                         "backgroundColor": _rgb(navy),
-                        "textFormat": {"bold": True, "foregroundColor": _rgb((1, 1, 1))},
+                        "textFormat": {"fontFamily": "Roboto", "bold": True, "foregroundColor": _rgb((1, 1, 1)), "fontSize": 10},
                         "horizontalAlignment": "CENTER",
                         "verticalAlignment": "MIDDLE",
+                        "wrapStrategy": "WRAP",
                     }
                 },
-                "fields": "userEnteredFormat(backgroundColor,textFormat,horizontalAlignment,verticalAlignment)",
+                "fields": "userEnteredFormat(backgroundColor,textFormat,horizontalAlignment,verticalAlignment,wrapStrategy)",
+            }
+        },
+        {
+            "updateDimensionProperties": {
+                "range": {"sheetId": sheet_id, "dimension": "ROWS", "startIndex": 0, "endIndex": 1},
+                "properties": {"pixelSize": 42},
+                "fields": "pixelSize",
+            }
+        },
+        {
+            "updateDimensionProperties": {
+                "range": {"sheetId": sheet_id, "dimension": "ROWS", "startIndex": 1, "endIndex": last},
+                "properties": {"pixelSize": 32},
+                "fields": "pixelSize",
             }
         },
         {
             "repeatCell": {
                 "range": {"sheetId": sheet_id, "startRowIndex": 1, "endRowIndex": last, "startColumnIndex": 0, "endColumnIndex": 9},
-                "cell": {"userEnteredFormat": {"horizontalAlignment": "CENTER", "verticalAlignment": "MIDDLE"}},
-                "fields": "userEnteredFormat(horizontalAlignment,verticalAlignment)",
+                "cell": {"userEnteredFormat": {"horizontalAlignment": "CENTER", "verticalAlignment": "MIDDLE", "textFormat": {"fontFamily": "Roboto", "fontSize": 10}}},
+                "fields": "userEnteredFormat(horizontalAlignment,verticalAlignment,textFormat)",
             }
         },
         {
@@ -733,7 +769,7 @@ def _format_schedule_tab(sheet_id: int, n_rows: int) -> list[dict[str, Any]]:
                         "ranges": [{"sheetId": sheet_id, "startRowIndex": 1, "endRowIndex": 1000, "startColumnIndex": col, "endColumnIndex": col + 1}],
                         "booleanRule": {
                             "condition": {"type": "CUSTOM_FORMULA", "values": [{"userEnteredValue": f'=AND($B2<>"";{letter}2=FALSE)'}]},
-                            "format": {"backgroundColor": _rgb((0.99, 0.80, 0.80))},
+                            "format": {"backgroundColor": _rgb((0.996, 0.953, 0.780))},
                         },
                     },
                 }
@@ -743,19 +779,19 @@ def _format_schedule_tab(sheet_id: int, n_rows: int) -> list[dict[str, Any]]:
 
 
 def _format_dashboard(sheet_id: int, n_channels: int) -> list[dict[str, Any]]:
-    navy = (0.086, 0.141, 0.278)
+    navy = (0.118, 0.161, 0.231)
     reqs: list[dict[str, Any]] = [
         {
             "repeatCell": {
                 "range": {"sheetId": sheet_id, "startRowIndex": 0, "endRowIndex": 1, "startColumnIndex": 0, "endColumnIndex": 10},
-                "cell": {"userEnteredFormat": {"textFormat": {"bold": True, "fontSize": 18, "foregroundColor": _rgb(navy)}}},
+                "cell": {"userEnteredFormat": {"textFormat": {"fontFamily": "Roboto", "bold": True, "fontSize": 17, "foregroundColor": _rgb(navy)}}},
                 "fields": "userEnteredFormat.textFormat",
             }
         },
         {
             "repeatCell": {
                 "range": {"sheetId": sheet_id, "startRowIndex": 1, "endRowIndex": 2, "startColumnIndex": 0, "endColumnIndex": 10},
-                "cell": {"userEnteredFormat": {"textFormat": {"italic": True, "foregroundColor": _rgb((0.4, 0.4, 0.4))}}},
+                "cell": {"userEnteredFormat": {"textFormat": {"fontFamily": "Roboto", "italic": True, "fontSize": 10, "foregroundColor": _rgb((0.42, 0.45, 0.50))}}},
                 "fields": "userEnteredFormat.textFormat",
             }
         },
@@ -765,7 +801,7 @@ def _format_dashboard(sheet_id: int, n_channels: int) -> list[dict[str, Any]]:
                 "cell": {
                     "userEnteredFormat": {
                         "backgroundColor": _rgb(navy),
-                        "textFormat": {"bold": True, "foregroundColor": _rgb((1, 1, 1))},
+                        "textFormat": {"fontFamily": "Roboto", "bold": True, "fontSize": 10, "foregroundColor": _rgb((1, 1, 1))},
                         "horizontalAlignment": "CENTER",
                         "verticalAlignment": "MIDDLE",
                         "wrapStrategy": "WRAP",
@@ -777,36 +813,62 @@ def _format_dashboard(sheet_id: int, n_channels: int) -> list[dict[str, Any]]:
         {
             "repeatCell": {
                 "range": {"sheetId": sheet_id, "startRowIndex": 4, "endRowIndex": 5 + n_channels, "startColumnIndex": 1, "endColumnIndex": 10},
-                "cell": {"userEnteredFormat": {"horizontalAlignment": "CENTER", "textFormat": {"fontSize": 12}}},
-                "fields": "userEnteredFormat(horizontalAlignment,textFormat)",
+                "cell": {"userEnteredFormat": {"horizontalAlignment": "CENTER", "verticalAlignment": "MIDDLE", "textFormat": {"fontFamily": "Roboto", "fontSize": 11}}},
+                "fields": "userEnteredFormat(horizontalAlignment,verticalAlignment,textFormat)",
             }
         },
         {
             "repeatCell": {
                 "range": {"sheetId": sheet_id, "startRowIndex": 4 + n_channels, "endRowIndex": 5 + n_channels, "startColumnIndex": 0, "endColumnIndex": 10},
-                "cell": {"userEnteredFormat": {"backgroundColor": _rgb((0.90, 0.92, 0.96)), "textFormat": {"bold": True, "fontSize": 12}}},
-                "fields": "userEnteredFormat(backgroundColor,textFormat)",
+                "cell": {"userEnteredFormat": {"backgroundColor": _rgb((0.945, 0.961, 0.976)), "verticalAlignment": "MIDDLE", "textFormat": {"fontFamily": "Roboto", "bold": True, "fontSize": 11, "foregroundColor": _rgb(navy)}}},
+                "fields": "userEnteredFormat(backgroundColor,verticalAlignment,textFormat)",
             }
         },
         {
             "updateDimensionProperties": {
                 "range": {"sheetId": sheet_id, "dimension": "COLUMNS", "startIndex": 0, "endIndex": 1},
-                "properties": {"pixelSize": 170},
+                "properties": {"pixelSize": 195},
                 "fields": "pixelSize",
             }
         },
         {
             "updateDimensionProperties": {
                 "range": {"sheetId": sheet_id, "dimension": "COLUMNS", "startIndex": 1, "endIndex": 10},
-                "properties": {"pixelSize": 110},
+                "properties": {"pixelSize": 122},
                 "fields": "pixelSize",
             }
         },
         {
             "updateDimensionProperties": {
                 "range": {"sheetId": sheet_id, "dimension": "ROWS", "startIndex": 3, "endIndex": 4},
-                "properties": {"pixelSize": 42},
+                "properties": {"pixelSize": 46},
                 "fields": "pixelSize",
+            }
+        },
+        {
+            "updateDimensionProperties": {
+                "range": {"sheetId": sheet_id, "dimension": "ROWS", "startIndex": 4, "endIndex": 5 + n_channels},
+                "properties": {"pixelSize": 36},
+                "fields": "pixelSize",
+            }
+        },
+        {
+            "mergeCells": {
+                "range": {"sheetId": sheet_id, "startRowIndex": 6 + n_channels, "endRowIndex": 7 + n_channels, "startColumnIndex": 1, "endColumnIndex": 10},
+                "mergeType": "MERGE_ALL",
+            }
+        },
+        {
+            "mergeCells": {
+                "range": {"sheetId": sheet_id, "startRowIndex": 7 + n_channels, "endRowIndex": 8 + n_channels, "startColumnIndex": 1, "endColumnIndex": 10},
+                "mergeType": "MERGE_ALL",
+            }
+        },
+        {
+            "repeatCell": {
+                "range": {"sheetId": sheet_id, "startRowIndex": 6 + n_channels, "endRowIndex": 8 + n_channels, "startColumnIndex": 0, "endColumnIndex": 10},
+                "cell": {"userEnteredFormat": {"textFormat": {"fontFamily": "Roboto", "fontSize": 10, "foregroundColor": _rgb((0.25, 0.28, 0.34))}, "verticalAlignment": "MIDDLE"}},
+                "fields": "userEnteredFormat(textFormat,verticalAlignment)",
             }
         },
         {
@@ -821,13 +883,19 @@ def _format_dashboard(sheet_id: int, n_channels: int) -> list[dict[str, Any]]:
             {
                 "repeatCell": {
                     "range": {"sheetId": sheet_id, "startRowIndex": 4 + i, "endRowIndex": 5 + i, "startColumnIndex": 0, "endColumnIndex": 1},
-                    "cell": {"userEnteredFormat": {"backgroundColor": _rgb(ch["color"]), "textFormat": {"bold": True, "foregroundColor": _rgb((1, 1, 1)), "fontSize": 12}}},
-                    "fields": "userEnteredFormat(backgroundColor,textFormat)",
+                    "cell": {
+                        "userEnteredFormat": {
+                            "backgroundColor": _rgb(ch["badge"]),
+                            "verticalAlignment": "MIDDLE",
+                            "textFormat": {"fontFamily": "Roboto", "bold": True, "foregroundColor": _rgb(ch["color"]), "fontSize": 11},
+                        }
+                    },
+                    "fields": "userEnteredFormat(backgroundColor,verticalAlignment,textFormat)",
                 }
             }
         )
-    # Highlight "Cần check" and "Chưa comment" columns in red if > 0
-    for col in (7, 8):
+    # Highlight "Cần check" in soft red and "Chưa comment" in soft amber if > 0
+    for col, bg, fg in ((7, (0.996, 0.886, 0.886), (0.65, 0.08, 0.08)), (8, (0.996, 0.953, 0.780), (0.57, 0.25, 0.05))):
         reqs.append(
             {
                 "addConditionalFormatRule": {
@@ -836,7 +904,7 @@ def _format_dashboard(sheet_id: int, n_channels: int) -> list[dict[str, Any]]:
                         "ranges": [{"sheetId": sheet_id, "startRowIndex": 4, "endRowIndex": 5 + n_channels, "startColumnIndex": col, "endColumnIndex": col + 1}],
                         "booleanRule": {
                             "condition": {"type": "NUMBER_GREATER", "values": [{"userEnteredValue": "0"}]},
-                            "format": {"backgroundColor": _rgb((0.98, 0.73, 0.73)), "textFormat": {"bold": True, "foregroundColor": _rgb((0.6, 0.0, 0.0))}},
+                            "format": {"backgroundColor": _rgb(bg), "textFormat": {"bold": True, "foregroundColor": _rgb(fg)}},
                         },
                     },
                 }
@@ -888,8 +956,8 @@ def _dashboard_values(n_channels: int) -> list[list[Any]]:
         ]
     )
     rows.append([])
-    rows.append(["Giờ vàng mặc định", "VI: 19:00 VN", "EN: 05:00 VN (~17:00 Mỹ EST)"])
-    rows.append(["Chú thích màu", "Đỏ = Cần check / chưa comment", "Cam = Trùng giờ đăng cùng kênh", "Xanh lá = Đã đăng"])
+    rows.append(["Giờ vàng mặc định", "Việt Nam (VI): 19:00 tối   |   Mỹ / Quốc tế (EN): 05:00 sáng VN (~17:00 EST)"])
+    rows.append(["Chú thích màu", "Đỏ nhạt = Cần check   |   Vàng nhạt = Chưa comment   |   Cam = Trùng giờ đăng cùng kênh   |   Xanh lá = Đã đăng"])
     return rows
 
 
@@ -958,7 +1026,13 @@ def sync_projects_to_sheet(projects_dir: Path, settings: dict[str, Any] | None =
             ]
         )
         gen_ids.add(r["main_id"])
-    manual_rows = [row + [""] * (9 - len(row)) for row in old_schedule if row and any(str(c) for c in row) and str(row[1] if len(row) > 1 else "") not in gen_ids]
+    manual_rows = [
+        row + [""] * (9 - len(row))
+        for row in old_schedule
+        if row
+        and any(str(row[i] if len(row) > i else "").strip() for i in (0, 1, 2, 5))
+        and str(row[1] if len(row) > 1 else "") not in gen_ids
+    ]
     schedule_rows = generated + manual_rows
 
     # 3) Recreate managed tabs (rename old -> add new -> delete old) for a clean format

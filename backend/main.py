@@ -698,6 +698,7 @@ def api_create_project(req: CreateProjectRequest) -> dict[str, Any]:
     if req.auto_run:
         start_stage = "script_qa" if has_custom_script else "script"
         state = orchestrator.start_pipeline(state.slug, from_step=start_stage)
+    trigger_background_sync(get_projects_dir())
     return state.model_dump()
 
 
@@ -763,6 +764,7 @@ def api_delete_project(slug: str) -> dict[str, Any]:
         pass
     import shutil
     shutil.rmtree(resolved)
+    trigger_background_sync(get_projects_dir())
     return {"deleted": slug}
 
 
@@ -1197,6 +1199,7 @@ def api_set_uploaded(slug: str, req: SetUploadedRequest) -> dict[str, Any]:
     elif state.project_status == "approved":
         state.project_status = "in_review"
     orchestrator.save_state(state)
+    trigger_background_sync(get_projects_dir())
     return state.model_dump()
 
 
@@ -1263,6 +1266,7 @@ def api_set_project_status(slug: str, req: SetProjectStatusRequest) -> dict[str,
     state.uploaded_to_youtube = val == "approved"
     state.uploaded_at = datetime.now(timezone.utc).isoformat() if val == "approved" else None
     orchestrator.save_state(state)
+    trigger_background_sync(get_projects_dir())
     return state.model_dump()
 
 
