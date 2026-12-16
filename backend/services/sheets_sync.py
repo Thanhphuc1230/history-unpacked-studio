@@ -30,10 +30,10 @@ VN_TZ = timezone(timedelta(hours=7))
 # Channel definitions (tab name, header color)
 # ---------------------------------------------------------------------------
 CHANNELS: list[dict[str, Any]] = [
-    {"name": "Daily Why", "color": (0.118, 0.251, 0.486), "badge": (0.859, 0.918, 0.996), "lang": "VI"},
-    {"name": "History Unpacked", "color": (0.604, 0.259, 0.078), "badge": (1.000, 0.929, 0.835), "lang": "EN"},
-    {"name": "Phim 3D", "color": (0.420, 0.129, 0.659), "badge": (0.953, 0.910, 1.000), "lang": "VI"},
-    {"name": "Kênh Mèo", "color": (0.067, 0.369, 0.349), "badge": (0.800, 0.984, 0.945), "lang": "VI"},
+    {"name": "Daily Why", "color": (0.118, 0.251, 0.486), "badge": (0.859, 0.918, 0.996), "lang": "VI", "country": "Việt Nam (VN)", "prime": "19:00 VN"},
+    {"name": "History Unpacked", "color": (0.604, 0.259, 0.078), "badge": (1.000, 0.929, 0.835), "lang": "EN", "country": "Mỹ / Quốc tế (US)", "prime": "05:00 VN (~17h EST)"},
+    {"name": "Phim 3D", "color": (0.420, 0.129, 0.659), "badge": (0.953, 0.910, 1.000), "lang": "VI", "country": "Việt Nam (VN)", "prime": "19:00 VN"},
+    {"name": "Kênh Mèo", "color": (0.067, 0.369, 0.349), "badge": (0.800, 0.984, 0.945), "lang": "VI", "country": "Việt Nam (VN)", "prime": "19:00 VN"},
 ]
 CHANNEL_NAMES = [c["name"] for c in CHANNELS]
 
@@ -115,7 +115,36 @@ SCHEDULE_HEADERS = [
 ]
 SCHEDULE_WIDTHS = [165, 150, 170, 135, 160, 150, 130, 135, 165]
 
-MANAGED_TABS = ["Dashboard", "Schedule", *CHANNEL_NAMES, "All Projects"]
+TASK_HEADERS = [
+    "Ngày",
+    "Nhóm việc",
+    "Kênh / Phạm vi",
+    "Quốc gia",
+    "Ưu tiên",
+    "Nội dung công việc",
+    "Trạng thái",
+    "Xong",
+    "Link / Tài liệu",
+    "Ghi chú / Kết quả",
+]
+TASK_WIDTHS = [115, 195, 165, 160, 130, 380, 140, 75, 220, 320]
+TASK_CATEGORIES = [
+    "Research",
+    "Tìm ý tưởng / Ngách",
+    "Tìm nội dung",
+    "Review kênh / Analytics",
+    "Sản xuất Video",
+    "Upload & SEO",
+    "App / Fix Bug / Update",
+    "VPN / Hạ tầng / Tài khoản",
+    "Việc phụ",
+]
+TASK_SCOPES = ["Tất cả kênh", *CHANNEL_NAMES, "App Studio"]
+TASK_COUNTRIES = ["Việt Nam (VN)", "Mỹ / Global (US)", "Toàn hệ thống"]
+TASK_PRIORITIES = ["Cao (P1)", "Trung bình (P2)", "Thấp (P3)"]
+TASK_STATUSES = ["Chưa làm", "Đang làm", "Chờ kiểm tra", "Xong", "Tạm hoãn"]
+
+MANAGED_TABS = ["Dashboard", "Daily Tasks", "Schedule", *CHANNEL_NAMES, "All Projects"]
 
 _sync_lock = threading.Lock()
 _pending = threading.Event()
@@ -778,26 +807,195 @@ def _format_schedule_tab(sheet_id: int, n_rows: int) -> list[dict[str, Any]]:
     return reqs
 
 
+def _default_daily_tasks() -> list[list[Any]]:
+    today = datetime.now(VN_TZ).strftime("%Y-%m-%d")
+    return [
+        [today, "VPN / Hạ tầng / Tài khoản", "History Unpacked", "Mỹ / Global (US)", "Cao (P1)", "Kiểm tra & tách VPN / Profile trình duyệt riêng cho kênh Mỹ (tránh dính IP VN khi đăng & tương tác)", "Chưa làm", False, "", ""],
+        [today, "Review kênh / Analytics", "History Unpacked", "Mỹ / Global (US)", "Cao (P1)", "Review CTR, AVD và tỷ lệ view theo quốc gia của các video mới đăng lúc 05:00 sáng VN (~17h EST)", "Chưa làm", False, "", ""],
+        [today, "Research", "Daily Why", "Việt Nam (VN)", "Cao (P1)", "Research 5 tiêu đề breakout đối thủ ngách Tâm lý / Đời thường nạp vào Channel Memory Stage 1", "Chưa làm", False, "", ""],
+        [today, "Tìm ý tưởng / Ngách", "Tất cả kênh", "Toàn hệ thống", "Trung bình (P2)", "Tìm 1 ngách phụ tiềm năng (tiền sử / tâm lý / thú cưng) ít cạnh tranh cho kênh mới", "Chưa làm", False, "", ""],
+        [today, "Upload & SEO", "Tất cả kênh", "Toàn hệ thống", "Cao (P1)", "Kiểm tra tab Schedule: video nào đã đăng nhưng chưa ghim comment đầu (Gốc & Short) thì xử lý ngay", "Chưa làm", False, "", ""],
+        [today, "Sản xuất Video", "Phim 3D", "Việt Nam (VN)", "Trung bình (P2)", "Kiểm tra & chạy tiếp các tập Phim 3D đang dở ở Stage 5/6", "Chưa làm", False, "", ""],
+        [today, "App / Fix Bug / Update", "App Studio", "Toàn hệ thống", "Trung bình (P2)", "Theo dõi lỗi mới khi chạy Google Flow / Render Video và ghi chú để fix/update app", "Chưa làm", False, "", ""],
+        [today, "Việc phụ", "Kênh Mèo", "Việt Nam (VN)", "Thấp (P3)", "Chuẩn bị 2–3 ý tưởng ngắn về hành vi mèo (bú mền, kêu đêm, cào đồ)", "Chưa làm", False, "", ""],
+    ]
+
+
+def _format_tasks_tab(sheet_id: int, n_rows: int) -> list[dict[str, Any]]:
+    last = max(n_rows + 1, 200)
+    teal = (0.055, 0.455, 0.400)
+    reqs: list[dict[str, Any]] = [
+        {
+            "updateSheetProperties": {
+                "properties": {"sheetId": sheet_id, "gridProperties": {"frozenRowCount": 1, "frozenColumnCount": 2}},
+                "fields": "gridProperties.frozenRowCount,gridProperties.frozenColumnCount",
+            }
+        },
+        {
+            "repeatCell": {
+                "range": {"sheetId": sheet_id, "startRowIndex": 0, "endRowIndex": 1},
+                "cell": {
+                    "userEnteredFormat": {
+                        "backgroundColor": _rgb(teal),
+                        "textFormat": {"fontFamily": "Roboto", "bold": True, "foregroundColor": _rgb((1, 1, 1)), "fontSize": 10},
+                        "horizontalAlignment": "CENTER",
+                        "verticalAlignment": "MIDDLE",
+                        "wrapStrategy": "WRAP",
+                    }
+                },
+                "fields": "userEnteredFormat(backgroundColor,textFormat,horizontalAlignment,verticalAlignment,wrapStrategy)",
+            }
+        },
+        {
+            "updateDimensionProperties": {
+                "range": {"sheetId": sheet_id, "dimension": "ROWS", "startIndex": 0, "endIndex": 1},
+                "properties": {"pixelSize": 42},
+                "fields": "pixelSize",
+            }
+        },
+        {
+            "updateDimensionProperties": {
+                "range": {"sheetId": sheet_id, "dimension": "ROWS", "startIndex": 1, "endIndex": max(n_rows + 1, 50)},
+                "properties": {"pixelSize": 36},
+                "fields": "pixelSize",
+            }
+        },
+        {
+            "repeatCell": {
+                "range": {"sheetId": sheet_id, "startRowIndex": 1, "endRowIndex": last, "startColumnIndex": 0, "endColumnIndex": 10},
+                "cell": {"userEnteredFormat": {"verticalAlignment": "MIDDLE", "textFormat": {"fontFamily": "Roboto", "fontSize": 10}, "wrapStrategy": "WRAP"}},
+                "fields": "userEnteredFormat(verticalAlignment,textFormat,wrapStrategy)",
+            }
+        },
+        {
+            "repeatCell": {
+                "range": {"sheetId": sheet_id, "startRowIndex": 1, "endRowIndex": last, "startColumnIndex": 0, "endColumnIndex": 5},
+                "cell": {"userEnteredFormat": {"horizontalAlignment": "CENTER"}},
+                "fields": "userEnteredFormat.horizontalAlignment",
+            }
+        },
+        {
+            "repeatCell": {
+                "range": {"sheetId": sheet_id, "startRowIndex": 1, "endRowIndex": last, "startColumnIndex": 6, "endColumnIndex": 8},
+                "cell": {"userEnteredFormat": {"horizontalAlignment": "CENTER"}},
+                "fields": "userEnteredFormat.horizontalAlignment",
+            }
+        },
+        {
+            "repeatCell": {
+                "range": {"sheetId": sheet_id, "startRowIndex": 1, "endRowIndex": last, "startColumnIndex": 9, "endColumnIndex": 10},
+                "cell": {"userEnteredFormat": {"backgroundColor": _rgb((1.0, 0.985, 0.90))}},
+                "fields": "userEnteredFormat.backgroundColor",
+            }
+        },
+        {
+            "addBanding": {
+                "bandedRange": {
+                    "range": {"sheetId": sheet_id, "startRowIndex": 0, "endRowIndex": max(n_rows + 1, 2), "startColumnIndex": 0, "endColumnIndex": 10},
+                    "rowProperties": {
+                        "headerColor": _rgb(teal),
+                        "firstBandColor": _rgb((1, 1, 1)),
+                        "secondBandColor": _rgb((0.96, 0.98, 0.97)),
+                    },
+                }
+            }
+        },
+        {"setBasicFilter": {"filter": {"range": {"sheetId": sheet_id, "startRowIndex": 0, "endRowIndex": max(n_rows + 1, 2), "startColumnIndex": 0, "endColumnIndex": 10}}}},
+        {"setDataValidation": {"range": {"sheetId": sheet_id, "startRowIndex": 1, "endRowIndex": 1000, "startColumnIndex": 7, "endColumnIndex": 8}, "rule": {"condition": {"type": "BOOLEAN"}}}},
+    ]
+    for col, vals in ((1, TASK_CATEGORIES), (2, TASK_SCOPES), (3, TASK_COUNTRIES), (4, TASK_PRIORITIES), (6, TASK_STATUSES)):
+        reqs.append(
+            {
+                "setDataValidation": {
+                    "range": {"sheetId": sheet_id, "startRowIndex": 1, "endRowIndex": 1000, "startColumnIndex": col, "endColumnIndex": col + 1},
+                    "rule": {"condition": {"type": "ONE_OF_LIST", "values": [{"userEnteredValue": v} for v in vals]}, "showCustomUi": True, "strict": False},
+                }
+            }
+        )
+    for i, w in enumerate(TASK_WIDTHS):
+        reqs.append(
+            {
+                "updateDimensionProperties": {
+                    "range": {"sheetId": sheet_id, "dimension": "COLUMNS", "startIndex": i, "endIndex": i + 1},
+                    "properties": {"pixelSize": w},
+                    "fields": "pixelSize",
+                }
+            }
+        )
+    for i, (val, bg, fg) in enumerate(
+        (
+            ("Cao (P1)", (0.996, 0.886, 0.886), (0.65, 0.08, 0.08)),
+            ("Trung bình (P2)", (0.996, 0.953, 0.780), (0.57, 0.25, 0.05)),
+            ("Thấp (P3)", (0.94, 0.95, 0.96), (0.35, 0.38, 0.42)),
+        )
+    ):
+        reqs.append(
+            {
+                "addConditionalFormatRule": {
+                    "index": i,
+                    "rule": {
+                        "ranges": [{"sheetId": sheet_id, "startRowIndex": 1, "endRowIndex": 1000, "startColumnIndex": 4, "endColumnIndex": 5}],
+                        "booleanRule": {"condition": {"type": "TEXT_EQ", "values": [{"userEnteredValue": val}]}, "format": {"backgroundColor": _rgb(bg), "textFormat": {"bold": True, "foregroundColor": _rgb(fg)}}},
+                    },
+                }
+            }
+        )
+    for i, (val, bg) in enumerate(
+        (
+            ("Chưa làm", (0.94, 0.95, 0.96)),
+            ("Đang làm", (0.859, 0.918, 0.996)),
+            ("Chờ kiểm tra", (0.996, 0.929, 0.835)),
+            ("Xong", (0.82, 0.94, 0.84)),
+            ("Tạm hoãn", (0.93, 0.90, 0.99)),
+        )
+    ):
+        reqs.append(
+            {
+                "addConditionalFormatRule": {
+                    "index": i + 3,
+                    "rule": {
+                        "ranges": [{"sheetId": sheet_id, "startRowIndex": 1, "endRowIndex": 1000, "startColumnIndex": 6, "endColumnIndex": 7}],
+                        "booleanRule": {"condition": {"type": "TEXT_EQ", "values": [{"userEnteredValue": val}]}, "format": {"backgroundColor": _rgb(bg), "textFormat": {"bold": True}}},
+                    },
+                }
+            }
+        )
+    # Strikethrough & muted when checked Done (H = TRUE)
+    reqs.append(
+        {
+            "addConditionalFormatRule": {
+                "index": 10,
+                "rule": {
+                    "ranges": [{"sheetId": sheet_id, "startRowIndex": 1, "endRowIndex": 1000, "startColumnIndex": 5, "endColumnIndex": 6}],
+                    "booleanRule": {"condition": {"type": "CUSTOM_FORMULA", "values": [{"userEnteredValue": "=$H2=TRUE"}]}, "format": {"textFormat": {"strikethrough": True, "foregroundColor": _rgb((0.55, 0.58, 0.62))}}},
+                },
+            }
+        }
+    )
+    return reqs
+
+
 def _format_dashboard(sheet_id: int, n_channels: int) -> list[dict[str, Any]]:
     navy = (0.118, 0.161, 0.231)
+    ncols = 12
     reqs: list[dict[str, Any]] = [
         {
             "repeatCell": {
-                "range": {"sheetId": sheet_id, "startRowIndex": 0, "endRowIndex": 1, "startColumnIndex": 0, "endColumnIndex": 10},
+                "range": {"sheetId": sheet_id, "startRowIndex": 0, "endRowIndex": 1, "startColumnIndex": 0, "endColumnIndex": ncols},
                 "cell": {"userEnteredFormat": {"textFormat": {"fontFamily": "Roboto", "bold": True, "fontSize": 17, "foregroundColor": _rgb(navy)}}},
                 "fields": "userEnteredFormat.textFormat",
             }
         },
         {
             "repeatCell": {
-                "range": {"sheetId": sheet_id, "startRowIndex": 1, "endRowIndex": 2, "startColumnIndex": 0, "endColumnIndex": 10},
+                "range": {"sheetId": sheet_id, "startRowIndex": 1, "endRowIndex": 2, "startColumnIndex": 0, "endColumnIndex": ncols},
                 "cell": {"userEnteredFormat": {"textFormat": {"fontFamily": "Roboto", "italic": True, "fontSize": 10, "foregroundColor": _rgb((0.42, 0.45, 0.50))}}},
                 "fields": "userEnteredFormat.textFormat",
             }
         },
         {
             "repeatCell": {
-                "range": {"sheetId": sheet_id, "startRowIndex": 3, "endRowIndex": 4, "startColumnIndex": 0, "endColumnIndex": 10},
+                "range": {"sheetId": sheet_id, "startRowIndex": 3, "endRowIndex": 4, "startColumnIndex": 0, "endColumnIndex": ncols},
                 "cell": {
                     "userEnteredFormat": {
                         "backgroundColor": _rgb(navy),
@@ -812,14 +1010,14 @@ def _format_dashboard(sheet_id: int, n_channels: int) -> list[dict[str, Any]]:
         },
         {
             "repeatCell": {
-                "range": {"sheetId": sheet_id, "startRowIndex": 4, "endRowIndex": 5 + n_channels, "startColumnIndex": 1, "endColumnIndex": 10},
+                "range": {"sheetId": sheet_id, "startRowIndex": 4, "endRowIndex": 5 + n_channels, "startColumnIndex": 1, "endColumnIndex": ncols},
                 "cell": {"userEnteredFormat": {"horizontalAlignment": "CENTER", "verticalAlignment": "MIDDLE", "textFormat": {"fontFamily": "Roboto", "fontSize": 11}}},
                 "fields": "userEnteredFormat(horizontalAlignment,verticalAlignment,textFormat)",
             }
         },
         {
             "repeatCell": {
-                "range": {"sheetId": sheet_id, "startRowIndex": 4 + n_channels, "endRowIndex": 5 + n_channels, "startColumnIndex": 0, "endColumnIndex": 10},
+                "range": {"sheetId": sheet_id, "startRowIndex": 4 + n_channels, "endRowIndex": 5 + n_channels, "startColumnIndex": 0, "endColumnIndex": ncols},
                 "cell": {"userEnteredFormat": {"backgroundColor": _rgb((0.945, 0.961, 0.976)), "verticalAlignment": "MIDDLE", "textFormat": {"fontFamily": "Roboto", "bold": True, "fontSize": 11, "foregroundColor": _rgb(navy)}}},
                 "fields": "userEnteredFormat(backgroundColor,verticalAlignment,textFormat)",
             }
@@ -827,14 +1025,21 @@ def _format_dashboard(sheet_id: int, n_channels: int) -> list[dict[str, Any]]:
         {
             "updateDimensionProperties": {
                 "range": {"sheetId": sheet_id, "dimension": "COLUMNS", "startIndex": 0, "endIndex": 1},
-                "properties": {"pixelSize": 195},
+                "properties": {"pixelSize": 185},
                 "fields": "pixelSize",
             }
         },
         {
             "updateDimensionProperties": {
-                "range": {"sheetId": sheet_id, "dimension": "COLUMNS", "startIndex": 1, "endIndex": 10},
-                "properties": {"pixelSize": 122},
+                "range": {"sheetId": sheet_id, "dimension": "COLUMNS", "startIndex": 1, "endIndex": 3},
+                "properties": {"pixelSize": 165},
+                "fields": "pixelSize",
+            }
+        },
+        {
+            "updateDimensionProperties": {
+                "range": {"sheetId": sheet_id, "dimension": "COLUMNS", "startIndex": 3, "endIndex": ncols},
+                "properties": {"pixelSize": 115},
                 "fields": "pixelSize",
             }
         },
@@ -854,19 +1059,19 @@ def _format_dashboard(sheet_id: int, n_channels: int) -> list[dict[str, Any]]:
         },
         {
             "mergeCells": {
-                "range": {"sheetId": sheet_id, "startRowIndex": 6 + n_channels, "endRowIndex": 7 + n_channels, "startColumnIndex": 1, "endColumnIndex": 10},
+                "range": {"sheetId": sheet_id, "startRowIndex": 6 + n_channels, "endRowIndex": 7 + n_channels, "startColumnIndex": 1, "endColumnIndex": ncols},
                 "mergeType": "MERGE_ALL",
             }
         },
         {
             "mergeCells": {
-                "range": {"sheetId": sheet_id, "startRowIndex": 7 + n_channels, "endRowIndex": 8 + n_channels, "startColumnIndex": 1, "endColumnIndex": 10},
+                "range": {"sheetId": sheet_id, "startRowIndex": 7 + n_channels, "endRowIndex": 8 + n_channels, "startColumnIndex": 1, "endColumnIndex": ncols},
                 "mergeType": "MERGE_ALL",
             }
         },
         {
             "repeatCell": {
-                "range": {"sheetId": sheet_id, "startRowIndex": 6 + n_channels, "endRowIndex": 8 + n_channels, "startColumnIndex": 0, "endColumnIndex": 10},
+                "range": {"sheetId": sheet_id, "startRowIndex": 6 + n_channels, "endRowIndex": 8 + n_channels, "startColumnIndex": 0, "endColumnIndex": ncols},
                 "cell": {"userEnteredFormat": {"textFormat": {"fontFamily": "Roboto", "fontSize": 10, "foregroundColor": _rgb((0.25, 0.28, 0.34))}, "verticalAlignment": "MIDDLE"}},
                 "fields": "userEnteredFormat(textFormat,verticalAlignment)",
             }
@@ -894,8 +1099,8 @@ def _format_dashboard(sheet_id: int, n_channels: int) -> list[dict[str, Any]]:
                 }
             }
         )
-    # Highlight "Cần check" in soft red and "Chưa comment" in soft amber if > 0
-    for col, bg, fg in ((7, (0.996, 0.886, 0.886), (0.65, 0.08, 0.08)), (8, (0.996, 0.953, 0.780), (0.57, 0.25, 0.05))):
+    # Highlight "Cần check" (col 9) in soft red and "Chưa comment" (col 10) in soft amber if > 0
+    for col, bg, fg in ((9, (0.996, 0.886, 0.886), (0.65, 0.08, 0.08)), (10, (0.996, 0.953, 0.780), (0.57, 0.25, 0.05))):
         reqs.append(
             {
                 "addConditionalFormatRule": {
@@ -915,10 +1120,10 @@ def _format_dashboard(sheet_id: int, n_channels: int) -> list[dict[str, Any]]:
 
 def _dashboard_values(n_channels: int) -> list[list[Any]]:
     synced = datetime.now(VN_TZ).strftime("%Y-%m-%d %H:%M")
-    header = ["Kênh", "Tổng dự án", "Đang sản xuất", "Chờ ảnh Flow", "Chờ đăng", "Đã hẹn giờ", "Đã đăng", "Cần check", "Chưa comment", "Điểm QA TB"]
+    header = ["Kênh", "Quốc gia / Thị trường", "Giờ vàng đăng", "Tổng dự án", "Đang sản xuất", "Chờ ảnh Flow", "Chờ đăng", "Đã hẹn giờ", "Đã đăng", "Cần check", "Chưa comment", "Điểm QA TB"]
     rows: list[list[Any]] = [
         ["QUẢN LÝ KÊNH YOUTUBE — STUDIO RENDER VIDEO AI"],
-        [f"Tự động đồng bộ từ app lúc {synced} (giờ VN). Cột 'Ghi chú' và ô tick bạn sửa tay sẽ được giữ lại khi đồng bộ."],
+        [f"Tự động đồng bộ từ app lúc {synced} (giờ VN). Tab 'Daily Tasks', cột 'Ghi chú' và ô tick bạn sửa tay được giữ nguyên khi đồng bộ."],
         [],
         header,
     ]
@@ -929,6 +1134,8 @@ def _dashboard_values(n_channels: int) -> list[list[Any]]:
         rows.append(
             [
                 ch["name"],
+                ch["country"],
+                ch["prime"],
                 f"=COUNTIF({ap}!$B:$B;{a})",
                 f'=COUNTIFS({ap}!$B:$B;{a};{ap}!$G:$G;"Đang sản xuất")+COUNTIFS({ap}!$B:$B;{a};{ap}!$G:$G;"Mới tạo")',
                 f'=COUNTIFS({ap}!$B:$B;{a};{ap}!$G:$G;"Chờ ảnh Flow")',
@@ -944,19 +1151,21 @@ def _dashboard_values(n_channels: int) -> list[list[Any]]:
     rows.append(
         [
             "TỔNG",
-            f"=SUM(B5:B{tr - 1})",
-            f"=SUM(C5:C{tr - 1})",
+            "",
+            "",
             f"=SUM(D5:D{tr - 1})",
             f"=SUM(E5:E{tr - 1})",
             f"=SUM(F5:F{tr - 1})",
             f"=SUM(G5:G{tr - 1})",
             f"=SUM(H5:H{tr - 1})",
             f"=SUM(I5:I{tr - 1})",
+            f"=SUM(J5:J{tr - 1})",
+            f"=SUM(K5:K{tr - 1})",
             f'=IFERROR(ROUND(AVERAGEIF({ap}!$I:$I;">0"));"-")',
         ]
     )
     rows.append([])
-    rows.append(["Giờ vàng mặc định", "Việt Nam (VI): 19:00 tối   |   Mỹ / Quốc tế (EN): 05:00 sáng VN (~17:00 EST)"])
+    rows.append(["Ghi chú nhanh", "Dùng tab 'Daily Tasks' để theo dõi việc hàng ngày (Research, Ý tưởng, VPN kênh Mỹ, Fix App, Review kênh)."])
     rows.append(["Chú thích màu", "Đỏ nhạt = Cần check   |   Vàng nhạt = Chưa comment   |   Cam = Trùng giờ đăng cùng kênh   |   Xanh lá = Đã đăng"])
     return rows
 
@@ -997,6 +1206,14 @@ def sync_projects_to_sheet(projects_dir: Path, settings: dict[str, Any] | None =
                 if slug and note and (tab != "All Projects" or slug not in notes):
                     notes[slug] = note
     old_schedule: list[list[Any]] = api.get_values("'Schedule'!A2:I2000") if "Schedule" in sheets else []
+    old_tasks: list[list[Any]] = api.get_values("'Daily Tasks'!A2:J2000") if "Daily Tasks" in sheets else []
+    task_rows = [
+        (r + [""] * (10 - len(r)))[:10]
+        for r in old_tasks
+        if r and any(str(r[i] if len(r) > i else "").strip() for i in (0, 1, 2, 5, 8, 9))
+    ]
+    if not task_rows:
+        task_rows = _default_daily_tasks()
 
     projects = collect_projects(projects_dir)
 
@@ -1041,7 +1258,7 @@ def sync_projects_to_sheet(projects_dir: Path, settings: dict[str, Any] | None =
     for title in MANAGED_TABS:
         if title in sheets:
             reqs.append({"updateSheetProperties": {"properties": {"sheetId": sheets[title]["sheetId"], "title": f"_old_{stamp}_{sheets[title]['sheetId']}"}, "fields": "title"}})
-    tab_colors = {"Dashboard": (0.086, 0.141, 0.278), "Schedule": (0.85, 0.20, 0.20), "All Projects": (0.30, 0.30, 0.30)}
+    tab_colors = {"Dashboard": (0.118, 0.161, 0.231), "Daily Tasks": (0.055, 0.455, 0.400), "Schedule": (0.85, 0.20, 0.20), "All Projects": (0.30, 0.30, 0.30)}
     for ch in CHANNELS:
         tab_colors[ch["name"]] = ch["color"]
     for idx, title in enumerate(MANAGED_TABS):
@@ -1083,13 +1300,15 @@ def sync_projects_to_sheet(projects_dir: Path, settings: dict[str, Any] | None =
         rows = [_project_row(i + 1, r, notes.get(r["slug"], "")) for i, r in enumerate(ch_projects)]
         data.append({"range": f"'{ch}'!A1:{ncol}{len(rows) + 1}", "values": [PROJECT_HEADERS, *rows]})
     data.append({"range": f"'Schedule'!A1:I{len(schedule_rows) + 1}", "values": [SCHEDULE_HEADERS, *schedule_rows]})
+    data.append({"range": f"'Daily Tasks'!A1:J{len(task_rows) + 1}", "values": [TASK_HEADERS, *task_rows]})
     dash = _dashboard_values(len(CHANNELS))
-    data.append({"range": f"'Dashboard'!A1:J{len(dash)}", "values": dash})
+    data.append({"range": f"'Dashboard'!A1:L{len(dash)}", "values": dash})
     api.write_values(data)
 
     # 5) Formatting
     fmt: list[dict[str, Any]] = []
     fmt += _format_dashboard(new_ids["Dashboard"], len(CHANNELS))
+    fmt += _format_tasks_tab(new_ids["Daily Tasks"], len(task_rows))
     fmt += _format_schedule_tab(new_ids["Schedule"], len(schedule_rows))
     fmt += _format_project_tab(new_ids["All Projects"], tab_colors["All Projects"], len(all_rows))
     for ch in CHANNELS:
