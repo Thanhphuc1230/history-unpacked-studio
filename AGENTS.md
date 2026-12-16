@@ -160,6 +160,12 @@ Managed by `backend/pipeline/orchestrator.py` (`PipelineOrchestrator`), persiste
 31. **Vietnamese `vi_short_edutainment` Word-Count Floor, Non-Cliché Hook & Re-Run Image Cleanup (`#012`):**
     - Keep `vi_short_edutainment` scripts inside **`750–1050` words** (never `< 750` like `678` words) and open with a concrete sensory/paradox beat instead of generic cliché questions (`"Bạn nghĩ mình không...?"`) so Stage 2.5 `Hook` & `Pacing` score high cleanly.
     - Whenever re-running Stages `3–5` on an existing project, clear stale `src/image/` and `src/image_clean/` so leftover serials from the old script don't mix with the new timestamps in Stage 6.
+32. **FFmpeg `ffconcat` Mixed Image Format Guard (`build_video.py`, `#050`):**
+    - Mixing `.jpg` + `.webp` (or `.png`) in static `ffconcat` causes FFmpeg exit status `69` (`Invalid data found when processing input`) because `ffconcat` locks onto the first slide's decoder (`mjpeg`). `_normalize_mixed_concat_images` in `engine/build_video.py` automatically converts minority formats to the dominant format before writing `concat.txt`.
+33. **YouTube Channel Safety & Anti-Strike/Demonetization Guardrails (2D Channels):**
+    - **Anti-Inauthentic / Repetitious Content (`default_master_prompt.md`, `everyday_education_vi_master_prompt.md`, `step_script_qa.py`):** Every 2D episode MUST have a distinct cold-open hook, concrete real-world examples/evidence, and fresh transitions — never copy-paste cookie-cutter template filler across videos.
+    - **Metadata Stuffing & Clickbait Honesty (`step_audit_meta.py`):** Keep `hashtags` to **5–8** (hard cap `[:8]`, never `>10`), `tags` to **12–18** focused keywords (`<= 350–420` chars, no `#`, no celebrity/unrelated stuffing), and ensure titles never overpromise (`"Tất cả"`/`"Trọn bộ"` without exact counts) or mismatch the script.
+    - **Community Guidelines & Deterministic Safety Check (`check_youtube_policy_safety`):** Never include mental-illness/appearance slurs, graphic violence, 18+ innuendo, or unsafe medical/financial guarantees; keep general/adult audience (never mark 2D educational videos `"Made for Kids"`). Stage 9 runs `check_youtube_policy_safety()` deterministically and logs blockers/warnings in `youtube_audit.json`.
 
 ---
 

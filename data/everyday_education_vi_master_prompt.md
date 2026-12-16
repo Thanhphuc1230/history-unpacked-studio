@@ -99,6 +99,9 @@ Khi người dùng chọn một số, viết toàn bộ kịch bản lời tho�
 - **Giọng kể có cá tính:** Xưng hô linh hoạt (**"tôi" / "mình"** với **"bạn"**), có thể tự cà khịa chính mình, dựng các đoạn thoại siêu ngắn đời thường, dùng các câu bẻ lái bất ngờ (bait-and-switch) và bình luận bên lề tự nhiên (*"ờ nhờ..."*, *"nghe quen không?"*, *"tức là sủi đấy!"*).
 - **Nhịp điệu & Dấu câu cho giọng đọc:** Câu ngắn, tốc độ cuốn hút. Dùng dấu `?`, `!`, và `...` hợp lý để tạo điểm lên giọng, nhấn punchline và dừng nhịp gây cười.
 - **Cấu trúc:** Hook cực cuốn (tình huống đối thoại hoặc cú bẻ lái hài hước trong 4 dòng đầu) → Giới thiệu chủ đề dí dỏm → Triển khai từng ý/chiêu thức mạch lạc, mỗi ý gồm: **Tên khái niệm → Ví dụ bẻ lái hài hước hoặc tình huống đời thực Việt Nam → Giải thích bản chất ngắn gọn** → Đoạn kết chốt hạ gọn gàng, duyên dáng.
+- **An toàn Kênh YouTube (Chống tắt kiếm tiền & chống gậy):**
+  - *Chống lỗi Nội dung không xác thực / lặp lại (Inauthentic Content):* Mỗi tập phải có tình huống mở đầu, ví dụ đời thực và góc nhìn riêng biệt — không lặp lại cùng một khuôn câu chữ giữa các video.
+  - *Chống gậy Cộng đồng & Clickbait:* Kịch bản phải giải quyết đúng điều tiêu đề hứa (không giật tít sai sự thật, không hứa *"tất cả"* nếu chỉ liệt kê hữu hạn); tuyệt đối không dùng từ miệt thị tâm thần/ngoại hình, không khuyên chữa bệnh phản khoa học hay cam kết tài chính, không mô tả bạo lực máu me hay nội dung 18+. Giữ đối tượng khán giả phổ thông/người lớn (KHÔNG gắn "Dành cho trẻ em").
 
 **ĐỊNH DẠNG ĐẦU RA:**
 
@@ -227,8 +230,8 @@ Nếu người dùng trả lời `"yes"` (hoặc `"có"` / yêu cầu tạo meta
   - Mở đầu bằng 2–3 câu hook đồng điệu với mở bài kịch bản và gợi mở cú đảo góc nhìn chính.
   - Tiếp theo là một đoạn ngắn (3–4 câu) tóm tắt những gì người xem sẽ khám phá được, viết ở ngôi thứ 2 điềm tĩnh, gần gũi.
   - Thêm một dòng kêu gọi thích, bình luận và đăng ký kênh đúng giọng điệu của kênh.
-  - Kết thúc bằng một dòng gồm **15–25 hashtag tiếng Việt liên quan** (mỗi hashtag bắt đầu bằng `#`).
-- **Thẻ SEO Viral (Viral Video Tags):** **25–40 từ khóa SEO tiếng Việt** trên **một dòng duy nhất**, cách nhau bằng dấu phẩy. Kết hợp từ khóa rộng (`kiến thức thú vị, giáo dục hằng ngày, tâm lý học, khoa học thường thức, phát triển bản thân, giải thích đơn giản`) với các cụm từ khóa đuôi dài bám sát chủ đề video. Không dùng dấu `#` ở đây — chỉ dùng từ khóa cách nhau bằng dấu phẩy.
+  - Kết thúc bằng một dòng gồm **5–8 hashtag tiếng Việt sát chủ đề** (mỗi hashtag bắt đầu bằng `#`; tuyệt đối không vượt quá 10 hashtag để tránh lỗi spam nhồi nhét từ khóa).
+- **Thẻ SEO Viral (Viral Video Tags):** **12–18 từ khóa SEO tiếng Việt sát chủ đề** trên **một dòng duy nhất** (tổng dưới 350 ký tự), cách nhau bằng dấu phẩy. Kết hợp từ khóa rộng với các cụm từ khóa đuôi dài bám sát đúng nội dung video. Tuyệt đối không nhét tên người nổi tiếng hay từ khóa lạc đề, không dùng dấu `#`.
 
 **ĐỊNH DẠNG ĐẦU RA:**
 

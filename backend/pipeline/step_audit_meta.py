@@ -202,8 +202,8 @@ TASKS:
    - `recommended_title`: Best title from `viral_titles` (< 70 chars).
    - `thumbnail_texts`: Array of exactly 3 ultra-short mobile-readable ALL-CAPS text options for the Thumbnail (**strictly 1–3 words each**, crisp & punchy; {thumb_examples}).
    - `description`: Full SEO YouTube description opening with a curiosity question, 2–3 sentence summary, the real timestamp chapters above, and CTA. STRICT: 0 emojis / 0 icons (plain human text only — no 🧠🔥⏱️👍).
-   - `tags`: 25–35 comma-separated SEO keywords (no # symbols).
-   - `hashtags`: Array of 15–20 hashtags (each starting with `#`).
+   - `tags`: 12–18 tightly relevant SEO keywords (comma-separated, <= 350 chars, NO # symbols, NO unrelated trending/celebrity stuffing).
+   - `hashtags`: Array of 5–8 tightly relevant hashtags (each starting with `#`; NEVER exceed 10 to avoid Metadata Stuffing).
    - `pinned_comment`: Ultra-short, casual FIRST COMMENT to pin under the main YouTube video. STRICT: MUST be ONE short open-ended question (<= 16 words, ending with `?`) inviting viewers to share an experience or pick a choice — NEVER a statement, NEVER ask for likes/subscribes, 0 emojis / 0 icons (plain text only), NO AI clichés ("It blows my mind", "Makes you wonder", "Drop your thoughts", "Ai trong các bạn", "Hãy chia sẻ suy nghĩ").
    - `thumbnail_prompt`: {thumb_prompt_spec}
 
@@ -236,7 +236,7 @@ Return ONLY valid JSON:
         raw_titles = [title[:69]]
     raw_thumbs = [str(x).strip() for x in (data.get("thumbnail_texts") or []) if str(x).strip()][:3]
     raw_hashtags = [str(x).strip() for x in (data.get("hashtags") or []) if str(x).strip()]
-    norm_hashtags = [h if h.startswith("#") else f"#{h.lstrip('#')}" for h in raw_hashtags][:20]
+    norm_hashtags = [h if h.startswith("#") else f"#{h.lstrip('#')}" for h in raw_hashtags][:8]
 
     return (
         {
@@ -259,6 +259,46 @@ Return ONLY valid JSON:
         },
         used,
     )
+
+
+def check_youtube_policy_safety(title: str, script_text: str, seo_meta: dict[str, Any]) -> dict[str, Any]:
+    """Deterministic Python check for YouTube anti-strike, metadata-stuffing, and tone/policy safety."""
+    warnings: list[str] = []
+    blockers: list[str] = []
+    combined_meta = f"{title} {seo_meta.get('recommended_title', '')}".lower()
+    script_lower = (script_text or "").lower()
+
+    # 1. Metadata stuffing / Hashtag bloat
+    hashtags = seo_meta.get("hashtags") or []
+    if len(hashtags) > 10:
+        warnings.append(f"Hashtag bloat ({len(hashtags)} > 10) risks YouTube Metadata Stuffing; keep <= 8.")
+    tags_str = str(seo_meta.get("tags") or "")
+    if "#" in tags_str:
+        warnings.append("Tags field contains '#' symbols; keep tags as plain comma-separated keywords.")
+    if len(tags_str) > 420:
+        warnings.append(f"Tags string too long ({len(tags_str)} chars > 420); trim to 12-18 focused keywords.")
+
+    # 2. Overpromising / Clickbait honesty check
+    if any(tok in combined_meta for tok in ("tất cả", "trọn bộ", "100% thành công", "all tactics", "complete guide")) and not any(
+        tok in combined_meta for tok in ("7 ", "5 ", "6 ", "3 ", "những")
+    ):
+        warnings.append("Title uses broad overpromise ('Tất cả'/'Trọn bộ') without exact count — use concrete numbers to avoid misleading-clickbait flags.")
+
+    # 3. Slurs / Graphic violence / Unsafe medical or financial guarantees
+    unsafe_terms = (
+        "bị tâm thần", "đồ tâm thần", "khối u", "lò sát sinh", "ác ma",
+        "chữa khỏi 100%", "chữa dứt điểm ung thư", "làm giàu chắc chắn", "cam kết lãi",
+        "cures cancer", "guaranteed profit", "kill yourself",
+    )
+    hit_unsafe = [t for t in unsafe_terms if t in script_lower or t in combined_meta]
+    if hit_unsafe:
+        blockers.append(f"Unsafe/slur/misinfo phrasing detected: {', '.join(hit_unsafe)}")
+
+    return {
+        "passed": len(blockers) == 0,
+        "blockers": blockers,
+        "warnings": warnings,
+    }
 
 
 def run_youtube_auditor_and_seo(
@@ -503,8 +543,14 @@ def run_youtube_auditor_and_seo(
             lessons=groq_res["critical_flaws"][:3],
         )
 
+    policy_safety = check_youtube_policy_safety(title, script_text, seo_meta)
+    if not policy_safety["passed"] and log:
+        log(f"[Stage 9] Policy safety blockers: {'; '.join(policy_safety['blockers'])}")
+    elif policy_safety["warnings"] and log:
+        log(f"[Stage 9] Policy safety warnings: {'; '.join(policy_safety['warnings'])}")
+
     (out_dir / "youtube_audit.json").write_text(
-        json.dumps({"pacing": pacing, "ffprobe": ffprobe_meta, "audit": audit_result}, indent=2, ensure_ascii=False),
+        json.dumps({"pacing": pacing, "ffprobe": ffprobe_meta, "audit": audit_result, "policy_safety": policy_safety}, indent=2, ensure_ascii=False),
         encoding="utf-8",
     )
     (out_dir / "youtube_metadata.json").write_text(

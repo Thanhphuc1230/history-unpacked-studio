@@ -35,7 +35,7 @@ Evaluate the script below for the video title: "{title}".
 {lang_note}
 
 PENALTY-FIRST RULE:
-Before assigning scores, you MUST identify at least 3 specific retention-killing flaws in `script_flaws` (e.g., slow/generic intro, textbook phrasing, bloated >22-word sentences, missing TTS prosody cues `?`/`!`/`...`, weak payoff).
+Before assigning scores, you MUST identify at least 3 specific retention-killing or YouTube-policy flaws in `script_flaws` (e.g., slow/generic intro, textbook phrasing, bloated >22-word sentences, missing TTS prosody cues `?`/`!`/`...`, weak payoff, repetitive cookie-cutter phrasing risking Inauthentic Content, misleading clickbait promise vs script, mental-illness slurs, or unsafe medical/financial claims).
 
 SCORING (50 points total):
 1. `hook_score` (0–25): Evaluate the first 15 seconds (~45 words). Deduct heavily for greetings ("Xin chào", "Hey guys"), slow setup, or clichés.
@@ -101,7 +101,7 @@ ACTUAL WORD COUNT: {word_count} words
 
 SCORING (50 points total):
 1. `clarity_score` (0–25): Is the core idea crystal clear on first listen? Are metaphors concrete and easy to visualize?
-2. `structure_pacing_score` (0–25): Is the progression logical, concise, and aligned with the {min_w}–{max_w} word target? Deduct points if bloated, repetitive, or far outside target word count.
+2. `structure_pacing_score` (0–25): Is the progression logical, concise, and aligned with the {min_w}–{max_w} word target? Deduct points if bloated, repetitive (Inauthentic Content risk), overpromising vs title, or far outside target word count.
 
 SCRIPT:
 {script_text[:6000]}

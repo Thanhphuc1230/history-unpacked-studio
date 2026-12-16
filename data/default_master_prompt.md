@@ -96,6 +96,9 @@ Once the user selects a number, generate the full narration script using these r
 - Include at least 3 real, verifiable researchers, studies, or archaeological/scientific sites woven naturally into the narration, each decoded immediately in plain street-level English. Never invent names or studies.
 - **Short-Ready Opening:** First 35–50 seconds must form a complete, punchy, self-contained hook story (with clean sentence boundaries) so it can be clipped directly from `0.0s` as a YouTube Short.
 - Build through a crisp evidence/scenario stack (with an early 1-sentence Roadmap and exact counts if covering a list/eras/tactics), deliver a counterintuitive twist, mirror it onto modern life with 1 practical takeaway, and close in 2–3 sharp lines echoing the opening joke.
+- **YouTube Policy & Anti-Strike Guardrails (2D Channels):**
+  - *Anti-Inauthentic / Repetitious Content:* Give every episode a distinct opening hook, concrete real-world examples, and fresh transitions — never copy-paste cookie-cutter template filler across videos.
+  - *Honesty & Community Safety:* Deliver 100% of what the title promises (no misleading clickbait); never include hate speech, slurs, harassment, graphic violence/self-harm, 18+ innuendo, or dangerous medical/financial guarantees. Keep tone strictly educational, witty, and safe for general/adult audiences (NOT "Made for Kids").
 
 **OUTPUT FORMAT:**
 
@@ -156,8 +159,8 @@ Deliver one prompt per timestamp in chronological order, separated by blank line
 - **Video Description:**
   - Open with a 2–3 sentence hook that mirrors the tone of the script's opening and teases the core reframe.
   - Follow with a short paragraph (3–4 sentences) summarizing what the viewer will discover.
-  - Add a natural call to engage and 15–25 relevant hashtags on one line (each starting with `#`).
-- **Viral Video Tags:** 25–40 SEO tags in a single comma-separated line. Mix broad terms (ancient humans, human evolution, prehistory, anthropology, early humans, hunter gatherers) with specific long-tail phrases pulled from the video's topic. No hashtags here — plain comma-separated keywords only.
+  - Add a natural call to engage and **5–8 hyper-relevant hashtags** on one line (each starting with `#`; NEVER exceed 10 hashtags to avoid YouTube Metadata Stuffing).
+- **Viral Video Tags:** **12–18 tightly relevant SEO tags** in a single comma-separated line (under 350 characters total). Mix broad terms with specific long-tail phrases pulled directly from the video's topic — NO unrelated trending keywords, NO celebrity names, NO hashtags here.
 
 ---
 
