@@ -447,17 +447,41 @@ export const SettingsView: React.FC<Props> = ({ lang, settings, onSaved }) => {
             className="w-full px-3 py-2 text-xs font-mono rounded-md border border-line dark:border-graphite-line bg-paper dark:bg-graphite"
           />
         </div>
-        <label className="inline-flex items-center gap-2 text-xs text-ink dark:text-stone-200 cursor-pointer pt-1">
-          <input
-            type="checkbox"
-            checked={Boolean(form.subtle_motion)}
-            onChange={(e) => setForm({ ...form, subtle_motion: e.target.checked })}
-            className="rounded border-line accent-ink"
-          />
-          {activeLang === "vi"
-            ? "Bật Chuyển động nhẹ Ken Burns (zoom/pan 1.0 → 1.05) cho cảnh tĩnh ở Stage 7"
-            : "Enable Subtle Ken Burns Motion (1.0 → 1.05 zoom/pan) for static slides in Stage 7"}
-        </label>
+        <div className="space-y-2 pt-1">
+          <label className="flex items-center gap-2 text-xs text-ink dark:text-stone-200 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={Boolean(form.subtle_motion ?? true)}
+              onChange={(e) => setForm({ ...form, subtle_motion: e.target.checked })}
+              className="rounded border-line accent-ink"
+            />
+            {activeLang === "vi"
+              ? "Bật Chuyển động mượt Ken Burns (6 kiểu zoom/pan/pop 1.0 → 1.05) cho ảnh tĩnh ở Stage 7"
+              : "Enable Smooth Ken Burns Motion (6 zoom/pan/pop modes) for static slides in Stage 7"}
+          </label>
+          <label className="flex items-center gap-2 text-xs text-ink dark:text-stone-200 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={Boolean(form.video_transitions ?? true)}
+              onChange={(e) => setForm({ ...form, video_transitions: e.target.checked })}
+              className="rounded border-line accent-ink"
+            />
+            {activeLang === "vi"
+              ? "Bật Hiệu ứng chuyển cảnh FFmpeg xfade (trượt/quét/mờ 0.25s luân phiên)"
+              : "Enable FFmpeg xfade transitions (0.25s slide/wipe/fade)"}
+          </label>
+          <label className="flex items-center gap-2 text-xs text-ink dark:text-stone-200 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={Boolean(form.video_sfx ?? true)}
+              onChange={(e) => setForm({ ...form, video_sfx: e.target.checked })}
+              className="rounded border-line accent-ink"
+            />
+            {activeLang === "vi"
+              ? "Tự động chèn SFX chuyển cảnh (Whoosh / Pop nhẹ -22 dB)"
+              : "Auto-mix subtle transition SFX (Whoosh / Pop -22 dB)"}
+          </label>
+        </div>
       </div>
             </>
           )}

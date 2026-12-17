@@ -10,6 +10,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import wave
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
@@ -208,6 +209,37 @@ def validate_prompts_file(prompts_path: Path, slides: list[Slide]) -> None:
             print(f"Warning: {diffs} timestamp mismatch(es) between prompts and image filenames.", file=sys.stderr)
         else:
             print(f"Prompts verified: {len(prompt_times)} timestamps match images 100%.")
+
+
+def _normalize_mixed_concat_images(
+    timeline: list[tuple[Path, float]], work_dir: Path
+) -> list[tuple[Path, float]]:
+    """Ensure all slides in static ffconcat share one image codec/format to prevent FFmpeg exit 69."""
+    from collections import Counter
+    from PIL import Image
+    exts = Counter(p.suffix.lower() for p, _ in timeline)
+    if len(exts) <= 1:
+        return timeline
+    target_ext = exts.most_common(1)[0][0]
+    if target_ext not in {".webp", ".png", ".jpg", ".jpeg"}:
+        target_ext = ".png"
+    pil_fmt = "WEBP" if target_ext == ".webp" else ("JPEG" if target_ext in {".jpg", ".jpeg"} else "PNG")
+    norm_dir = work_dir / "norm_images"
+    norm_dir.mkdir(parents=True, exist_ok=True)
+    out: list[tuple[Path, float]] = []
+    converted = 0
+    for idx, (p, dur) in enumerate(timeline):
+        if p.suffix.lower() == target_ext:
+            out.append((p, dur))
+            continue
+        dst = norm_dir / f"{idx:04d}_{p.stem}{target_ext}"
+        with Image.open(p) as im:
+            im.convert("RGB").save(dst, format=pil_fmt, quality=95)
+        out.append((dst, dur))
+        converted += 1
+    if converted:
+        print(f"Normalized {converted} mixed-format slide(s) to {target_ext} for ffconcat compatibility.")
+    return out
 
 
 def write_concat_file(timeline: list[tuple[Path, float]], target: Path) -> None:
@@ -763,6 +795,115 @@ def build_encoder_args(encoder: str, fps: int, preset: str, crf: int, stillimage
     return ["-c:v", "libx264", *tune, "-preset", preset, "-crf", str(crf), *common]
 
 
+XFADE_EFFECTS = ("slideleft", "slideright", "wipeleft", "smoothup", "fade", "slidedown")
+
+
+def generate_sfx_track(
+    transition_times: list[float],
+    total_duration: float,
+    out_wav: Path,
+    sfx_db: float = -22.0,
+) -> Path | None:
+    """Synthesize subtle pop/whoosh transition SFX into a 48kHz WAV matching the timeline."""
+    if not transition_times or total_duration <= 0.5:
+        return None
+    import numpy as np
+
+    sr = 48000
+    n_total = int(round(total_duration * sr))
+    track = np.zeros(n_total, dtype=np.float32)
+
+    # Soft bubble pop (~75ms)
+    n_pop = int(0.075 * sr)
+    tp = np.arange(n_pop, dtype=np.float32) / sr
+    freq = 240.0 + 320.0 * (tp / 0.075)
+    pop_wave = np.sin(2.0 * np.pi * np.cumsum(freq) / sr) * np.exp(-tp * 42.0) * np.hanning(n_pop)
+
+    # Soft airy whoosh (~180ms)
+    n_whoosh = int(0.18 * sr)
+    rng = np.random.default_rng(42)
+    noise = rng.normal(0.0, 0.35, n_whoosh).astype(np.float32)
+    kernel = np.ones(24, dtype=np.float32) / 24.0
+    whoosh_wave = np.convolve(noise, kernel, mode="same") * np.hanning(n_whoosh)
+
+    gain = float(10.0 ** (sfx_db / 20.0))
+    last_t = -10.0
+    for idx, t in enumerate(transition_times):
+        if t < 0.3 or t > total_duration - 0.5 or (t - last_t) < 2.2:
+            continue
+        last_t = t
+        sfx = pop_wave if (idx % 2 == 0) else whoosh_wave
+        start = max(0, int(round((t - 0.03) * sr)))
+        end = min(n_total, start + len(sfx))
+        if end > start:
+            track[start:end] += sfx[: end - start] * gain
+
+    pcm16 = (np.clip(track, -0.95, 0.95) * 32767.0).astype("<i2")
+    with wave.open(str(out_wav), "wb") as wf:
+        wf.setnchannels(1)
+        wf.setsampwidth(2)
+        wf.setframerate(sr)
+        wf.writeframes(pcm16.tobytes())
+    return out_wav
+
+
+def _apply_xfade_chunks(
+    seg_paths: list[Path],
+    seg_durs: list[float],
+    work_dir: Path,
+    fps: int,
+    preset: str,
+    crf: int,
+    encoder: str,
+    transition_sec: float,
+    chunk_size: int = 8,
+) -> list[Path]:
+    """Combine segments in chunks with FFmpeg xfade transitions while keeping exact timing."""
+    if transition_sec <= 0 or len(seg_paths) <= 1:
+        return seg_paths
+
+    chunk_dir = work_dir / "xfade_chunks"
+    chunk_dir.mkdir(parents=True, exist_ok=True)
+    enc_args = build_encoder_args(encoder, fps, preset, crf, stillimage=False)
+
+    chunks: list[tuple[int, list[Path], list[float]]] = []
+    for start in range(0, len(seg_paths), chunk_size):
+        end = min(len(seg_paths), start + chunk_size)
+        chunks.append((len(chunks), seg_paths[start:end], seg_durs[start:end]))
+
+    def _run_chunk(item: tuple[int, list[Path], list[float]]) -> Path:
+        cidx, cpaths, cdurs = item
+        if len(cpaths) == 1:
+            return cpaths[0]
+        out_p = chunk_dir / f"chunk_{cidx:04d}.mp4"
+        cmd: list[str] = ["ffmpeg", "-y", "-v", "error"]
+        for cp in cpaths:
+            cmd.extend(["-i", str(cp)])
+        fc_parts: list[str] = []
+        cur_label = "[0:v]"
+        acc_dur = cdurs[0]
+        for j in range(1, len(cpaths)):
+            effect = XFADE_EFFECTS[(cidx * chunk_size + j - 1) % len(XFADE_EFFECTS)]
+            offset = max(0.0, acc_dur - transition_sec)
+            out_label = f"[vx{j}]" if j < len(cpaths) - 1 else "[vout]"
+            fc_parts.append(
+                f"{cur_label}[{j}:v]xfade=transition={effect}:duration={transition_sec:.3f}:offset={offset:.6f}{out_label}"
+            )
+            cur_label = out_label
+            acc_dur = offset + cdurs[j]
+        cmd.extend([
+            "-filter_complex", ";".join(fc_parts),
+            "-map", "[vout]",
+            "-pix_fmt", "yuv420p",
+            *enc_args, "-an", str(out_p),
+        ])
+        subprocess.run(cmd, check=True, stdin=subprocess.DEVNULL, creationflags=_NO_WINDOW)
+        return out_p
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        return list(pool.map(_run_chunk, chunks))
+
+
 def render_zoom_segments(
     timeline: list[tuple[Path, float]],
     work_dir: Path,
@@ -774,6 +915,7 @@ def render_zoom_segments(
     crf: int = 20,
     encoder: str = "libx264",
     zoom_mode: bool = True,
+    transition_sec: float = 0.0,
 ) -> Path:
     """Render each slide (still image or AI video clip) as a uniform MP4 segment in parallel."""
     seg_dir = work_dir / "zoom_segments"
@@ -837,26 +979,39 @@ def render_zoom_segments(
             return seg_path
 
         denom = max(1, frames - 1)
-        mode = i % 4
+        ease = f"(0.5-0.5*cos(PI*on/{denom}))"
+        zf = max(1.03, zoom_factor)
+        mode = i % 6
         if mode == 0:
-            # Slow zoom in
-            z_expr = f"1.0+({zoom_factor - 1.0:.6f})*on/{denom}"
+            # Smooth cosine zoom-in
+            z_expr = f"1.0+({zf - 1.0:.6f})*{ease}"
             x_expr = "iw/2-(iw/zoom/2)"
             y_expr = "ih/2-(ih/zoom/2)"
         elif mode == 1:
-            # Slow zoom out
-            z_expr = f"{zoom_factor:.6f}-({zoom_factor - 1.0:.6f})*on/{denom}"
+            # Smooth cosine zoom-out
+            z_expr = f"{zf:.6f}-({zf - 1.0:.6f})*{ease}"
             x_expr = "iw/2-(iw/zoom/2)"
             y_expr = "ih/2-(ih/zoom/2)"
         elif mode == 2:
-            # Subtle pan left-to-right
-            z_expr = f"{zoom_factor:.6f}"
-            x_expr = f"(iw-iw/zoom)*on/{denom}"
+            # Smooth pan left-to-right
+            z_expr = f"{zf:.6f}"
+            x_expr = f"(iw-iw/zoom)*{ease}"
             y_expr = "ih/2-(ih/zoom/2)"
+        elif mode == 3:
+            # Smooth pan right-to-left
+            z_expr = f"{zf:.6f}"
+            x_expr = f"(iw-iw/zoom)*(1-{ease})"
+            y_expr = "ih/2-(ih/zoom/2)"
+        elif mode == 4:
+            # Gentle diagonal drift (top-left -> bottom-right)
+            z_expr = f"{zf:.6f}"
+            x_expr = f"(iw-iw/zoom)*{ease}"
+            y_expr = f"(ih-ih/zoom)*{ease}"
         else:
-            # Subtle pan right-to-left
-            z_expr = f"{zoom_factor:.6f}"
-            x_expr = f"(iw-iw/zoom)*(1-on/{denom})"
+            # Crisp comic pop-in settle (first 0.35s) + gentle zoom-in
+            pop_f = max(4, min(denom, int(round(0.35 * fps))))
+            z_expr = f"if(lt(on,{pop_f}),{zf + 0.02:.6f}-({zf - 1.0 + 0.02:.6f})*on/{pop_f},1.0+({zf - 1.0:.6f})*(on-{pop_f})/max(1,{denom - pop_f}))"
+            x_expr = "iw/2-(iw/zoom/2)"
             y_expr = "ih/2-(ih/zoom/2)"
 
         vf = (
@@ -884,9 +1039,32 @@ def render_zoom_segments(
         return seg_path
 
     workers = min(4, os.cpu_count() or 2)
-    tasks = [(i, p, d) for i, (p, d) in enumerate(timeline)]
+    chunk_size = 8
+    tasks: list[tuple[int, Path, float]] = []
+    seg_durs: list[float] = []
+    for i, (p, d) in enumerate(timeline):
+        # Extend duration by transition_sec for segments that crossfade into the next clip in the same chunk
+        is_chunk_tail = (i % chunk_size == chunk_size - 1) or (i == len(timeline) - 1)
+        eff_dur = d + (transition_sec if (transition_sec > 0 and not is_chunk_tail and d > transition_sec + 0.1) else 0.0)
+        eff_frames = max(1, int(round(eff_dur * fps)))
+        seg_durs.append(eff_frames / fps)
+        tasks.append((i, p, eff_dur))
+
     with ThreadPoolExecutor(max_workers=workers) as pool:
         seg_paths = list(pool.map(render_one, tasks))
+
+    if transition_sec > 0 and len(seg_paths) > 1:
+        seg_paths = _apply_xfade_chunks(
+            seg_paths=seg_paths,
+            seg_durs=seg_durs,
+            work_dir=work_dir,
+            fps=fps,
+            preset=preset,
+            crf=crf,
+            encoder=encoder,
+            transition_sec=transition_sec,
+            chunk_size=chunk_size,
+        )
 
     concat_path = work_dir / "zoom_concat.txt"
     lines = ["ffconcat version 1.0"]
@@ -910,11 +1088,12 @@ def render_video(
     sub_size: int = 16,
     music_path: Path | None = None,
     music_db: float = -24.0,
+    sfx_path: Path | None = None,
     zoom_mode: bool = False,
     limit_seconds: float | None = None,
     encoder: str = "libx264",
 ) -> None:
-    """Invoke FFmpeg to render the final MP4 video with optional music mixing and loudness norm."""
+    """Invoke FFmpeg to render the final MP4 video with optional music/SFX mixing and loudness norm."""
     cmd: list[str] = [
         "ffmpeg",
         "-y",
@@ -927,7 +1106,16 @@ def render_video(
         "-i",
         str(audio_path),
     ]
+    extra_audio_inputs = 0
+    sfx_idx = None
+    music_idx = None
+    if sfx_path is not None:
+        sfx_idx = 2 + extra_audio_inputs
+        extra_audio_inputs += 1
+        cmd.extend(["-i", str(sfx_path)])
     if music_path is not None:
+        music_idx = 2 + extra_audio_inputs
+        extra_audio_inputs += 1
         cmd.extend(["-stream_loop", "-1", "-i", str(music_path)])
 
     if zoom_mode and hardsub_srt is None:
@@ -949,12 +1137,21 @@ def render_video(
         enc_args = build_encoder_args(encoder, fps, preset, crf, stillimage=stillimage)
         cmd.extend(["-map", "0:v", "-vf", vf, *enc_args])
 
-    if music_path is not None:
-        fade_out_start = max(0.0, total_duration - 3.0)
-        fc = (
-            f"[2:a]volume={music_db}dB,afade=t=in:st=0:d=2,afade=t=out:st={fade_out_start:.3f}:d=3[bg];"
-            f"[1:a][bg]amix=inputs=2:duration=first:dropout_transition=2:normalize=0[mixed]"
+    if sfx_idx is not None or music_idx is not None:
+        fc_parts: list[str] = []
+        mix_labels = ["[1:a]"]
+        if sfx_idx is not None:
+            mix_labels.append(f"[{sfx_idx}:a]")
+        if music_idx is not None:
+            fade_out_start = max(0.0, total_duration - 3.0)
+            fc_parts.append(
+                f"[{music_idx}:a]volume={music_db}dB,afade=t=in:st=0:d=2,afade=t=out:st={fade_out_start:.3f}:d=3[bg]"
+            )
+            mix_labels.append("[bg]")
+        fc_parts.append(
+            f"{''.join(mix_labels)}amix=inputs={len(mix_labels)}:duration=first:dropout_transition=2:normalize=0[mixed]"
         )
+        fc = ";".join(fc_parts)
         if loudness != 0:
             fc += f";[mixed]loudnorm=I={loudness}:TP=-1.5:LRA=11[aout]"
             cmd.extend(["-filter_complex", fc, "-map", "[aout]", "-ar", "48000"])
@@ -1027,6 +1224,10 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--snap-window", type=float, default=1.0, help="Max +-seconds window to snap cuts to pauses (default: 1.0).")
     parser.add_argument("--lint", action="store_true", help="Run short/duplicate/snap reports and exit without rendering.")
     parser.add_argument("--zoom", type=float, default=None, help="Slow zoompan factor (e.g. 1.06), alternates in/out.")
+    parser.add_argument("--transitions", action="store_true", help="Apply rotating FFmpeg xfade transitions between slides.")
+    parser.add_argument("--transition-sec", type=float, default=0.25, help="Transition duration in seconds (default: 0.25).")
+    parser.add_argument("--sfx", action="store_true", help="Mix subtle pop/whoosh sound effects at slide transitions.")
+    parser.add_argument("--sfx-db", type=float, default=-22.0, help="Transition SFX volume in dB (default: -22).")
     parser.add_argument("--music", type=Path, default=None, help="Optional background music/ambience audio file.")
     parser.add_argument("--music-db", type=float, default=-24.0, help="Background music volume in dB (default: -24).")
     parser.add_argument("--limit-seconds", type=float, default=None, help="Render only the first N seconds (for testing).")
@@ -1167,9 +1368,21 @@ def main(argv: list[str] | None = None) -> int:
 
         has_video_clips = any(p.suffix.lower() in VIDEO_EXTENSIONS for p, _ in render_timeline)
         zoom_mode = args.zoom is not None and args.zoom > 1.0
-        if zoom_mode or has_video_clips:
+        transition_sec = max(0.0, float(args.transition_sec)) if args.transitions else 0.0
+        sfx_path: Path | None = None
+        if args.sfx and len(render_timeline) > 1:
+            t_acc = 0.0
+            t_points: list[float] = []
+            for _, d in render_timeline[:-1]:
+                t_acc += d
+                t_points.append(t_acc)
+            sfx_path = generate_sfx_track(t_points, render_total_duration, work_dir / "sfx_track.wav", sfx_db=args.sfx_db)
+
+        if zoom_mode or has_video_clips or transition_sec > 0:
             if zoom_mode:
                 print(f"Warning: --zoom {args.zoom} enabled; per-slide zoompan rendering is significantly slower.")
+            if transition_sec > 0:
+                print(f"Transitions enabled: xfade ({transition_sec:.2f}s) across {len(render_timeline)} slides.")
             if has_video_clips:
                 vid_cnt = sum(1 for p, _ in render_timeline if p.suffix.lower() in VIDEO_EXTENSIONS)
                 print(f"Hybrid video mode: {vid_cnt}/{len(render_timeline)} scenes are AI video clips.")
@@ -1185,11 +1398,13 @@ def main(argv: list[str] | None = None) -> int:
                 crf=args.crf,
                 encoder=encoder,
                 zoom_mode=zoom_mode,
+                transition_sec=transition_sec,
             )
             zoom_mode = True
         else:
             concat_path = work_dir / "concat.txt"
-            write_concat_file(render_timeline, concat_path)
+            norm_timeline = _normalize_mixed_concat_images(render_timeline, work_dir)
+            write_concat_file(norm_timeline, concat_path)
 
         render_video(
             concat_file=concat_path,
@@ -1205,6 +1420,7 @@ def main(argv: list[str] | None = None) -> int:
             sub_size=args.sub_size,
             music_path=music_path,
             music_db=args.music_db,
+            sfx_path=sfx_path,
             zoom_mode=zoom_mode,
             limit_seconds=args.limit_seconds,
             encoder=encoder,

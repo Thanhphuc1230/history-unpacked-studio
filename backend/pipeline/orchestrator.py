@@ -574,6 +574,7 @@ class PipelineOrchestrator:
                 speaker_voices = None
                 eff_voice = state.voice_name
                 sc_file = src / "series_scenes.json"
+                sp_file = src / "speaker_voices.json"
                 if sc_file.exists() or getattr(state, "visual_style", "2d_doodle") == "3d_animation":
                     from backend.services.character_voices import get_character_voice_map
                     s_name = ""
@@ -589,6 +590,15 @@ class PipelineOrchestrator:
                     )
                     if speaker_voices.get("__narrator__"):
                         eff_voice = speaker_voices["__narrator__"]
+                elif sp_file.exists():
+                    try:
+                        sp_data = json.loads(sp_file.read_text(encoding="utf-8"))
+                        if isinstance(sp_data, dict) and sp_data:
+                            speaker_voices = {str(k): str(v) for k, v in sp_data.items() if k and v}
+                            if speaker_voices.get("__narrator__"):
+                                eff_voice = speaker_voices["__narrator__"]
+                    except Exception:
+                        speaker_voices = None
                 res = generate_voiceover(
                     script_files[0],
                     src / "voice.mp3",
@@ -751,6 +761,8 @@ class PipelineOrchestrator:
                     language=state.language,
                     subtle_motion=bool(settings.get("subtle_motion", True)),
                     zoom_factor=float(settings.get("zoom_factor", 1.05)),
+                    transitions=bool(settings.get("video_transitions", True)),
+                    sfx=bool(settings.get("video_sfx", True)),
                     log=log_fn,
                     on_progress=prog_fn,
                 )

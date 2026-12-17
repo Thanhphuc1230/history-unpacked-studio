@@ -288,6 +288,8 @@ def run_build_pipeline(
     language: str = "en",
     subtle_motion: bool = True,
     zoom_factor: float = 1.05,
+    transitions: bool = True,
+    sfx: bool = True,
     log: Callable[[str], None] | None = None,
     on_progress: Callable[[int, str], None] | None = None,
 ) -> dict[str, Any]:
@@ -393,7 +395,15 @@ def run_build_pipeline(
     if subtle_motion and zoom_factor > 1.0:
         build_args.extend(["--zoom", f"{zoom_factor:.2f}"])
         if log:
-            log(f"[Stage 7] Subtle Ken Burns Motion enabled (--zoom {zoom_factor:.2f}, alternating zoom & pan).")
+            log(f"[Stage 7] Subtle Ken Burns Motion enabled (--zoom {zoom_factor:.2f}, 6 eased zoom/pan/pop modes).")
+    if transitions:
+        build_args.extend(["--transitions", "--transition-sec", "0.25"])
+        if log:
+            log("[Stage 7] Smooth xfade transitions enabled (0.25s).")
+    if sfx:
+        build_args.extend(["--sfx", "--sfx-db", "-22.0"])
+        if log:
+            log("[Stage 7] Transition Pop/Whoosh SFX enabled (-22 dB).")
 
     build_rc, build_out = run_engine_script(BUILD_VIDEO_SCRIPT, build_args, log=log)
     if build_rc != 0:
@@ -428,5 +438,7 @@ def run_build_pipeline(
         "ffprobe": ffprobe_meta,
         "image_guard": image_guard,
         "subtle_motion": bool(subtle_motion and zoom_factor > 1.0),
+        "transitions": bool(transitions),
+        "sfx": bool(sfx),
         "gate2_summary": gate2_qa_out[-1200:] if gate2_qa_out else lint_out[-1200:],
     }

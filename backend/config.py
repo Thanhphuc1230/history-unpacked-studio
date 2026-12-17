@@ -85,8 +85,10 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     "openrouter_model": "openrouter/free",
     "openrouter_base_url": "https://openrouter.ai/api/v1",
     # Subtle Motion (Ken Burns) in Stage 7 (off by default for 5-10x faster 4-core rendering)
-    "subtle_motion": False,
+    "subtle_motion": True,
     "zoom_factor": 1.05,
+    "video_transitions": True,
+    "video_sfx": True,
     # YouTube Data API v3 Auto-Upload & Multi-Channel Accounts
     "youtube_client_id": "",
     "youtube_client_secret": "",

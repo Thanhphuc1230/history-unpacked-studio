@@ -1329,3 +1329,112 @@ def test_sheets_sync_collect_and_channel_mapping(tmp_path: Path):
     assert rows[0]["channel"] == "Daily Why"
     assert rows[0]["publish_time"] == "2026-12-20 19:00"
     assert rows[0]["main_id"] == "abc123"
+
+def test_build_video_transitions_sfx_and_motion(tmp_path: Path):
+    import wave
+    import numpy as np
+    from PIL import Image
+    from engine.build_video import main as build_main, probe_audio_duration
+
+    img_dir = tmp_path / "imgs"
+    img_dir.mkdir()
+    for idx, (ts, color) in enumerate((("0000", (245, 241, 230)), ("0002", (220, 235, 250)), ("0004", (250, 230, 210))), start=1):
+        Image.new("RGB", (640, 360), color).save(img_dir / f"{idx:03d}-[{ts}]_slide.png")
+
+    audio_path = tmp_path / "voice.wav"
+    sr = 48000
+    t = np.linspace(0, 6.0, int(sr * 6.0), endpoint=False, dtype=np.float32)
+    pcm = (0.15 * np.sin(2 * np.pi * 220 * t) * 32767).astype("<i2")
+    with wave.open(str(audio_path), "wb") as wf:
+        wf.setnchannels(1)
+        wf.setsampwidth(2)
+        wf.setframerate(sr)
+        wf.writeframes(pcm.tobytes())
+
+    out_mp4 = tmp_path / "out.mp4"
+    rc = build_main([
+        "--images", str(img_dir),
+        "--audio", str(audio_path),
+        "--output", str(out_mp4),
+        "--resolution", "640x360",
+        "--fps", "24",
+        "--preset", "ultrafast",
+        "--encoder", "libx264",
+        "--zoom", "1.05",
+        "--transitions",
+        "--transition-sec", "0.25",
+        "--sfx",
+        "--overwrite",
+    ])
+    assert rc == 0
+    assert out_mp4.is_file() and out_mp4.stat().st_size > 5000
+    dur = probe_audio_duration(out_mp4)
+    assert 5.5 <= dur <= 6.5
+
+
+def test_youtube_remixer_url_normalization_and_distinct_voices() -> None:
+    from backend.services.youtube_remixer import _pick_distinct_voice, normalize_youtube_url
+
+    assert normalize_youtube_url("https://youtu.be/yc4M935AcGU?si=abc") == "https://www.youtube.com/watch?v=yc4M935AcGU"
+    assert normalize_youtube_url("https://www.youtube.com/shorts/abc123XYZ") == "https://www.youtube.com/watch?v=abc123XYZ"
+    assert normalize_youtube_url("youtube.com/watch?v=xyz987&t=12s") == "https://www.youtube.com/watch?v=xyz987"
+
+    used: set[str] = set()
+    v1 = _pick_distinct_voice("vi", "male", "deep", used)
+    v2 = _pick_distinct_voice("vi", "male", "brisk", used)
+    v3 = _pick_distinct_voice("vi", "female", "warm", used)
+    assert len({v1, v2, v3}) == 3
+
+
+def test_youtube_remixer_analyze_multi_voice(monkeypatch) -> None:
+    import json
+    from backend.services import youtube_remixer
+
+    fake_payload = {
+        "source_summary": "Video giải thích tâm lý học dạng 2 nhân vật đối thoại.",
+        "detected_language": "vi",
+        "target_language": "vi",
+        "recommended_title": "ĐỪNG TIN Não Bạn Khi Nó Nói Điều Này!",
+        "visual_style": "2d_doodle",
+        "channel_profile": "vi_short_edutainment",
+        "voice_mode": "multi",
+        "voice_tone": "witty_fast",
+        "narrator_gender": "male",
+        "speakers": [
+            {"name": "Host", "role": "Narrator", "gender": "male", "style": "brisk"},
+            {"name": "Não", "role": "Character", "gender": "female", "style": "warm"},
+        ],
+        "visual_dna": "Cream paper background #F5F1E6, bold black ink stickman host with round glasses.",
+        "scene_notes": ["Host points at brain diagram", "Brain character smirks"],
+        "remixed_script": "[Host]: Bạn có biết?\n[Não]: Tôi chỉ đang bảo vệ bạn thôi!",
+    }
+
+    class _FakeResp:
+        text = json.dumps(fake_payload, ensure_ascii=False)
+
+    class _FakeModels:
+        def generate_content(self, **_kwargs):
+            return _FakeResp()
+
+    class _FakeSdkClient:
+        models = _FakeModels()
+
+    class _FakeGeminiClient:
+        def __init__(self, _key):
+            pass
+
+        def get_client(self, _key):
+            return _FakeSdkClient()
+
+    monkeypatch.setattr(youtube_remixer, "get_gemini_api_keys", lambda _cfg: ["fake-key"])
+    monkeypatch.setattr(youtube_remixer, "GeminiClient", _FakeGeminiClient)
+
+    res = youtube_remixer.analyze_and_remix_youtube_video(
+        "https://youtu.be/dQw4w9WgXcQ",
+        settings={"gemini_api_key": "fake-key"},
+    )
+    assert res["voice_mode"] == "multi"
+    assert res["tts_engine"] == "edge_tts_pro"
+    assert "Host" in res["speaker_voices"] and "Não" in res["speaker_voices"]
+    assert res["speaker_voices"]["Host"] != res["speaker_voices"]["Não"]
+    assert res["visual_dna"].startswith("Cream paper")

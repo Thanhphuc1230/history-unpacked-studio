@@ -324,6 +324,8 @@ export interface StudioSettings {
   openrouter_base_url?: string;
   subtle_motion?: boolean;
   zoom_factor?: number;
+  video_transitions?: boolean;
+  video_sfx?: boolean;
   youtube_client_id?: string;
   youtube_client_secret?: string;
   youtube_channels?: YouTubeChannelAccount[];
