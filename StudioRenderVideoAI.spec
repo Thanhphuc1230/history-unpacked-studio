@@ -5,6 +5,7 @@ extra_datas = [
     ('frontend/dist', 'frontend_dist'),
     ('engine', 'engine'),
     ('assets/app_icon.ico', 'assets'),
+    ('assets/bgm', 'assets/bgm'),
     ('data/default_master_prompt.md', 'data'),
     ('data/everyday_education_vi_master_prompt.md', 'data'),
     ('data/completed_topics.json', 'data'),

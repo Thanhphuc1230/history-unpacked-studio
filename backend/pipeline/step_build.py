@@ -9,7 +9,7 @@ import subprocess
 from pathlib import Path
 from typing import Any, Callable
 
-from backend.config import ENGINE_DIR, QA_DIR
+from backend.config import BUNDLE_ROOT, DATA_DIR, ENGINE_DIR, QA_DIR
 from backend.engine_runner import run_engine_script
 
 CLEAN_WATERMARKS_SCRIPT = ENGINE_DIR / "clean_watermarks.py"
@@ -281,6 +281,29 @@ def run_prebuild_image_guard(
     }
 
 
+def _resolve_auto_bgm(project_dir: Path, language: str) -> Path | None:
+    """Pick channel-appropriate BGM loop (user DATA_DIR/bgm overrides bundled assets/bgm)."""
+    state_path = project_dir / "pipeline_state.json"
+    visual_style = "2d_doodle"
+    if state_path.is_file():
+        try:
+            st = json.loads(state_path.read_text(encoding="utf-8"))
+            visual_style = str(st.get("visual_style") or "2d_doodle").lower()
+        except Exception:
+            pass
+    if visual_style == "3d_animation":
+        fname = "bgm_drama.wav"
+    elif (language or "en").lower() == "en":
+        fname = "bgm_epic.wav"
+    else:
+        fname = "bgm_curious.wav"
+    for base in (DATA_DIR / "bgm", BUNDLE_ROOT / "assets" / "bgm", Path(__file__).resolve().parents[2] / "assets" / "bgm"):
+        cand = base / fname
+        if cand.is_file():
+            return cand
+    return None
+
+
 def run_build_pipeline(
     project_dir: Path,
     slug: str,
@@ -290,6 +313,9 @@ def run_build_pipeline(
     zoom_factor: float = 1.05,
     transitions: bool = True,
     sfx: bool = True,
+    meme_sfx: bool = True,
+    auto_bgm: bool = True,
+    bgm_db: float = -26.0,
     log: Callable[[str], None] | None = None,
     on_progress: Callable[[int, str], None] | None = None,
 ) -> dict[str, Any]:
@@ -404,6 +430,15 @@ def run_build_pipeline(
         build_args.extend(["--sfx", "--sfx-db", "-22.0"])
         if log:
             log("[Stage 7] Transition Pop/Whoosh SFX enabled (-22 dB).")
+    if meme_sfx:
+        build_args.extend(["--meme-sfx"])
+        if log:
+            log("[Stage 7] Punchline Meme SFX enabled (boing/boom/ding).")
+    bgm_path = _resolve_auto_bgm(project_dir, language) if auto_bgm else None
+    if bgm_path is not None:
+        build_args.extend(["--music", str(bgm_path), "--music-db", f"{bgm_db:.1f}"])
+        if log:
+            log(f"[Stage 7] Auto BGM enabled: {bgm_path.name} ({bgm_db:.1f} dB).")
 
     build_rc, build_out = run_engine_script(BUILD_VIDEO_SCRIPT, build_args, log=log)
     if build_rc != 0:
@@ -440,5 +475,7 @@ def run_build_pipeline(
         "subtle_motion": bool(subtle_motion and zoom_factor > 1.0),
         "transitions": bool(transitions),
         "sfx": bool(sfx),
+        "meme_sfx": bool(meme_sfx),
+        "bgm": bgm_path.name if bgm_path else None,
         "gate2_summary": gate2_qa_out[-1200:] if gate2_qa_out else lint_out[-1200:],
     }

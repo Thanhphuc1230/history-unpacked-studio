@@ -798,14 +798,40 @@ def build_encoder_args(encoder: str, fps: int, preset: str, crf: int, stillimage
 XFADE_EFFECTS = ("slideleft", "slideright", "wipeleft", "smoothup", "fade", "slidedown")
 
 
+def _parse_meme_cue_times(script_path: Path | None) -> list[tuple[float, str]]:
+    """Detect comedic punchline timestamps from timestamped_script_*.txt."""
+    if script_path is None or not script_path.is_file():
+        return []
+    cues: list[tuple[float, str]] = []
+    pat = re.compile(r"^\[(\d{2}):(\d{2})\]\s*(.+)$")
+    strong_re = re.compile(
+        r"(\?!|!\?|toang|plot twist|spoiler|bất ngờ|giật mình|ối|ủa|khoan|shock|oops|wtf|nope|trap|boom)",
+        re.IGNORECASE,
+    )
+    for line in script_path.read_text(encoding="utf-8", errors="ignore").splitlines():
+        m = pat.match(line.strip())
+        if not m:
+            continue
+        sec = int(m.group(1)) * 60 + int(m.group(2))
+        txt = m.group(3).strip()
+        if strong_re.search(txt):
+            cues.append((float(sec), "boom" if re.search(r"toang|plot twist|trap|boom|shock|lừa", txt, re.I) else "boing"))
+        elif txt.endswith("!") and sec >= 3:
+            cues.append((float(sec), "ding"))
+    return cues
+
+
 def generate_sfx_track(
     transition_times: list[float],
     total_duration: float,
     out_wav: Path,
     sfx_db: float = -22.0,
+    script_path: Path | None = None,
+    meme_sfx: bool = False,
 ) -> Path | None:
-    """Synthesize subtle pop/whoosh transition SFX into a 48kHz WAV matching the timeline."""
-    if not transition_times or total_duration <= 0.5:
+    """Synthesize subtle pop/whoosh transition SFX and optional punchline meme SFX into a 48kHz WAV."""
+    meme_cues = _parse_meme_cue_times(script_path) if meme_sfx else []
+    if (not transition_times and not meme_cues) or total_duration <= 0.5:
         return None
     import numpy as np
 
@@ -837,6 +863,34 @@ def generate_sfx_track(
         end = min(n_total, start + len(sfx))
         if end > start:
             track[start:end] += sfx[: end - start] * gain
+
+    if meme_cues:
+        # Comedic boing (~240ms)
+        nb = int(0.24 * sr)
+        tb = np.arange(nb, dtype=np.float32) / sr
+        f_boing = 290.0 + 220.0 * np.sin(2 * np.pi * 16.0 * tb) * np.exp(-tb * 7.0)
+        boing_wave = np.sin(2.0 * np.pi * np.cumsum(f_boing) / sr) * np.exp(-tb * 8.0) * np.hanning(nb)
+        # Soft bass thump ("vine boom" style, ~320ms)
+        nm = int(0.32 * sr)
+        tm = np.arange(nm, dtype=np.float32) / sr
+        f_boom = 135.0 * np.exp(-tm * 7.5) + 46.0
+        boom_wave = np.sin(2.0 * np.pi * np.cumsum(f_boom) / sr) * np.exp(-tm * 7.0) * np.hanning(nm)
+        # Bright idea ding (~280ms)
+        nd = int(0.28 * sr)
+        td = np.arange(nd, dtype=np.float32) / sr
+        ding_wave = (0.7 * np.sin(2 * np.pi * 1046.5 * td) + 0.3 * np.sin(2 * np.pi * 1567.98 * td)) * np.exp(-td * 11.0) * np.hanning(nd)
+
+        meme_gain = float(10.0 ** ((sfx_db + 3.0) / 20.0))
+        last_meme_t = -20.0
+        for t, kind in meme_cues:
+            if t < 1.0 or t > total_duration - 0.8 or (t - last_meme_t) < 6.5:
+                continue
+            last_meme_t = t
+            wave_arr = boom_wave if kind == "boom" else (boing_wave if kind == "boing" else ding_wave)
+            start = max(0, int(round(t * sr)))
+            end = min(n_total, start + len(wave_arr))
+            if end > start:
+                track[start:end] += wave_arr[: end - start] * meme_gain
 
     pcm16 = (np.clip(track, -0.95, 0.95) * 32767.0).astype("<i2")
     with wave.open(str(out_wav), "wb") as wf:
@@ -1227,6 +1281,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--transitions", action="store_true", help="Apply rotating FFmpeg xfade transitions between slides.")
     parser.add_argument("--transition-sec", type=float, default=0.25, help="Transition duration in seconds (default: 0.25).")
     parser.add_argument("--sfx", action="store_true", help="Mix subtle pop/whoosh sound effects at slide transitions.")
+    parser.add_argument("--meme-sfx", action="store_true", help="Mix punchline meme SFX (boing/boom/ding) from --script cues.")
     parser.add_argument("--sfx-db", type=float, default=-22.0, help="Transition SFX volume in dB (default: -22).")
     parser.add_argument("--music", type=Path, default=None, help="Optional background music/ambience audio file.")
     parser.add_argument("--music-db", type=float, default=-24.0, help="Background music volume in dB (default: -24).")
@@ -1370,13 +1425,21 @@ def main(argv: list[str] | None = None) -> int:
         zoom_mode = args.zoom is not None and args.zoom > 1.0
         transition_sec = max(0.0, float(args.transition_sec)) if args.transitions else 0.0
         sfx_path: Path | None = None
-        if args.sfx and len(render_timeline) > 1:
+        if (args.sfx or args.meme_sfx) and len(render_timeline) > 0:
             t_acc = 0.0
             t_points: list[float] = []
-            for _, d in render_timeline[:-1]:
-                t_acc += d
-                t_points.append(t_acc)
-            sfx_path = generate_sfx_track(t_points, render_total_duration, work_dir / "sfx_track.wav", sfx_db=args.sfx_db)
+            if args.sfx:
+                for _, d in render_timeline[:-1]:
+                    t_acc += d
+                    t_points.append(t_acc)
+            sfx_path = generate_sfx_track(
+                t_points,
+                render_total_duration,
+                work_dir / "sfx_track.wav",
+                sfx_db=args.sfx_db,
+                script_path=args.script,
+                meme_sfx=bool(args.meme_sfx),
+            )
 
         if zoom_mode or has_video_clips or transition_sec > 0:
             if zoom_mode:

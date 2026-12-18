@@ -95,8 +95,10 @@ PROJECT_HEADERS = [
     "Bình luận ghim",
     "Ghi chú",
     "Cập nhật",
+    "Views (Gốc)",
+    "Views (Short)",
 ]
-PROJECT_WIDTHS = [60, 145, 95, 250, 380, 130, 135, 120, 120, 100, 100, 160, 110, 115, 120, 115, 125, 130, 100, 360, 300, 340, 300, 150]
+PROJECT_WIDTHS = [60, 145, 95, 250, 380, 130, 135, 120, 120, 100, 100, 160, 110, 115, 120, 115, 125, 130, 100, 360, 300, 340, 300, 150, 110, 115]
 PROJECT_BOOL_COLS = [12, 13, 14, 15, 16, 17, 18]  # 0-based
 PROJECT_STATUS_COL = 6
 PROJECT_NOTES_COL = 22
@@ -390,6 +392,8 @@ def collect_projects(projects_dir: Path) -> list[dict[str, Any]]:
                 "short_title": str(smeta.get("short_title") or ""),
                 "pinned_comment": str(meta.get("pinned_comment") or ""),
                 "updated_at": str(state.get("updated_at") or ""),
+                "main_views": main_rec.get("views", ""),
+                "short_views": short_rec.get("views", ""),
             }
         )
     return rows
@@ -428,6 +432,8 @@ def _project_row(idx: int, r: dict[str, Any], note: str) -> list[Any]:
         r["pinned_comment"],
         note,
         r["updated_at"],
+        r["main_views"],
+        r["short_views"],
     ]
 
 

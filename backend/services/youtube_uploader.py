@@ -685,3 +685,91 @@ def upload_video_to_youtube(
         "account_name": account["name"],
         "channel_title": tok.get("channel_title") or "",
     }
+
+
+def sync_all_youtube_stats(projects_dir: Path) -> dict[str, Any]:
+    """Fetch live viewCount/likeCount/privacyStatus for all uploaded videos into youtube_upload_result.json."""
+    from datetime import datetime, timezone
+
+    # Group video_ids by account_id
+    records_to_update: list[tuple[Path, dict[str, Any], str, str, str]] = []
+    by_account: dict[str, set[str]] = {}
+    for pdir in sorted(p for p in projects_dir.iterdir() if p.is_dir()):
+        rec_path = pdir / "out" / "youtube_upload_result.json"
+        if not rec_path.is_file():
+            continue
+        try:
+            rec = json.loads(rec_path.read_text(encoding="utf-8"))
+        except Exception:
+            continue
+        for kind in ("main", "short"):
+            item = rec.get(kind)
+            if not isinstance(item, dict):
+                continue
+            vid = str(item.get("video_id") or "").strip()
+            acc_id = str(item.get("account_id") or "").strip()
+            if vid:
+                records_to_update.append((rec_path, rec, kind, vid, acc_id))
+                by_account.setdefault(acc_id, set()).add(vid)
+
+    if not records_to_update:
+        return {"ok": True, "updated_videos": 0, "total_views": 0}
+
+    stats_by_vid: dict[str, dict[str, Any]] = {}
+    for acc_id, vids in by_account.items():
+        try:
+            account, _ = _resolve_account(acc_id or None)
+            cid = (account.get("client_id") or "").strip()
+            csec = (account.get("client_secret") or "").strip()
+            if not cid or not csec:
+                continue
+            token = _refresh_access_token(cid, csec, account["id"])
+        except Exception:
+            continue
+        vid_list = sorted(vids)
+        for start in range(0, len(vid_list), 45):
+            batch = vid_list[start : start + 45]
+            resp = httpx.get(
+                "https://www.googleapis.com/youtube/v3/videos",
+                params={"part": "statistics,status", "id": ",".join(batch)},
+                headers={"Authorization": f"Bearer {token}"},
+                timeout=30.0,
+            )
+            if resp.status_code >= 400:
+                continue
+            for item in resp.json().get("items") or []:
+                st = item.get("statistics") or {}
+                su = item.get("status") or {}
+                stats_by_vid[str(item.get("id") or "")] = {
+                    "views": int(st.get("viewCount") or 0),
+                    "likes": int(st.get("likeCount") or 0),
+                    "comments": int(st.get("commentCount") or 0),
+                    "privacy_status": str(su.get("privacyStatus") or ""),
+                    "publish_at": str(su.get("publishAt") or ""),
+                }
+
+    now_iso = datetime.now(timezone.utc).isoformat()
+    touched_files: dict[Path, dict[str, Any]] = {}
+    updated_count = 0
+    total_views = 0
+    for rec_path, rec, kind, vid, _ in records_to_update:
+        info = stats_by_vid.get(vid)
+        if not info:
+            continue
+        item = rec[kind]
+        item["views"] = info["views"]
+        item["likes"] = info["likes"]
+        item["comments"] = info["comments"]
+        if info["privacy_status"]:
+            item["privacy_status"] = info["privacy_status"]
+        if info["publish_at"]:
+            item["publish_at"] = info["publish_at"]
+        item["stats_updated_at"] = now_iso
+        touched_files[rec_path] = rec
+        updated_count += 1
+        total_views += info["views"]
+
+    for rec_path, rec in touched_files.items():
+        rec_path.write_text(json.dumps(rec, indent=2, ensure_ascii=False), encoding="utf-8")
+
+    return {"ok": True, "updated_videos": updated_count, "total_views": total_views}

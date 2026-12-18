@@ -52,6 +52,26 @@ export const api = {
       per_channel: Record<string, number>;
       synced_at: string;
     }>("/api/sheets/sync", { method: "POST" }),
+  syncYoutubeStats: () =>
+    req<{ ok: boolean; updated_videos: number; total_views: number }>(
+      "/api/youtube/sync-stats",
+      { method: "POST" }
+    ),
+  backupCleanupProjects: () =>
+    req<{ ok: boolean; backed_up_projects: number; cleaned_projects: number; freed_mb: number; backup_dir: string }>(
+      "/api/projects/backup-cleanup",
+      { method: "POST" }
+    ),
+  testCloudflare: (account_id: string, api_token: string) =>
+    req<{ ok: boolean; bytes: number; model: string }>("/api/settings/test-cloudflare", {
+      method: "POST",
+      body: JSON.stringify({ account_id, api_token }),
+    }),
+  fillMissingImagesAi: (slug: string) =>
+    req<{ filled: number; files: string[]; remaining_missing: number; missing_ranges: string }>(
+      `/api/projects/${slug}/images/fill-missing-ai`,
+      { method: "POST" }
+    ),
   openUrl: (url: string) =>
     req<{ ok: string; browser: string }>("/api/open-url", {
       method: "POST",
@@ -266,10 +286,35 @@ export const api = {
     tts_engine?: string;
     voice_name?: string;
     custom_script?: string;
+    speaker_voices?: Record<string, string>;
     pause_after_script?: boolean;
     generate_tiktok?: boolean;
     auto_run: boolean;
   }) => req<ProjectState>("/api/projects", { method: "POST", body: JSON.stringify(payload) }),
+  analyzeYouTubeRemix: (payload: {
+    youtube_url: string;
+    variation_note?: string;
+    target_language?: string;
+    target_duration_min?: number;
+  }) =>
+    req<{
+      youtube_url: string;
+      source_summary: string;
+      detected_language: string;
+      target_language: "vi" | "en";
+      recommended_title: string;
+      visual_style: "2d_doodle" | "3d_animation";
+      channel_profile: string;
+      voice_mode: "single" | "multi";
+      voice_tone: string;
+      tts_engine: string;
+      narrator_voice: string;
+      speaker_voices: Record<string, string>;
+      speakers: Array<{ name: string; role: string; gender: string; style: string; voice_id: string }>;
+      visual_dna: string;
+      scene_notes: string[];
+      remixed_script: string;
+    }>("/api/youtube-remix/analyze", { method: "POST", body: JSON.stringify(payload) }),
   getProject: (slug: string) =>
     req<{ state: ProjectState; artifacts: ProjectArtifacts }>(`/api/projects/${slug}`),
   runProject: (slug: string, opts: { from_step?: string; only_step?: string } = {}) =>

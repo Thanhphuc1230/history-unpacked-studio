@@ -481,6 +481,55 @@ export const SettingsView: React.FC<Props> = ({ lang, settings, onSaved }) => {
               ? "Tự động chèn SFX chuyển cảnh (Whoosh / Pop nhẹ -22 dB)"
               : "Auto-mix subtle transition SFX (Whoosh / Pop -22 dB)"}
           </label>
+          <label className="flex items-center gap-2 text-xs text-ink dark:text-stone-200 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={Boolean(form.video_meme_sfx ?? true)}
+              onChange={(e) => setForm({ ...form, video_meme_sfx: e.target.checked })}
+              className="rounded border-line accent-ink"
+            />
+            {activeLang === "vi"
+              ? "Tự động chèn Meme SFX đúng điểm nhấn punchline (boing / boom / ding)"
+              : "Auto-mix Punchline Meme SFX (boing / boom / ding)"}
+          </label>
+          <label className="flex items-center gap-2 text-xs text-ink dark:text-stone-200 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={Boolean(form.auto_bgm ?? true)}
+              onChange={(e) => setForm({ ...form, auto_bgm: e.target.checked })}
+              className="rounded border-line accent-ink"
+            />
+            {activeLang === "vi"
+              ? "Tự động ghép Nhạc nền nhẹ theo kênh (-26 dB dưới giọng đọc)"
+              : "Auto-mix channel-matched background music (-26 dB)"}
+          </label>
+        </div>
+        <div className="border-t border-line dark:border-graphite-line pt-3 space-y-2">
+          <label className="text-xs font-medium text-ink dark:text-stone-200">
+            {activeLang === "vi" ? "Thư mục Backup Google Drive (tuỳ chọn)" : "Google Drive Backup Folder (optional)"}
+          </label>
+          <div className="flex flex-wrap items-center gap-2">
+            <input
+              type="text"
+              value={form.backup_dir || ""}
+              onChange={(e) => setForm({ ...form, backup_dir: e.target.value })}
+              placeholder="G:\My Drive\StudioRenderBackup"
+              className="flex-1 min-w-[220px] px-3 py-1.5 text-xs font-mono rounded-md border border-line dark:border-graphite-line bg-paper dark:bg-graphite"
+            />
+            <button
+              type="button"
+              onClick={async () => {
+                await api.saveSettings({ backup_dir: form.backup_dir || "" });
+                const r = await api.backupCleanupProjects();
+                alert(
+                  `Đã backup ${r.backed_up_projects} dự án, dọn ${r.cleaned_projects} thư mục tạm (giải phóng ${r.freed_mb} MB).`
+                );
+              }}
+              className="px-3 py-1.5 rounded-md border border-line dark:border-graphite-line text-xs font-medium hover:bg-stone-50 dark:hover:bg-stone-800"
+            >
+              {activeLang === "vi" ? "Backup & Dọn file tạm" : "Backup & Cleanup Temp"}
+            </button>
+          </div>
         </div>
       </div>
             </>
@@ -1378,6 +1427,27 @@ export const SettingsView: React.FC<Props> = ({ lang, settings, onSaved }) => {
             {form.google_sheets_spreadsheet_id && (
               <button
                 type="button"
+                onClick={async () => {
+                  setYtErr("");
+                  setYtConnectingId("__stats__");
+                  try {
+                    const r = await api.syncYoutubeStats();
+                    setYtErr(`✓ Đã kéo thống kê ${r.updated_videos} video (${r.total_views} views) & đồng bộ Sheet.`);
+                  } catch (e: any) {
+                    setYtErr(e.message || "Sync YouTube stats failed");
+                  } finally {
+                    setYtConnectingId(null);
+                  }
+                }}
+                disabled={ytConnectingId === "__stats__"}
+                className="px-3 py-1.5 rounded-md border border-line dark:border-graphite-line text-xs hover:bg-stone-50 dark:hover:bg-stone-800 disabled:opacity-50"
+              >
+                {activeLang === "vi" ? "Kéo Views YouTube → Sheet" : "Pull YT Views → Sheet"}
+              </button>
+            )}
+            {form.google_sheets_spreadsheet_id && (
+              <button
+                type="button"
                 onClick={() =>
                   api.openUrl(
                     `https://docs.google.com/spreadsheets/d/${form.google_sheets_spreadsheet_id}/edit`
@@ -1389,6 +1459,61 @@ export const SettingsView: React.FC<Props> = ({ lang, settings, onSaved }) => {
               </button>
             )}
           </div>
+        </div>
+
+        {/* Cloudflare Workers AI (Free FLUX Fallback) */}
+        <div className="border-t border-line dark:border-graphite-line pt-4 space-y-2.5">
+          <div>
+            <div className="text-xs font-semibold text-ink dark:text-stone-100">
+              {activeLang === "vi"
+                ? "Cloudflare Workers AI — Vẽ bù ảnh thiếu 0đ (10,000 Neurons/ngày)"
+                : "Cloudflare Workers AI — Free Missing-Image Fallback"}
+            </div>
+            <p className="text-[11px] text-muted">
+              {activeLang === "vi"
+                ? "Dùng FLUX.1-schnell miễn phí để tự vẽ bù nhanh các slot ảnh thiếu ở Stage 6 không cần mở Chrome."
+                : "Uses free FLUX.1-schnell to auto-fill missing Stage 6 slots without opening Chrome."}
+            </p>
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            <input
+              type="text"
+              value={form.cloudflare_account_id || ""}
+              onChange={(e) => setForm({ ...form, cloudflare_account_id: e.target.value.trim() })}
+              placeholder="Cloudflare Account ID"
+              className="w-full px-2.5 py-1.5 text-xs font-mono rounded border border-line dark:border-graphite-line bg-paper dark:bg-graphite"
+            />
+            <input
+              type="password"
+              value={form.cloudflare_api_token || ""}
+              onChange={(e) => setForm({ ...form, cloudflare_api_token: e.target.value.trim() })}
+              placeholder="Cloudflare Workers AI API Token"
+              className="w-full px-2.5 py-1.5 text-xs font-mono rounded border border-line dark:border-graphite-line bg-paper dark:bg-graphite"
+            />
+          </div>
+          <button
+            type="button"
+            onClick={async () => {
+              setYtErr("");
+              setYtConnectingId("__cf__");
+              try {
+                await api.saveSettings({
+                  cloudflare_account_id: form.cloudflare_account_id || "",
+                  cloudflare_api_token: form.cloudflare_api_token || "",
+                });
+                const r = await api.testCloudflare(form.cloudflare_account_id || "", form.cloudflare_api_token || "");
+                setYtErr(`✓ Cloudflare FLUX kết nối OK (${r.bytes} bytes).`);
+              } catch (e: any) {
+                setYtErr(e.message || "Cloudflare test failed");
+              } finally {
+                setYtConnectingId(null);
+              }
+            }}
+            disabled={ytConnectingId === "__cf__"}
+            className="px-3 py-1.5 rounded-md border border-line dark:border-graphite-line text-xs hover:bg-stone-50 dark:hover:bg-stone-800 disabled:opacity-50"
+          >
+            {activeLang === "vi" ? "Lưu & Test Cloudflare AI" : "Save & Test Cloudflare AI"}
+          </button>
         </div>
       </div>
           )}

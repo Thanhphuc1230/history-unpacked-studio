@@ -89,6 +89,14 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     "zoom_factor": 1.05,
     "video_transitions": True,
     "video_sfx": True,
+    "video_meme_sfx": True,
+    "auto_bgm": True,
+    "bgm_db": -26.0,
+    # Cloudflare Workers AI (Free FLUX image fallback)
+    "cloudflare_account_id": "",
+    "cloudflare_api_token": "",
+    # Google Drive / Local Archive Backup
+    "backup_dir": "",
     # YouTube Data API v3 Auto-Upload & Multi-Channel Accounts
     "youtube_client_id": "",
     "youtube_client_secret": "",

@@ -1196,6 +1196,30 @@ export const ProjectWorkbench: React.FC<Props> = ({
                         <Download className="w-3.5 h-3.5" />
                         {lang === "vi" ? "Xuất file Prompt thiếu" : "Export Missing Prompts"}
                       </button>
+                      <button
+                        type="button"
+                        disabled={busyFlowAction}
+                        onClick={async () => {
+                          setBusyFlowAction(true);
+                          setFlowActionMsg("");
+                          try {
+                            const r = await api.fillMissingImagesAi(slug);
+                            setFlowActionMsg(
+                              lang === "vi"
+                                ? `Đã vẽ bù ${r.filled} ảnh bằng Cloudflare FLUX! Còn thiếu: ${r.remaining_missing}.`
+                                : `Generated ${r.filled} missing images via Cloudflare FLUX! Remaining: ${r.remaining_missing}.`
+                            );
+                            onRefresh();
+                          } catch (e: any) {
+                            setFlowActionMsg(e.message || "Cloudflare AI fill failed");
+                          } finally {
+                            setBusyFlowAction(false);
+                          }
+                        }}
+                        className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded border border-sky-400 dark:border-sky-700 bg-sky-50 dark:bg-sky-950/40 text-sky-900 dark:text-sky-200 font-medium hover:bg-sky-100 disabled:opacity-50"
+                      >
+                        {lang === "vi" ? "Vẽ bù AI (0đ)" : "AI Fill Missing (Free)"}
+                      </button>
                       <div className="inline-flex items-center gap-1">
                         <input
                           type="text"
@@ -1598,7 +1622,14 @@ export const ProjectWorkbench: React.FC<Props> = ({
                       />
                       <span>{lang === "vi" ? "Bình luận đầu" : "1st comment"}</span>
                     </label>
-                    <label className="inline-flex items-center gap-1.5 text-xs text-ink dark:text-stone-200 cursor-pointer">
+                    <label
+                      className="inline-flex items-center gap-1.5 text-xs text-ink dark:text-stone-200 cursor-pointer"
+                      title={
+                        lang === "vi"
+                          ? "Giới hạn YouTube API v3: không tắt được nút 'Hiển thị số người thích' trong YT Studio khi upload qua API — nếu muốn ẩn lượt thích, hãy bỏ tick trong YT Studio trước giờ công khai."
+                          : "YouTube API v3 limitation: API uploads cannot uncheck 'Show how many viewers like this video' in YT Studio — uncheck it in YT Studio before going public."
+                      }
+                    >
                       <input
                         type="checkbox"
                         checked={ytShowLikes}
@@ -1606,6 +1637,9 @@ export const ProjectWorkbench: React.FC<Props> = ({
                         className="rounded border-line accent-ink"
                       />
                       <span>{lang === "vi" ? "Hiện lượt thích" : "Show likes"}</span>
+                      <span className="text-[10px] text-amber-600 dark:text-amber-400">
+                        {lang === "vi" ? "(API không tắt được ở Studio)" : "(Studio toggle via YT)"}
+                      </span>
                     </label>
                   </div>
 

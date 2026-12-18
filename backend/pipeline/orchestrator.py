@@ -763,6 +763,9 @@ class PipelineOrchestrator:
                     zoom_factor=float(settings.get("zoom_factor", 1.05)),
                     transitions=bool(settings.get("video_transitions", True)),
                     sfx=bool(settings.get("video_sfx", True)),
+                    meme_sfx=bool(settings.get("video_meme_sfx", True)),
+                    auto_bgm=bool(settings.get("auto_bgm", True)),
+                    bgm_db=float(settings.get("bgm_db", -26.0)),
                     log=log_fn,
                     on_progress=prog_fn,
                 )

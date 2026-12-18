@@ -326,6 +326,12 @@ export interface StudioSettings {
   zoom_factor?: number;
   video_transitions?: boolean;
   video_sfx?: boolean;
+  video_meme_sfx?: boolean;
+  auto_bgm?: boolean;
+  bgm_db?: number;
+  cloudflare_account_id?: string;
+  cloudflare_api_token?: string;
+  backup_dir?: string;
   youtube_client_id?: string;
   youtube_client_secret?: string;
   youtube_channels?: YouTubeChannelAccount[];

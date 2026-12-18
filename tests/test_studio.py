@@ -1438,3 +1438,53 @@ def test_youtube_remixer_analyze_multi_voice(monkeypatch) -> None:
     assert "Host" in res["speaker_voices"] and "Não" in res["speaker_voices"]
     assert res["speaker_voices"]["Host"] != res["speaker_voices"]["Não"]
     assert res["visual_dna"].startswith("Cream paper")
+
+def test_auto_bgm_meme_sfx_and_archive_cleanup(tmp_path: Path):
+    import wave
+    import numpy as np
+    from PIL import Image
+    from backend.pipeline.step_build import _resolve_auto_bgm
+    from backend.services.project_archive import backup_and_cleanup_projects
+    from engine.build_video import main as build_main
+
+    # 1) BGM selection by language / style
+    pdir = tmp_path / "001-demo"
+    pdir.mkdir()
+    (pdir / "pipeline_state.json").write_text('{"slug":"001-demo","visual_style":"2d_doodle","project_status":"approved"}', encoding="utf-8")
+    bgm_vi = _resolve_auto_bgm(pdir, "vi")
+    bgm_en = _resolve_auto_bgm(pdir, "en")
+    assert bgm_vi is not None and bgm_vi.name == "bgm_curious.wav"
+    assert bgm_en is not None and bgm_en.name == "bgm_epic.wav"
+
+    # 2) Meme SFX + Auto BGM render
+    img_dir = tmp_path / "imgs"
+    img_dir.mkdir()
+    Image.new("RGB", (640, 360), (245, 241, 230)).save(img_dir / "001-[0000]_a.png")
+    Image.new("RGB", (640, 360), (230, 240, 250)).save(img_dir / "002-[0002]_b.png")
+    script_txt = tmp_path / "ts_script.txt"
+    script_txt.write_text("[00:00] Mở đầu bình thường.\n[00:02] Ơ kìa, toang thật rồi?!\n", encoding="utf-8")
+    audio_path = tmp_path / "voice.wav"
+    sr = 48000
+    t = np.linspace(0, 4.0, int(sr * 4.0), endpoint=False, dtype=np.float32)
+    with wave.open(str(audio_path), "wb") as wf:
+        wf.setnchannels(1); wf.setsampwidth(2); wf.setframerate(sr)
+        wf.writeframes((0.15 * np.sin(2 * np.pi * 220 * t) * 32767).astype("<i2").tobytes())
+
+    out_mp4 = tmp_path / "out.mp4"
+    rc = build_main([
+        "--images", str(img_dir), "--audio", str(audio_path), "--output", str(out_mp4),
+        "--script", str(script_txt), "--music", str(bgm_vi), "--music-db", "-26.0",
+        "--sfx", "--meme-sfx", "--resolution", "640x360", "--fps", "24", "--preset", "ultrafast", "--encoder", "libx264", "--overwrite",
+    ])
+    assert rc == 0 and out_mp4.is_file()
+
+    # 3) Archive + temp cleanup
+    (pdir / "out").mkdir()
+    (pdir / "out" / "output.mp4").write_bytes(b"mp4")
+    (pdir / "src" / "image_clean").mkdir(parents=True)
+    (pdir / "src" / "image_clean" / "tmp.png").write_bytes(b"x" * 2048)
+    bdir = tmp_path / "backup"
+    res = backup_and_cleanup_projects(tmp_path, backup_dir=str(bdir), only_approved=True)
+    assert res["backed_up_projects"] == 1 and res["cleaned_projects"] == 1
+    assert (bdir / "001-demo" / "out" / "output.mp4").is_file()
+    assert not (pdir / "src" / "image_clean").exists()

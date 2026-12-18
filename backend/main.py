@@ -38,6 +38,7 @@ from backend.models import (
     PIPELINE_STEPS,
     ApplyHookRequest,
     CreateProjectRequest,
+    YouTubeRemixAnalyzeRequest,
     GenerateTopicsRequest,
     ImportFlowImagesRequest,
     MergeSupplementRequest,
@@ -81,6 +82,13 @@ from backend.services.sheets_sync import (
     sync_projects_to_sheet,
     trigger_background_sync,
 )
+from backend.providers.cloudflare_images import (
+    CloudflareImageError,
+    fill_missing_images_cloudflare,
+    test_cloudflare_credentials,
+)
+from backend.services.project_archive import backup_and_cleanup_projects
+from backend.services.youtube_uploader import sync_all_youtube_stats
 from backend.services.series_importer import import_series_episodes
 from backend.services.series_studio import (
     AVAILABLE_CHARACTER_VOICES,
@@ -343,34 +351,16 @@ def api_flow_report_limit(payload: dict[str, Any]) -> dict[str, Any]:
     if err_detail:
         _append_flow_log("ERROR", "report-limit", f"slug={slug_val} prof={cur_prof}", err_detail)
         print(f"[flow/report-limit] slug={slug_val} err={err_detail}", flush=True)
-    # Never auto-switch Chrome profiles during video_3d (Edge Veo credits) — stop cleanly and surface error
-    if _flow_bridge_job.get("mode") == "video_3d" or any(
-        isinstance(p, dict) and p.get("kind") == "video_3d" for p in (_flow_bridge_job.get("prompts") or [])
-    ):
-        _flow_bridge_job["status"] = "paused_limit"
-        _flow_bridge_job["message"] = f"Video 3D Flow báo lỗi: {err_detail or 'Không thành công / limit'}"
-        return {"switched": False, "job": _flow_bridge_job}
+    # Auto-switching Google Chrome tabs/profiles on Flow limit is disabled:
+    # opening a fresh Flow tab triggers Google Flow's onboarding overlay and stalls.
     if isinstance(remaining, list) and remaining:
         _flow_bridge_job["prompts"] = remaining
-
-    s = load_settings()
-    accounts = [a for a in (s.get("flow_accounts") or []) if isinstance(a, dict) and a.get("enabled", True)]
-    next_acc = next((a for a in accounts if a.get("profile_dir") not in limited), None)
-    if not next_acc:
-        _flow_bridge_job["status"] = "paused_limit"
-        _flow_bridge_job["message"] = "Tất cả tài khoản Google Flow đã chạm limit. Hãy thêm profile khác hoặc đợi hồi quota."
-        return {"switched": False, "job": _flow_bridge_job}
-
-    _flow_bridge_job["active_profile"] = next_acc
-    _flow_bridge_job["status"] = "switching"
-    _flow_bridge_job["message"] = f"Profile '{cur_prof}' bị limit -> đang chuyển sang '{next_acc.get('name') or next_acc.get('profile_dir')}'..."
-    flow_url = str(s.get("flow_url") or "https://labs.google/fx/tools/flow")
-    open_url_in_browser_profile(
-        flow_url,
-        browser=str(next_acc.get("browser") or "chrome"),
-        profile_dir=str(next_acc.get("profile_dir") or "Default"),
+    _flow_bridge_job["status"] = "paused_limit"
+    _flow_bridge_job["message"] = (
+        f"Google Flow đã tạm dừng ({err_detail or 'chạm limit / lỗi'}). "
+        "Đã tắt tự động chuyển tab/profile — bạn có thể xử lý thủ công hoặc bấm Chạy lại."
     )
-    return {"switched": True, "next_profile": next_acc, "job": _flow_bridge_job}
+    return {"switched": False, "auto_switch_disabled": True, "job": _flow_bridge_job}
 
 
 @app.post("/api/flow/complete-job")
@@ -695,11 +685,37 @@ def api_create_project(req: CreateProjectRequest) -> dict[str, Any]:
         pause_after_script=req.pause_after_script,
         generate_tiktok=req.generate_tiktok,
     )
+    if req.speaker_voices:
+        clean_voices = {
+            str(k).strip(): str(v).strip()
+            for k, v in req.speaker_voices.items()
+            if str(k).strip() and str(v).strip()
+        }
+        if clean_voices:
+            sp_path = get_projects_dir() / state.slug / "src" / "speaker_voices.json"
+            sp_path.parent.mkdir(parents=True, exist_ok=True)
+            sp_path.write_text(json.dumps(clean_voices, ensure_ascii=False, indent=2), encoding="utf-8")
     if req.auto_run:
         start_stage = "script_qa" if has_custom_script else "script"
         state = orchestrator.start_pipeline(state.slug, from_step=start_stage)
     trigger_background_sync(get_projects_dir())
     return state.model_dump()
+
+
+@app.post("/api/youtube-remix/analyze")
+def api_youtube_remix_analyze(req: YouTubeRemixAnalyzeRequest) -> dict[str, Any]:
+    from backend.services.youtube_remixer import analyze_and_remix_youtube_video
+
+    try:
+        return analyze_and_remix_youtube_video(
+            req.youtube_url,
+            variation_note=req.variation_note,
+            target_language=req.target_language,
+            target_duration_min=req.target_duration_min,
+            settings=load_settings(),
+        )
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
 @app.post("/api/series/import")
@@ -885,6 +901,55 @@ def api_sheets_sync() -> dict[str, Any]:
     try:
         return sync_projects_to_sheet(get_projects_dir())
     except SheetsSyncError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except Exception as exc:  # noqa: BLE001
+        raise HTTPException(status_code=500, detail=str(exc)) from exc
+
+
+@app.post("/api/youtube/sync-stats")
+def api_youtube_sync_stats() -> dict[str, Any]:
+    try:
+        res = sync_all_youtube_stats(get_projects_dir())
+        trigger_background_sync(get_projects_dir())
+        return res
+    except Exception as exc:  # noqa: BLE001
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@app.post("/api/projects/backup-cleanup")
+def api_backup_cleanup_projects() -> dict[str, Any]:
+    try:
+        s = load_settings()
+        return backup_and_cleanup_projects(
+            get_projects_dir(),
+            backup_dir=str(s.get("backup_dir") or ""),
+            only_approved=True,
+        )
+    except Exception as exc:  # noqa: BLE001
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@app.post("/api/settings/test-cloudflare")
+def api_test_cloudflare(payload: dict[str, Any]) -> dict[str, Any]:
+    try:
+        return test_cloudflare_credentials(
+            str(payload.get("account_id") or ""),
+            str(payload.get("api_token") or ""),
+        )
+    except CloudflareImageError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@app.post("/api/projects/{slug}/images/fill-missing-ai")
+def api_fill_missing_images_ai(slug: str) -> dict[str, Any]:
+    try:
+        state = orchestrator.load_state(slug)
+        settings = load_settings()
+        pdir = orchestrator.project_dir(slug)
+        dl_root = Path(settings.get("flow_downloads_dir") or (Path.home() / "Downloads"))
+        dl_dir = dl_root / (state.flow_folder_name or slug)
+        return fill_missing_images_cloudflare(pdir, downloads_dir=dl_dir, settings=settings)
+    except CloudflareImageError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     except Exception as exc:  # noqa: BLE001
         raise HTTPException(status_code=500, detail=str(exc)) from exc
