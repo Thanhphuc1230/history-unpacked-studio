@@ -1045,15 +1045,16 @@ def test_flow_bridge_multi_profile_rotation(tmp_path: Path, monkeypatch):
     assert [p["serial"] for p in body["prompts"]] == [2, "THUMB01"]
     assert opened[-1][1] == "Profile 3"
 
-    # Simulate rate-limit on Profile 3 -> rotates to Profile 1
+    # Simulate rate-limit on Profile 3 -> auto-switch is disabled, pauses cleanly without opening a new tab
     r2 = client.post(
         "/api/flow/report-limit",
         json={"slug": "099-flow-test", "profile_dir": "Profile 3", "remaining_prompts": body["prompts"]},
     )
     assert r2.status_code == 200
-    assert r2.json()["switched"] is True
-    assert r2.json()["next_profile"]["profile_dir"] == "Profile 1"
-    assert opened[-1][1] == "Profile 1"
+    assert r2.json()["switched"] is False
+    assert r2.json()["auto_switch_disabled"] is True
+    assert r2.json()["job"]["status"] == "paused_limit"
+    assert len(opened) == 1
 
 
 def test_series_3d_studio_bible_voices_and_2d_isolation(tmp_path: Path, monkeypatch):
@@ -1488,3 +1489,33 @@ def test_auto_bgm_meme_sfx_and_archive_cleanup(tmp_path: Path):
     assert res["backed_up_projects"] == 1 and res["cleaned_projects"] == 1
     assert (bdir / "001-demo" / "out" / "output.mp4").is_file()
     assert not (pdir / "src" / "image_clean").exists()
+
+def test_cloudflare_parallel_in_app_image_generation(tmp_path: Path, monkeypatch):
+    from backend.providers.cloudflare_images import fill_missing_images_cloudflare
+
+    pdir = tmp_path / "001-cf-demo"
+    (pdir / "src").mkdir(parents=True)
+    prompts_txt = pdir / "src" / "image_prompts_001-cf-demo.txt"
+    prompts_txt.write_text(
+        "[00:00] scene 1 prompt\n[00:03] scene 2 prompt\n[THUMB01] thumb 1 prompt\n",
+        encoding="utf-8",
+    )
+
+    class _FakeResp:
+        status_code = 200
+        headers = {"content-type": "image/png"}
+        content = b"\x89PNG\r\n\x1a\n" + b"0" * 1024
+
+    monkeypatch.setattr("backend.providers.cloudflare_images.requests.post", lambda *a, **kw: _FakeResp())
+    res = fill_missing_images_cloudflare(
+        pdir,
+        settings={"cloudflare_account_id": "acc123", "cloudflare_api_token": "tok123"},
+        workers=4,
+        include_thumbnails=True,
+        slug="001-cf-demo",
+    )
+    assert res["filled"] == 3
+    assert res["remaining_missing"] == 0
+    assert (pdir / "src" / "image" / "001-[0000]_cf_flux.png").is_file()
+    assert (pdir / "src" / "image" / "002-[0003]_cf_flux.png").is_file()
+    assert (pdir / "src" / "thumbnails" / "THUMB01_cf_flux.png").is_file()

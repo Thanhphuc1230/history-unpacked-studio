@@ -85,6 +85,8 @@ from backend.services.sheets_sync import (
 from backend.providers.cloudflare_images import (
     CloudflareImageError,
     fill_missing_images_cloudflare,
+    get_in_app_image_job,
+    start_in_app_image_job,
     test_cloudflare_credentials,
 )
 from backend.services.project_archive import backup_and_cleanup_projects
@@ -948,11 +950,31 @@ def api_fill_missing_images_ai(slug: str) -> dict[str, Any]:
         pdir = orchestrator.project_dir(slug)
         dl_root = Path(settings.get("flow_downloads_dir") or (Path.home() / "Downloads"))
         dl_dir = dl_root / (state.flow_folder_name or slug)
-        return fill_missing_images_cloudflare(pdir, downloads_dir=dl_dir, settings=settings)
+        return fill_missing_images_cloudflare(pdir, downloads_dir=dl_dir, settings=settings, workers=8)
     except CloudflareImageError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     except Exception as exc:  # noqa: BLE001
         raise HTTPException(status_code=500, detail=str(exc)) from exc
+
+
+@app.post("/api/projects/{slug}/images/generate-in-app")
+def api_generate_images_in_app(slug: str) -> dict[str, Any]:
+    try:
+        state = orchestrator.load_state(slug)
+        settings = load_settings()
+        pdir = orchestrator.project_dir(slug)
+        dl_root = Path(settings.get("flow_downloads_dir") or (Path.home() / "Downloads"))
+        dl_dir = dl_root / (state.flow_folder_name or slug)
+        return start_in_app_image_job(slug, pdir, downloads_dir=dl_dir, settings=settings, include_thumbnails=True)
+    except CloudflareImageError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except Exception as exc:  # noqa: BLE001
+        raise HTTPException(status_code=500, detail=str(exc)) from exc
+
+
+@app.get("/api/projects/{slug}/images/generate-in-app-status")
+def api_generate_images_in_app_status(slug: str) -> dict[str, Any]:
+    return get_in_app_image_job(slug)
 
 
 @app.post("/api/projects/{slug}/pinned-comments/regenerate")

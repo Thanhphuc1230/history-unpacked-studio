@@ -137,7 +137,6 @@ export const ProjectWorkbench: React.FC<Props> = ({
   const [ytScheduleLocal, setYtScheduleLocal] = useState(() => getDefaultYouTubeSchedule(true));
   const [ytThumb, setYtThumb] = useState("");
   const [ytPostComment, setYtPostComment] = useState(true);
-  const [ytShowLikes, setYtShowLikes] = useState(false);
   const [ytUploading, setYtUploading] = useState(false);
   const [ytProgress, setYtProgress] = useState(0);
   const [ytProgressMsg, setYtProgressMsg] = useState("");
@@ -977,6 +976,40 @@ export const ProjectWorkbench: React.FC<Props> = ({
                 )}
                 <button
                   type="button"
+                  disabled={busyFlowAction}
+                  onClick={async () => {
+                    setBusyFlowAction(true);
+                    setFlowActionMsg("");
+                    try {
+                      const st0 = await api.startInAppImages(slug);
+                      setFlowActionMsg(st0.message);
+                      const poll = window.setInterval(async () => {
+                        try {
+                          const st = await api.getInAppImagesStatus(slug);
+                          setFlowActionMsg(st.message);
+                          onRefresh();
+                          if (st.status !== "running") {
+                            window.clearInterval(poll);
+                            setBusyFlowAction(false);
+                          }
+                        } catch {
+                          window.clearInterval(poll);
+                          setBusyFlowAction(false);
+                        }
+                      }, 1500);
+                    } catch (e: any) {
+                      setFlowActionMsg(e.message || "In-app generation failed");
+                      setBusyFlowAction(false);
+                    }
+                  }}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-emerald-600 text-white text-xs font-medium hover:bg-emerald-700 disabled:opacity-50"
+                  title="Tạo toàn bộ ảnh trực tiếp trong app (8 luồng song song qua Cloudflare FLUX 0đ, không cần Google Flow)"
+                >
+                  <ImageIcon className="w-3.5 h-3.5" />
+                  {lang === "vi" ? "Tạo ảnh trong App (8 luồng)" : "Generate In-App (8x)"}
+                </button>
+                <button
+                  type="button"
                   onClick={async () => {
                     const prof = flowProfiles.find((p) => p.profile_dir === selectedFlowProfile);
                     const res = await api.startFlowAuto(slug, {
@@ -1622,25 +1655,6 @@ export const ProjectWorkbench: React.FC<Props> = ({
                       />
                       <span>{lang === "vi" ? "Bình luận đầu" : "1st comment"}</span>
                     </label>
-                    <label
-                      className="inline-flex items-center gap-1.5 text-xs text-ink dark:text-stone-200 cursor-pointer"
-                      title={
-                        lang === "vi"
-                          ? "Giới hạn YouTube API v3: không tắt được nút 'Hiển thị số người thích' trong YT Studio khi upload qua API — nếu muốn ẩn lượt thích, hãy bỏ tick trong YT Studio trước giờ công khai."
-                          : "YouTube API v3 limitation: API uploads cannot uncheck 'Show how many viewers like this video' in YT Studio — uncheck it in YT Studio before going public."
-                      }
-                    >
-                      <input
-                        type="checkbox"
-                        checked={ytShowLikes}
-                        onChange={(e) => setYtShowLikes(e.target.checked)}
-                        className="rounded border-line accent-ink"
-                      />
-                      <span>{lang === "vi" ? "Hiện lượt thích" : "Show likes"}</span>
-                      <span className="text-[10px] text-amber-600 dark:text-amber-400">
-                        {lang === "vi" ? "(API không tắt được ở Studio)" : "(Studio toggle via YT)"}
-                      </span>
-                    </label>
                   </div>
 
                   <button
@@ -1672,7 +1686,7 @@ export const ProjectWorkbench: React.FC<Props> = ({
                           publish_at: publishAtIso,
                           thumbnail_filename: ytThumb || null,
                           post_first_comment: ytPostComment,
-                          public_stats_viewable: ytShowLikes,
+                          public_stats_viewable: false,
                         });
                         setYtProgress(st.progress || 5);
                         setYtProgressMsg(st.message || "");

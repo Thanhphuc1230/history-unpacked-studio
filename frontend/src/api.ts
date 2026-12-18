@@ -72,6 +72,15 @@ export const api = {
       `/api/projects/${slug}/images/fill-missing-ai`,
       { method: "POST" }
     ),
+  startInAppImages: (slug: string) =>
+    req<{ status: string; done: number; total: number; errors: number; message: string }>(
+      `/api/projects/${slug}/images/generate-in-app`,
+      { method: "POST" }
+    ),
+  getInAppImagesStatus: (slug: string) =>
+    req<{ status: string; done: number; total: number; errors: number; message: string }>(
+      `/api/projects/${slug}/images/generate-in-app-status`
+    ),
   openUrl: (url: string) =>
     req<{ ok: string; browser: string }>("/api/open-url", {
       method: "POST",
