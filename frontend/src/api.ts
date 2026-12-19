@@ -67,6 +67,15 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ account_id, api_token }),
     }),
+  getCloudflareStatus: () =>
+    req<{ accounts: { name: string; account_id: string; enabled: boolean; limited: boolean; cooldown_sec: number }[] }>(
+      "/api/cloudflare/status"
+    ),
+  resetCloudflareLimits: () =>
+    req<{ ok: boolean; accounts: { name: string; account_id: string; enabled: boolean; limited: boolean; cooldown_sec: number }[] }>(
+      "/api/cloudflare/reset-limits",
+      { method: "POST" }
+    ),
   fillMissingImagesAi: (slug: string) =>
     req<{ filled: number; files: string[]; remaining_missing: number; missing_ranges: string }>(
       `/api/projects/${slug}/images/fill-missing-ai`,

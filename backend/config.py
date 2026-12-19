@@ -53,6 +53,7 @@ QA_DIR = ENGINE_DIR / "qa"
 DEFAULT_MASTER_PROMPT_PATH = BUNDLE_ROOT / "data" / "default_master_prompt.md"
 EVERYDAY_EDUCATION_VI_PROMPT_PATH = BUNDLE_ROOT / "data" / "everyday_education_vi_master_prompt.md"
 CHINESE_DRAMA_3D_PROMPT_PATH = BUNDLE_ROOT / "data" / "chinese_drama_3d_master_prompt.md"
+CAPITAL_CHRONICLES_PROMPT_PATH = BUNDLE_ROOT / "data" / "capital_chronicles_master_prompt.md"
 DEFAULT_COMPLETED_TOPICS_PATH = BUNDLE_ROOT / "data" / "completed_topics.json"
 
 DATA_DIR = get_user_data_dir()
@@ -92,9 +93,10 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     "video_meme_sfx": True,
     "auto_bgm": True,
     "bgm_db": -26.0,
-    # Cloudflare Workers AI (Free FLUX image fallback)
+    # Cloudflare Workers AI (Free FLUX image pool with auto-switch on limit)
     "cloudflare_account_id": "",
     "cloudflare_api_token": "",
+    "cloudflare_accounts": [],  # [{"name": str, "account_id": str, "api_token": str, "enabled": true}]
     # Google Drive / Local Archive Backup
     "backup_dir": "",
     # YouTube Data API v3 Auto-Upload & Multi-Channel Accounts
@@ -299,6 +301,15 @@ def list_prompt_profiles() -> list[dict[str, str]]:
                 "content": CHINESE_DRAMA_3D_PROMPT_PATH.read_text(encoding="utf-8"),
             }
         )
+    if CAPITAL_CHRONICLES_PROMPT_PATH.exists():
+        profiles.append(
+            {
+                "id": "capital_chronicles_default",
+                "name": "Capital Chronicles — US Finance & Business History",
+                "path": str(CAPITAL_CHRONICLES_PROMPT_PATH),
+                "content": CAPITAL_CHRONICLES_PROMPT_PATH.read_text(encoding="utf-8"),
+            }
+        )
     for fp in sorted(PROFILES_DIR.glob("*.json")):
         try:
             data = json.loads(fp.read_text(encoding="utf-8"))
@@ -352,6 +363,20 @@ CHANNEL_PROFILES: dict[str, dict[str, Any]] = {
         "duration_label": "~60–90 giây",
         "on_screen_text_rule": "Tiếng Việt IN HOA cực ngắn (2–5 từ) cho cú lật hoặc tên nhân vật.",
         "description": "Series phim ngắn 3D Trung Quốc có khóa cứng ngoại hình nhân vật MetaHuman, phân vai giọng nói riêng từng nhân vật.",
+    },
+    "capital_chronicles": {
+        "id": "capital_chronicles",
+        "name": "Capital Chronicles",
+        "subtitle": "US Finance & Business History (~10–12 min · 1,750–2,150 words)",
+        "language": "en",
+        "master_prompt_id": "capital_chronicles_default",
+        "min_words": 1750,
+        "max_words": 2150,
+        "hard_floor": 1550,
+        "hard_ceiling": 2350,
+        "duration_label": "~10–12 min",
+        "on_screen_text_rule": "100% English ultra-short bold uppercase finance labels (1–3 words, dollar numbers).",
+        "description": "US finance, corporate collapses, billion-dollar mistakes, and tech disruption stories.",
     },
 }
 

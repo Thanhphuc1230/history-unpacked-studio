@@ -16,6 +16,7 @@ import {
   Trash2,
   Volume2,
   Youtube,
+  Zap,
 } from "lucide-react";
 import { api } from "../api";
 import { dict, type Lang } from "../i18n";
@@ -91,7 +92,15 @@ export const SettingsView: React.FC<Props> = ({ lang, settings, onSaved }) => {
   const [scanningProfiles, setScanningProfiles] = useState(false);
   const [dragProfileIdx, setDragProfileIdx] = useState<number | null>(null);
   const [dragOverIdx, setDragOverIdx] = useState<number | null>(null);
-  const [activeTab, setActiveTab] = useState<"general" | "ai" | "voice" | "youtube" | "flow" | "memory">("general");
+  const [activeTab, setActiveTab] = useState<"general" | "ai" | "voice" | "youtube" | "cloudflare" | "flow" | "memory">("general");
+  const [newCfName, setNewCfName] = useState("");
+  const [newCfAccountId, setNewCfAccountId] = useState("");
+  const [newCfToken, setNewCfToken] = useState("");
+  const [cfMsg, setCfMsg] = useState("");
+  const [cfBusy, setCfBusy] = useState<string | null>(null);
+  const [cfPoolStatus, setCfPoolStatus] = useState<
+    { name: string; account_id: string; enabled: boolean; limited: boolean; cooldown_sec: number }[]
+  >([]);
 
   const moveFlowAccount = async (fromIdx: number, toIdx: number) => {
     const list = [...(form.flow_accounts || [])];
@@ -126,6 +135,15 @@ export const SettingsView: React.FC<Props> = ({ lang, settings, onSaved }) => {
       setBreakoutText((m.breakout_examples || []).join("\n"));
     });
   }, [memProfile]);
+
+  useEffect(() => {
+    if (activeTab === "cloudflare") {
+      api
+        .getCloudflareStatus()
+        .then((st) => setCfPoolStatus(st.accounts || []))
+        .catch(() => {});
+    }
+  }, [activeTab]);
 
   const handleTestKey = async (
     provider: string,
@@ -195,7 +213,7 @@ export const SettingsView: React.FC<Props> = ({ lang, settings, onSaved }) => {
   };
 
   const navItems: {
-    id: "general" | "ai" | "voice" | "youtube" | "flow" | "memory";
+    id: "general" | "ai" | "voice" | "youtube" | "cloudflare" | "flow" | "memory";
     labelVi: string;
     labelEn: string;
     icon: React.ReactNode;
@@ -223,6 +241,12 @@ export const SettingsView: React.FC<Props> = ({ lang, settings, onSaved }) => {
       labelVi: "Kênh YouTube",
       labelEn: "YouTube Channels",
       icon: <Youtube className="w-4 h-4 shrink-0 text-red-500" />,
+    },
+    {
+      id: "cloudflare",
+      labelVi: "Cloudflare AI (0đ)",
+      labelEn: "Cloudflare AI Pool",
+      icon: <Zap className="w-4 h-4 shrink-0 text-amber-500" />,
     },
     {
       id: "flow",
@@ -1461,61 +1485,233 @@ export const SettingsView: React.FC<Props> = ({ lang, settings, onSaved }) => {
           </div>
         </div>
 
-        {/* Cloudflare Workers AI (Free FLUX Fallback) */}
-        <div className="border-t border-line dark:border-graphite-line pt-4 space-y-2.5">
-          <div>
-            <div className="text-xs font-semibold text-ink dark:text-stone-100">
-              {activeLang === "vi"
-                ? "Cloudflare Workers AI — Vẽ bù ảnh thiếu 0đ (10,000 Neurons/ngày)"
-                : "Cloudflare Workers AI — Free Missing-Image Fallback"}
-            </div>
-            <p className="text-[11px] text-muted">
-              {activeLang === "vi"
-                ? "Dùng FLUX.1-schnell miễn phí để tự vẽ bù nhanh các slot ảnh thiếu ở Stage 6 không cần mở Chrome."
-                : "Uses free FLUX.1-schnell to auto-fill missing Stage 6 slots without opening Chrome."}
-            </p>
-          </div>
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-            <input
-              type="text"
-              value={form.cloudflare_account_id || ""}
-              onChange={(e) => setForm({ ...form, cloudflare_account_id: e.target.value.trim() })}
-              placeholder="Cloudflare Account ID"
-              className="w-full px-2.5 py-1.5 text-xs font-mono rounded border border-line dark:border-graphite-line bg-paper dark:bg-graphite"
-            />
-            <input
-              type="password"
-              value={form.cloudflare_api_token || ""}
-              onChange={(e) => setForm({ ...form, cloudflare_api_token: e.target.value.trim() })}
-              placeholder="Cloudflare Workers AI API Token"
-              className="w-full px-2.5 py-1.5 text-xs font-mono rounded border border-line dark:border-graphite-line bg-paper dark:bg-graphite"
-            />
-          </div>
-          <button
-            type="button"
-            onClick={async () => {
-              setYtErr("");
-              setYtConnectingId("__cf__");
-              try {
-                await api.saveSettings({
-                  cloudflare_account_id: form.cloudflare_account_id || "",
-                  cloudflare_api_token: form.cloudflare_api_token || "",
-                });
-                const r = await api.testCloudflare(form.cloudflare_account_id || "", form.cloudflare_api_token || "");
-                setYtErr(`✓ Cloudflare FLUX kết nối OK (${r.bytes} bytes).`);
-              } catch (e: any) {
-                setYtErr(e.message || "Cloudflare test failed");
-              } finally {
-                setYtConnectingId(null);
-              }
-            }}
-            disabled={ytConnectingId === "__cf__"}
-            className="px-3 py-1.5 rounded-md border border-line dark:border-graphite-line text-xs hover:bg-stone-50 dark:hover:bg-stone-800 disabled:opacity-50"
-          >
-            {activeLang === "vi" ? "Lưu & Test Cloudflare AI" : "Save & Test Cloudflare AI"}
-          </button>
-        </div>
       </div>
+          )}
+
+          {activeTab === "cloudflare" && (
+            <div className="bg-surface dark:bg-graphite-surface border border-line dark:border-graphite-line rounded-lg p-5 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <div className="text-xs font-semibold uppercase tracking-wider text-muted">
+                    {activeLang === "vi"
+                      ? "Cloudflare Workers AI — Xoay vòng nhiều tài khoản FLUX (0đ)"
+                      : "Cloudflare Workers AI — Multi-Account FLUX Pool (Free)"}
+                  </div>
+                  <p className="text-[11px] text-muted mt-0.5">
+                    {activeLang === "vi"
+                      ? "Mỗi tài khoản miễn phí 10,000 Neurons/ngày (~100+ ảnh). Thêm nhiều tài khoản để tự động chuyển (switch) ngay khi chạm limit 429/quota."
+                      : "Each free account grants 10,000 Neurons/day (~100+ images). Add multiple accounts to auto-switch instantly on 429/quota limits."}
+                  </p>
+                </div>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      const st = await api.getCloudflareStatus();
+                      setCfPoolStatus(st.accounts || []);
+                    }}
+                    className="px-2.5 py-1 rounded border border-line dark:border-graphite-line text-[11px] hover:bg-stone-50 dark:hover:bg-stone-800"
+                  >
+                    {activeLang === "vi" ? "Làm mới trạng thái" : "Refresh Status"}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      const st = await api.resetCloudflareLimits();
+                      setCfPoolStatus(st.accounts || []);
+                      setCfMsg(activeLang === "vi" ? "✓ Đã reset trạng thái limit cho tất cả tài khoản." : "✓ Reset cooldown for all accounts.");
+                    }}
+                    className="px-2.5 py-1 rounded border border-amber-400/60 text-amber-700 dark:text-amber-300 text-[11px] hover:bg-amber-50 dark:hover:bg-amber-950/30"
+                  >
+                    {activeLang === "vi" ? "Reset Limit" : "Reset Limits"}
+                  </button>
+                </div>
+              </div>
+
+              {cfMsg && (
+                <div
+                  className={`text-xs px-3 py-2 rounded-md border ${
+                    cfMsg.startsWith("✓")
+                      ? "border-emerald-300 bg-emerald-50/70 dark:bg-emerald-950/30 text-emerald-800 dark:text-emerald-200"
+                      : "border-red-300 bg-red-50/70 dark:bg-red-950/30 text-red-800 dark:text-red-200"
+                  }`}
+                >
+                  {cfMsg}
+                </div>
+              )}
+
+              {/* Existing accounts list */}
+              <div className="space-y-2">
+                {(form.cloudflare_accounts || []).length === 0 ? (
+                  <div className="text-xs text-muted italic py-2">
+                    {activeLang === "vi"
+                      ? "Chưa có tài khoản Cloudflare nào. Hãy thêm tài khoản bên dưới để bật tự động tạo ảnh 8 luồng trong app."
+                      : "No Cloudflare accounts added yet. Add an account below to enable 8-thread in-app auto image generation."}
+                  </div>
+                ) : (
+                  (form.cloudflare_accounts || []).map((acc, idx) => {
+                    const st = cfPoolStatus.find((x) => x.account_id === acc.account_id);
+                    const isLimited = Boolean(st?.limited);
+                    return (
+                      <div
+                        key={acc.account_id || idx}
+                        className="flex flex-wrap items-center justify-between gap-2 p-2.5 rounded-md border border-line dark:border-graphite-line bg-paper dark:bg-graphite"
+                      >
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <input
+                            type="checkbox"
+                            checked={acc.enabled ?? true}
+                            onChange={(e) => {
+                              const next = [...(form.cloudflare_accounts || [])];
+                              next[idx] = { ...next[idx], enabled: e.target.checked };
+                              setForm({ ...form, cloudflare_accounts: next });
+                            }}
+                            className="rounded border-line accent-ink"
+                          />
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-2">
+                              <span className="text-xs font-medium text-ink dark:text-stone-100 truncate">
+                                {acc.name}
+                              </span>
+                              <span
+                                className={`text-[10px] px-1.5 py-0.5 rounded font-medium ${
+                                  isLimited
+                                    ? "bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300"
+                                    : "bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300"
+                                }`}
+                              >
+                                {isLimited
+                                  ? `Limit (${Math.ceil((st?.cooldown_sec || 0) / 60)}m)`
+                                  : activeLang === "vi"
+                                  ? "Sẵn sàng"
+                                  : "Ready"}
+                              </span>
+                            </div>
+                            <div className="text-[11px] font-mono text-muted truncate">
+                              {acc.account_id} · ••••••{acc.api_token.slice(-4)}
+                            </div>
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            disabled={cfBusy === acc.account_id}
+                            onClick={async () => {
+                              setCfMsg("");
+                              setCfBusy(acc.account_id);
+                              try {
+                                const r = await api.testCloudflare(acc.account_id, acc.api_token);
+                                setCfMsg(`✓ ${acc.name}: OK (${r.bytes} bytes)`);
+                              } catch (e: any) {
+                                setCfMsg(`${acc.name}: ${e.message || "Test failed"}`);
+                              } finally {
+                                setCfBusy(null);
+                              }
+                            }}
+                            className="px-2.5 py-1 rounded border border-line dark:border-graphite-line text-[11px] hover:bg-stone-50 dark:hover:bg-stone-800 disabled:opacity-50"
+                          >
+                            {cfBusy === acc.account_id ? "..." : "Test"}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const next = (form.cloudflare_accounts || []).filter((_, i) => i !== idx);
+                              setForm({ ...form, cloudflare_accounts: next });
+                            }}
+                            className="px-2 py-1 rounded border border-red-300/60 text-red-600 dark:text-red-400 text-[11px] hover:bg-red-50 dark:hover:bg-red-950/30"
+                          >
+                            {activeLang === "vi" ? "Xoá" : "Delete"}
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })
+                )}
+              </div>
+
+              {/* Add new account form */}
+              <div className="border-t border-line dark:border-graphite-line pt-4 space-y-2.5">
+                <div className="text-xs font-semibold text-ink dark:text-stone-100">
+                  {activeLang === "vi" ? "Thêm tài khoản Cloudflare mới" : "Add New Cloudflare Account"}
+                </div>
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5">
+                  <input
+                    type="text"
+                    value={newCfName}
+                    onChange={(e) => setNewCfName(e.target.value)}
+                    placeholder={activeLang === "vi" ? "Tên gợi nhớ (VD: CF Gmail 1)" : "Label (e.g. CF Account 1)"}
+                    className="w-full px-2.5 py-1.5 text-xs rounded border border-line dark:border-graphite-line bg-paper dark:bg-graphite"
+                  />
+                  <input
+                    type="text"
+                    value={newCfAccountId}
+                    onChange={(e) => setNewCfAccountId(e.target.value.trim())}
+                    placeholder="Cloudflare Account ID"
+                    className="w-full px-2.5 py-1.5 text-xs font-mono rounded border border-line dark:border-graphite-line bg-paper dark:bg-graphite"
+                  />
+                  <input
+                    type="password"
+                    value={newCfToken}
+                    onChange={(e) => setNewCfToken(e.target.value.trim())}
+                    placeholder="Workers AI API Token"
+                    className="w-full px-2.5 py-1.5 text-xs font-mono rounded border border-line dark:border-graphite-line bg-paper dark:bg-graphite"
+                  />
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={!newCfAccountId.trim() || !newCfToken.trim() || cfBusy === "__add__"}
+                    onClick={async () => {
+                      setCfMsg("");
+                      setCfBusy("__add__");
+                      try {
+                        const existing = form.cloudflare_accounts || [];
+                        if (existing.some((x) => x.account_id === newCfAccountId.trim())) {
+                          setCfMsg(activeLang === "vi" ? "Account ID này đã tồn tại trong danh sách." : "Account ID already exists.");
+                          return;
+                        }
+                        const r = await api.testCloudflare(newCfAccountId.trim(), newCfToken.trim());
+                        const added = {
+                          name: newCfName.trim() || `Cloudflare #${existing.length + 1}`,
+                          account_id: newCfAccountId.trim(),
+                          api_token: newCfToken.trim(),
+                          enabled: true,
+                        };
+                        const next = [...existing, added];
+                        setForm({ ...form, cloudflare_accounts: next });
+                        await api.saveSettings({ cloudflare_accounts: next });
+                        setNewCfName("");
+                        setNewCfAccountId("");
+                        setNewCfToken("");
+                        setCfMsg(`✓ Đã test (${r.bytes} bytes) & lưu tài khoản '${added.name}'!`);
+                        const st = await api.getCloudflareStatus();
+                        setCfPoolStatus(st.accounts || []);
+                      } catch (e: any) {
+                        setCfMsg(e.message || "Không kết nối được Cloudflare AI");
+                      } finally {
+                        setCfBusy(null);
+                      }
+                    }}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-md bg-amber-600 text-white text-xs font-medium hover:bg-amber-700 disabled:opacity-50"
+                  >
+                    {cfBusy === "__add__" && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                    {activeLang === "vi" ? "Test & Thêm tài khoản" : "Test & Add Account"}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      await api.saveSettings({ cloudflare_accounts: form.cloudflare_accounts || [] });
+                      setCfMsg(activeLang === "vi" ? "✓ Đã lưu danh sách tài khoản Cloudflare." : "✓ Saved Cloudflare accounts.");
+                      const st = await api.getCloudflareStatus();
+                      setCfPoolStatus(st.accounts || []);
+                    }}
+                    className="px-3.5 py-1.5 rounded-md border border-line dark:border-graphite-line text-xs font-medium hover:bg-stone-50 dark:hover:bg-stone-800"
+                  >
+                    {activeLang === "vi" ? "Lưu danh sách" : "Save List"}
+                  </button>
+                </div>
+              </div>
+            </div>
           )}
 
           {activeTab === "flow" && (

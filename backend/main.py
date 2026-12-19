@@ -85,7 +85,9 @@ from backend.services.sheets_sync import (
 from backend.providers.cloudflare_images import (
     CloudflareImageError,
     fill_missing_images_cloudflare,
+    get_cloudflare_pool_status,
     get_in_app_image_job,
+    reset_cloudflare_limits,
     start_in_app_image_job,
     test_cloudflare_credentials,
 )
@@ -940,6 +942,17 @@ def api_test_cloudflare(payload: dict[str, Any]) -> dict[str, Any]:
         )
     except CloudflareImageError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@app.get("/api/cloudflare/status")
+def api_cloudflare_status() -> dict[str, Any]:
+    return {"accounts": get_cloudflare_pool_status(load_settings())}
+
+
+@app.post("/api/cloudflare/reset-limits")
+def api_cloudflare_reset_limits() -> dict[str, Any]:
+    reset_cloudflare_limits()
+    return {"ok": True, "accounts": get_cloudflare_pool_status(load_settings())}
 
 
 @app.post("/api/projects/{slug}/images/fill-missing-ai")

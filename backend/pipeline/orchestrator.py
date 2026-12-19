@@ -692,17 +692,15 @@ class PipelineOrchestrator:
                     return (ready, len(imgs), info)
 
                 is_ready, cur_cnt, miss_info = _check_ready()
-                # Auto-generate images in-app via Cloudflare Workers AI (8 threads) when credentials are configured
-                cf_acc = str(settings.get("cloudflare_account_id") or "").strip()
-                cf_tok = str(settings.get("cloudflare_api_token") or "").strip()
-                if not is_ready and prompts_path and cf_acc and cf_tok:
-                    try:
-                        from backend.providers.cloudflare_images import fill_missing_images_cloudflare
+                # Auto-generate images in-app via Cloudflare Workers AI pool (8 threads) when accounts are configured
+                from backend.providers.cloudflare_images import fill_missing_images_cloudflare, has_cloudflare_account
 
+                if not is_ready and prompts_path and has_cloudflare_account(settings):
+                    try:
                         log_fn(
-                            f"[Stage 6] Cloudflare Workers AI configured — auto-generating missing images in-app (8 threads)..."
+                            "[Stage 6] Cloudflare Workers AI pool configured — auto-generating missing images in-app (8 threads)..."
                         )
-                        st.message = "Auto-generating images in-app (Cloudflare FLUX 8 threads)..."
+                        st.message = "Auto-generating images in-app (Cloudflare FLUX pool)..."
                         self.save_state(state)
                         cf_res = fill_missing_images_cloudflare(
                             pdir,
@@ -720,10 +718,10 @@ class PipelineOrchestrator:
                         is_ready, cur_cnt, miss_info = _check_ready()
                     except Exception as cf_exc:  # noqa: BLE001
                         log_fn(f"[Stage 6] [WARN] Cloudflare auto-generation failed ({cf_exc}); falling back to Google Flow watch.")
-                elif not is_ready and (not cf_acc or not cf_tok):
+                elif not is_ready and not has_cloudflare_account(settings):
                     log_fn(
-                        "[Stage 6] In-app AI image generation skipped: Cloudflare Account ID / API Token not configured "
-                        "(Settings → Kênh YouTube → Cloudflare Workers AI). Waiting for Google Flow (h2dev_flow)..."
+                        "[Stage 6] In-app AI image generation skipped: no Cloudflare AI accounts configured "
+                        "(Settings → Cloudflare AI). Waiting for Google Flow (h2dev_flow)..."
                     )
 
                 if is_ready:

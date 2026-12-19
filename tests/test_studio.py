@@ -1550,3 +1550,42 @@ def test_orchestrator_stage6_auto_calls_cloudflare(tmp_path: Path, monkeypatch):
     o._execute_step(st, "images", pdir, {"cloudflare_account_id": "acc", "cloudflare_api_token": "tok"}, threading.Event())
     assert called["count"] == 1
     assert st.steps["images"].status == StepStatus.PASSED
+
+def test_cloudflare_multi_account_failover_on_429(monkeypatch):
+    from backend.providers.cloudflare_images import (
+        generate_cloudflare_image_with_pool,
+        get_cloudflare_pool_status,
+        reset_cloudflare_limits,
+    )
+
+    reset_cloudflare_limits()
+    calls = []
+
+    class _FakeResp:
+        def __init__(self, status_code, content=b"", text=""):
+            self.status_code = status_code
+            self.headers = {"content-type": "image/png"}
+            self.content = content
+            self.text = text
+
+    def _fake_post(url, **kw):
+        calls.append(url)
+        if "/acc1/" in url:
+            return _FakeResp(429, text="Daily neuron limit exceeded")
+        return _FakeResp(200, content=b"\x89PNG" + b"1" * 1024)
+
+    monkeypatch.setattr("backend.providers.cloudflare_images.requests.post", _fake_post)
+    settings = {
+        "cloudflare_accounts": [
+            {"name": "CF 1", "account_id": "acc1", "api_token": "tok1", "enabled": True},
+            {"name": "CF 2", "account_id": "acc2", "api_token": "tok2", "enabled": True},
+        ]
+    }
+    img = generate_cloudflare_image_with_pool("test prompt", settings=settings)
+    assert img.startswith(b"\x89PNG")
+    assert any("/acc1/" in u for u in calls)
+    assert any("/acc2/" in u for u in calls)
+    st = {x["account_id"]: x for x in get_cloudflare_pool_status(settings)}
+    assert st["acc1"]["limited"] is True
+    assert st["acc2"]["limited"] is False
+    reset_cloudflare_limits()

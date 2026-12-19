@@ -303,6 +303,13 @@ export interface FlowAccountProfile {
   enabled?: boolean;
 }
 
+export interface CloudflareAccount {
+  name: string;
+  account_id: string;
+  api_token: string;
+  enabled?: boolean;
+}
+
 export interface StudioSettings {
   ai_provider: "gemini" | "openai_compat" | "anthropic" | "cli_agent";
   gemini_api_key: string;
@@ -331,6 +338,7 @@ export interface StudioSettings {
   bgm_db?: number;
   cloudflare_account_id?: string;
   cloudflare_api_token?: string;
+  cloudflare_accounts?: CloudflareAccount[];
   backup_dir?: string;
   youtube_client_id?: string;
   youtube_client_secret?: string;

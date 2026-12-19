@@ -1,9 +1,11 @@
-"""Cloudflare Workers AI (FLUX.1-schnell) parallel in-app image generation.
+"""Cloudflare Workers AI (FLUX.1-schnell) multi-account parallel in-app image generation.
 
-Supports both:
+Supports:
+- Multiple Cloudflare accounts with automatic round-robin & instant failover/switch on 429 / quota / neurons limit
+- Backward compatibility with legacy single cloudflare_account_id / cloudflare_api_token fields
 - Generating ALL Stage 6 scene + thumbnail images in parallel (8 threads, no browser/Google Flow)
 - Auto-filling only missing slots
-Uses Cloudflare's 10,000 free Neurons/day tier (~100+ 16:9 images/day at 0 VND, zero watermark).
+Uses Cloudflare's 10,000 free Neurons/day per account (~100+ 16:9 images/day each at 0 VND, zero watermark).
 """
 
 from __future__ import annotations
@@ -25,9 +27,111 @@ CF_FLUX_MODEL = "@cf/black-forest-labs/flux-1-schnell"
 _JOBS: dict[str, dict[str, Any]] = {}
 _JOBS_LOCK = threading.Lock()
 
+_POOL_LOCK = threading.Lock()
+_POOL_CURSOR = 0
+_LIMITED_UNTIL: dict[str, float] = {}
+
 
 class CloudflareImageError(RuntimeError):
     pass
+
+
+def get_cloudflare_accounts(settings: dict[str, Any] | None = None, *, include_disabled: bool = False) -> list[dict[str, Any]]:
+    """Return configured Cloudflare accounts (multi-account list + legacy single-account fallback)."""
+    settings = settings or load_settings()
+    raw_list = settings.get("cloudflare_accounts") or []
+    accounts: list[dict[str, Any]] = []
+    seen: set[str] = set()
+    for idx, item in enumerate(raw_list):
+        if not isinstance(item, dict):
+            continue
+        acc_id = str(item.get("account_id") or "").strip()
+        tok = str(item.get("api_token") or "").strip()
+        enabled = bool(item.get("enabled", True))
+        if not acc_id or not tok:
+            continue
+        if acc_id in seen:
+            continue
+        if not include_disabled and not enabled:
+            continue
+        seen.add(acc_id)
+        accounts.append(
+            {
+                "name": str(item.get("name") or f"Cloudflare #{idx + 1}").strip(),
+                "account_id": acc_id,
+                "api_token": tok,
+                "enabled": enabled,
+            }
+        )
+    # Backward compatibility with single legacy fields
+    legacy_acc = str(settings.get("cloudflare_account_id") or "").strip()
+    legacy_tok = str(settings.get("cloudflare_api_token") or "").strip()
+    if legacy_acc and legacy_tok and legacy_acc not in seen:
+        accounts.append(
+            {
+                "name": "Cloudflare (Mặc định)",
+                "account_id": legacy_acc,
+                "api_token": legacy_tok,
+                "enabled": True,
+            }
+        )
+    return accounts
+
+
+def has_cloudflare_account(settings: dict[str, Any] | None = None) -> bool:
+    return len(get_cloudflare_accounts(settings)) > 0
+
+
+def reset_cloudflare_limits() -> None:
+    with _POOL_LOCK:
+        _LIMITED_UNTIL.clear()
+
+
+def get_cloudflare_pool_status(settings: dict[str, Any] | None = None) -> list[dict[str, Any]]:
+    """Return safe status per account (never exposes API tokens)."""
+    now = time.time()
+    out: list[dict[str, Any]] = []
+    for acc in get_cloudflare_accounts(settings, include_disabled=True):
+        until = _LIMITED_UNTIL.get(acc["account_id"], 0.0)
+        rem = max(0, int(until - now))
+        out.append(
+            {
+                "name": acc["name"],
+                "account_id": acc["account_id"],
+                "enabled": acc["enabled"],
+                "limited": rem > 0,
+                "cooldown_sec": rem,
+            }
+        )
+    return out
+
+
+def _is_limit_error(status_code: int, text: str) -> bool:
+    if status_code == 429:
+        return True
+    low = (text or "").lower()
+    return any(k in low for k in ("quota", "limit", "neuron", "rate limit", "too many requests", "allocation", "exceeded"))
+
+
+def _pick_ordered_accounts(accounts: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Round-robin order putting non-limited accounts first."""
+    global _POOL_CURSOR
+    now = time.time()
+    with _POOL_LOCK:
+        n = len(accounts)
+        if n == 0:
+            return []
+        start = _POOL_CURSOR % n
+        _POOL_CURSOR = (_POOL_CURSOR + 1) % n
+        rotated = accounts[start:] + accounts[:start]
+        ready = [a for a in rotated if _LIMITED_UNTIL.get(a["account_id"], 0.0) <= now]
+        cooling = [a for a in rotated if _LIMITED_UNTIL.get(a["account_id"], 0.0) > now]
+        return ready if ready else cooling
+
+
+def _mark_limited(account_id: str, cooldown_sec: float = 3600.0) -> None:
+    with _POOL_LOCK:
+        _LIMITED_UNTIL[account_id] = max(_LIMITED_UNTIL.get(account_id, 0.0), time.time() + cooldown_sec)
 
 
 def generate_cloudflare_image(
@@ -37,39 +141,70 @@ def generate_cloudflare_image(
     api_token: str,
     steps: int = 4,
 ) -> bytes:
-    """Call Cloudflare Workers AI FLUX.1-schnell and return PNG/JPEG bytes."""
+    """Call Cloudflare Workers AI FLUX.1-schnell for a single account and return PNG/JPEG bytes."""
     acc = (account_id or "").strip()
     tok = (api_token or "").strip()
     if not acc or not tok:
-        raise CloudflareImageError("Chưa cấu hình Cloudflare Account ID hoặc API Token trong Settings.")
+        raise CloudflareImageError("Chưa cấu hình Cloudflare Account ID hoặc API Token trong Settings → Cloudflare AI.")
 
     url = f"https://api.cloudflare.com/client/v4/accounts/{acc}/ai/run/{CF_FLUX_MODEL}"
-    last_err = ""
-    for attempt in range(3):
-        resp = requests.post(
-            url,
-            headers={"Authorization": f"Bearer {tok}", "Content-Type": "application/json"},
-            json={"prompt": prompt, "num_steps": max(1, min(8, int(steps)))},
-            timeout=90,
-        )
-        if resp.status_code == 429 or resp.status_code >= 500:
-            last_err = f"Cloudflare AI HTTP {resp.status_code}: {resp.text[:200]}"
-            time.sleep(1.5 * (attempt + 1))
-            continue
-        if resp.status_code >= 400:
-            raise CloudflareImageError(f"Cloudflare AI HTTP {resp.status_code}: {resp.text[:300]}")
+    resp = requests.post(
+        url,
+        headers={"Authorization": f"Bearer {tok}", "Content-Type": "application/json"},
+        json={"prompt": prompt, "num_steps": max(1, min(8, int(steps)))},
+        timeout=90,
+    )
+    if resp.status_code >= 400:
+        err_txt = resp.text[:300]
+        if _is_limit_error(resp.status_code, err_txt):
+            _mark_limited(acc, cooldown_sec=3600.0)
+        raise CloudflareImageError(f"Cloudflare AI HTTP {resp.status_code}: {err_txt}")
 
-        ctype = (resp.headers.get("content-type") or "").lower()
-        if "application/json" in ctype:
-            data = resp.json()
-            if not data.get("success", True):
-                raise CloudflareImageError(f"Cloudflare AI error: {data.get('errors') or data}")
-            b64 = ((data.get("result") or {}).get("image") or "").strip()
-            if not b64:
-                raise CloudflareImageError("Cloudflare AI did not return image data.")
-            return base64.b64decode(b64)
-        return resp.content
-    raise CloudflareImageError(last_err or "Cloudflare AI failed after retries.")
+    ctype = (resp.headers.get("content-type") or "").lower()
+    if "application/json" in ctype:
+        data = resp.json()
+        if not data.get("success", True):
+            err_s = str(data.get("errors") or data)
+            if _is_limit_error(400, err_s):
+                _mark_limited(acc, cooldown_sec=3600.0)
+            raise CloudflareImageError(f"Cloudflare AI error: {err_s}")
+        b64 = ((data.get("result") or {}).get("image") or "").strip()
+        if not b64:
+            raise CloudflareImageError("Cloudflare AI did not return image data.")
+        return base64.b64decode(b64)
+    return resp.content
+
+
+def generate_cloudflare_image_with_pool(
+    prompt: str,
+    *,
+    settings: dict[str, Any] | None = None,
+    steps: int = 4,
+) -> bytes:
+    """Generate an image rotating across all enabled Cloudflare accounts, auto-switching on limit."""
+    accounts = get_cloudflare_accounts(settings)
+    if not accounts:
+        raise CloudflareImageError("Chưa có tài khoản Cloudflare AI nào được bật trong Settings → Cloudflare AI.")
+
+    ordered = _pick_ordered_accounts(accounts)
+    last_err = ""
+    for acc in ordered:
+        try:
+            return generate_cloudflare_image(
+                prompt,
+                account_id=acc["account_id"],
+                api_token=acc["api_token"],
+                steps=steps,
+            )
+        except Exception as exc:  # noqa: BLE001
+            last_err = f"{acc['name']}: {exc}"
+            err_low = str(exc).lower()
+            if "http 429" in err_low or any(k in err_low for k in ("quota", "limit", "neuron", "exceeded")):
+                _mark_limited(acc["account_id"], cooldown_sec=3600.0)
+            elif "http 5" in err_low:
+                _mark_limited(acc["account_id"], cooldown_sec=120.0)
+            continue
+    raise CloudflareImageError(f"Tất cả {len(ordered)} tài khoản Cloudflare đều lỗi/limit. Lỗi cuối: {last_err}")
 
 
 def test_cloudflare_credentials(account_id: str, api_token: str) -> dict[str, Any]:
@@ -93,12 +228,10 @@ def fill_missing_images_cloudflare(
     include_thumbnails: bool = False,
     slug: str | None = None,
 ) -> dict[str, Any]:
-    """Generate missing (or all) scene images in parallel inside the app without Google Flow."""
+    """Generate missing (or all) scene images in parallel using the Cloudflare account pool."""
     settings = settings or load_settings()
-    acc = str(settings.get("cloudflare_account_id") or "").strip()
-    tok = str(settings.get("cloudflare_api_token") or "").strip()
-    if not acc or not tok:
-        raise CloudflareImageError("Chưa cấu hình Cloudflare Account ID hoặc API Token trong Settings → Kênh YouTube.")
+    if not has_cloudflare_account(settings):
+        raise CloudflareImageError("Chưa cấu hình tài khoản Cloudflare AI nào trong Settings → Cloudflare AI.")
 
     src_dir = project_dir / "src"
     image_dir = src_dir / "image"
@@ -118,7 +251,7 @@ def fill_missing_images_cloudflare(
     thumb_tasks: list[tuple[str, str]] = []
     if include_thumbnails:
         for tag, tprompt in parse_thumbnail_prompts(prompts_path):
-            existing = list(thumb_dir.glob(f"{tag}*"))
+            existing = list(thumb_dir.glob(f"*{tag}*"))
             if not existing:
                 thumb_tasks.append((tag, tprompt))
 
@@ -126,9 +259,16 @@ def fill_missing_images_cloudflare(
     if total == 0:
         return {"filled": 0, "remaining_missing": 0, "message": "Đã đủ toàn bộ ảnh."}
 
+    n_acc = len(get_cloudflare_accounts(settings))
     if slug:
         with _JOBS_LOCK:
-            _JOBS[slug] = {"status": "running", "done": 0, "total": total, "errors": 0, "message": f"Đang vẽ 0/{total} ảnh (8 luồng)..."}
+            _JOBS[slug] = {
+                "status": "running",
+                "done": 0,
+                "total": total,
+                "errors": 0,
+                "message": f"Đang vẽ 0/{total} ảnh ({workers} luồng · {n_acc} tài khoản Cloudflare)...",
+            }
 
     generated: list[str] = []
     errors = 0
@@ -136,7 +276,7 @@ def fill_missing_images_cloudflare(
     def _run_scene(num: int) -> str:
         mm, ss, full_line = parsed[num - 1]
         prompt_text = re.sub(r"^\[\d{2}:\d{2}\]\s*", "", full_line).strip()
-        img_bytes = generate_cloudflare_image(prompt_text, account_id=acc, api_token=tok, steps=4)
+        img_bytes = generate_cloudflare_image_with_pool(prompt_text, settings=settings, steps=4)
         mmss = f"{mm}{ss}"
         out_name = f"{num:03d}-[{mmss}]_cf_flux.png"
         (image_dir / out_name).write_bytes(img_bytes)
@@ -144,7 +284,7 @@ def fill_missing_images_cloudflare(
 
     def _run_thumb(tag: str, full_line: str) -> str:
         prompt_text = re.sub(r"^\[THUMB\d+\]\s*", "", full_line, flags=re.IGNORECASE).strip()
-        img_bytes = generate_cloudflare_image(prompt_text, account_id=acc, api_token=tok, steps=4)
+        img_bytes = generate_cloudflare_image_with_pool(prompt_text, settings=settings, steps=4)
         tname = tag if tag.upper().startswith("THUMB") else f"THUMB{tag}"
         out_name = f"{tname}_cf_flux.png"
         (thumb_dir / out_name).write_bytes(img_bytes)
@@ -167,7 +307,7 @@ def fill_missing_images_cloudflare(
                         "done": done_count,
                         "total": total,
                         "errors": errors,
-                        "message": f"Đang vẽ trong app: {done_count}/{total} ảnh (8 luồng song song)...",
+                        "message": f"Đang vẽ trong app: {done_count}/{total} ảnh ({workers} luồng · {n_acc} tài khoản CF)...",
                     }
 
     after = analyze_missing_images(prompts_path, image_dir, downloads_dir, thumb_dir=thumb_dir)
@@ -177,6 +317,7 @@ def fill_missing_images_cloudflare(
         "files": sorted(generated),
         "remaining_missing": after.get("missing_count", 0),
         "missing_ranges": after.get("missing_ranges", ""),
+        "pool_status": get_cloudflare_pool_status(settings),
     }
     if slug:
         with _JOBS_LOCK:
@@ -201,10 +342,8 @@ def start_in_app_image_job(
 ) -> dict[str, Any]:
     """Launch background 8-thread in-app image generation job for Stage 6."""
     settings = settings or load_settings()
-    acc = str(settings.get("cloudflare_account_id") or "").strip()
-    tok = str(settings.get("cloudflare_api_token") or "").strip()
-    if not acc or not tok:
-        raise CloudflareImageError("Chưa cấu hình Cloudflare Account ID hoặc API Token trong Settings → Kênh YouTube.")
+    if not has_cloudflare_account(settings):
+        raise CloudflareImageError("Chưa cấu hình tài khoản Cloudflare AI nào trong Settings → Cloudflare AI.")
 
     with _JOBS_LOCK:
         cur = _JOBS.get(slug)
@@ -218,7 +357,7 @@ def start_in_app_image_job(
                 project_dir,
                 downloads_dir=downloads_dir,
                 settings=settings,
-                max_slots=200,
+                max_slots=250,
                 workers=8,
                 include_thumbnails=include_thumbnails,
                 slug=slug,
