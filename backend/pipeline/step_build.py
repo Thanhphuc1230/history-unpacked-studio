@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import Any, Callable
 
 from backend.config import BUNDLE_ROOT, DATA_DIR, ENGINE_DIR, QA_DIR
-from backend.engine_runner import run_engine_script
+from backend.engine_runner import is_cancelled, run_engine_script
 
 CLEAN_WATERMARKS_SCRIPT = ENGINE_DIR / "clean_watermarks.py"
 BUILD_VIDEO_SCRIPT = ENGINE_DIR / "build_video.py"
@@ -316,10 +316,15 @@ def run_build_pipeline(
     meme_sfx: bool = True,
     auto_bgm: bool = True,
     bgm_db: float = -26.0,
+    stop_event: Any | None = None,
     log: Callable[[str], None] | None = None,
     on_progress: Callable[[int, str], None] | None = None,
 ) -> dict[str, Any]:
     """Execute in-process: clean_watermarks -> Gate 2 check_images & lint -> build_video -> ffprobe."""
+    def _check_stop() -> None:
+        if (stop_event is not None and stop_event.is_set()) or is_cancelled(slug):
+            raise RuntimeError("Cancelled by user.")
+
     src_dir = project_dir / "src"
     out_dir = project_dir / "out"
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -345,6 +350,7 @@ def run_build_pipeline(
     exported_thumbs = process_thumbnails(src_dir, out_dir, log=log)
 
     # 1. Clean Watermarks (in-process)
+    _check_stop()
     if on_progress:
         on_progress(10, "Removing Gemini / AI watermarks...")
     if log:
@@ -352,8 +358,10 @@ def run_build_pipeline(
     rc, _ = run_engine_script(
         CLEAN_WATERMARKS_SCRIPT,
         ["--images", str(raw_images_dir), "--out", str(clean_images_dir)],
+        slug=slug,
         log=log,
     )
+    _check_stop()
     if rc != 0:
         raise RuntimeError(f"clean_watermarks.py failed (exit {rc}).")
 
@@ -372,7 +380,8 @@ def run_build_pipeline(
         check_args = ["--images", str(clean_images_dir)]
         if prompts_path:
             check_args.extend(["--prompts", str(prompts_path)])
-        _, gate2_qa_out = run_engine_script(CHECK_IMAGES_SCRIPT, check_args, log=log)
+        _, gate2_qa_out = run_engine_script(CHECK_IMAGES_SCRIPT, check_args, slug=slug, log=log)
+        _check_stop()
 
     if log:
         log("[Stage 7] Step 2b/4: Running bundled build_video.py --lint...")
@@ -382,7 +391,8 @@ def run_build_pipeline(
     if prompts_path:
         lint_args.extend(["--prompts", str(prompts_path)])
 
-    lint_rc, lint_out = run_engine_script(BUILD_VIDEO_SCRIPT, lint_args, log=log)
+    lint_rc, lint_out = run_engine_script(BUILD_VIDEO_SCRIPT, lint_args, slug=slug, log=log)
+    _check_stop()
     if lint_rc != 0:
         raise RuntimeError(f"build_video.py --lint failed (exit {lint_rc}). Fix image timestamps/files first.")
 
@@ -440,12 +450,15 @@ def run_build_pipeline(
         if log:
             log(f"[Stage 7] Auto BGM enabled: {bgm_path.name} ({bgm_db:.1f} dB).")
 
-    build_rc, build_out = run_engine_script(BUILD_VIDEO_SCRIPT, build_args, log=log)
+    _check_stop()
+    build_rc, build_out = run_engine_script(BUILD_VIDEO_SCRIPT, build_args, slug=slug, log=log)
+    _check_stop()
     if build_rc != 0:
         if log:
             log("[Stage 7] Hardware encoder failed; auto-retrying cleanly with reliable libx264...")
         fb_args = [a if a != "auto" else "libx264" for a in build_args]
-        build_rc, _ = run_engine_script(BUILD_VIDEO_SCRIPT, fb_args, log=log)
+        build_rc, _ = run_engine_script(BUILD_VIDEO_SCRIPT, fb_args, slug=slug, log=log)
+        _check_stop()
     if build_rc != 0 or not out_video.exists():
         raise RuntimeError(f"build_video.py failed (exit {build_rc}).")
 

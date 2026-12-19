@@ -1608,3 +1608,54 @@ def test_cloudflare_multi_account_failover_on_429(monkeypatch):
     assert st["acc1"]["limited"] is True
     assert st["acc2"]["limited"] is False
     reset_cloudflare_limits()
+
+
+def test_stop_pipeline_kills_engine_subprocesses_and_resets_step(tmp_path: Path, monkeypatch):
+    import sys
+    import time
+    import threading
+    import backend.pipeline.orchestrator as orch_mod
+    from backend.engine_runner import cancel_active_processes, clear_cancel, is_cancelled, run_engine_script
+    from backend.models import StepStatus
+    from backend.pipeline.orchestrator import PipelineOrchestrator
+
+    slug = "999-stop-test"
+    clear_cancel(slug)
+    script = tmp_path / "sleeper.py"
+    script.write_text(
+        f"import subprocess, sys\n"
+        f"subprocess.run([{sys.executable!r}, '-c', 'import time; time.sleep(30)'], check=True)\n",
+        encoding="utf-8",
+    )
+    result = {}
+
+    def _worker():
+        result["rc"], result["out"] = run_engine_script(script, [], slug=slug)
+
+    t = threading.Thread(target=_worker, daemon=True)
+    t.start()
+    time.sleep(0.5)
+    killed = cancel_active_processes(slug)
+    t.join(timeout=5.0)
+    assert killed >= 1
+    assert not t.is_alive()
+    assert is_cancelled(slug) is True
+    rc2, out2 = run_engine_script(script, [], slug=slug)
+    assert rc2 == 130 and "Cancelled" in out2
+    clear_cancel(slug)
+    assert is_cancelled(slug) is False
+
+    # Verify stop_pipeline resets RUNNING step back to IDLE immediately
+    monkeypatch.setattr(orch_mod, "get_projects_dir", lambda: tmp_path)
+    o = PipelineOrchestrator()
+    st = o.create_project("Stop Reset Test", language="en")
+    st.is_running = True
+    st.current_step = "build"
+    st.steps["build"].status = StepStatus.RUNNING
+    o.save_state(st)
+
+    stopped = o.stop_pipeline(st.slug)
+    assert stopped.is_running is False
+    assert stopped.current_step is None
+    assert stopped.steps["build"].status == StepStatus.IDLE
+    clear_cancel(st.slug)

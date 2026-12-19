@@ -367,12 +367,22 @@ class PipelineOrchestrator:
         self._broadcast({"type": "log", "slug": state.slug, "line": line})
 
     def stop_pipeline(self, slug: str) -> ProjectState:
+        from ..engine_runner import cancel_active_processes
+
         ev = self._stop_flags.get(slug)
         if ev:
             ev.set()
+        killed = cancel_active_processes(slug)
         state = self.load_state(slug)
         state.is_running = False
-        self._append_log(state, "Stop requested by user.")
+        state.current_step = None
+        for st in state.steps.values():
+            if st.status == StepStatus.RUNNING:
+                st.status = StepStatus.IDLE
+                st.finished_at = _now_iso()
+                st.message = "Stopped by user."
+        note = f"Stop requested by user (terminated {killed} active process(es))." if killed > 0 else "Stop requested by user."
+        self._append_log(state, note)
         self.save_state(state)
         return state
 
@@ -383,11 +393,14 @@ class PipelineOrchestrator:
         from_step: str | None = None,
         only_step: str | None = None,
     ) -> ProjectState:
+        from ..engine_runner import clear_cancel
+
         with self._lock:
             existing = self._active_threads.get(slug)
             if existing and existing.is_alive():
                 return self.load_state(slug)
 
+            clear_cancel(slug)
             stop_ev = threading.Event()
             self._stop_flags[slug] = stop_ev
             state = self.load_state(slug)
@@ -483,6 +496,12 @@ class PipelineOrchestrator:
                 except Exception as exc:  # noqa: BLE001
                     self._append_log(state, f"[WARN] TikTok Full render failed (YouTube deliverables unaffected): {exc}")
         finally:
+            if stop_ev.is_set():
+                for st in state.steps.values():
+                    if st.status == StepStatus.RUNNING:
+                        st.status = StepStatus.IDLE
+                        st.finished_at = _now_iso()
+                        st.message = "Stopped by user."
             state.is_running = False
             state.current_step = None
             self.save_state(state)
@@ -801,6 +820,7 @@ class PipelineOrchestrator:
                     meme_sfx=bool(settings.get("video_meme_sfx", True)),
                     auto_bgm=bool(settings.get("auto_bgm", True)),
                     bgm_db=float(settings.get("bgm_db", -26.0)),
+                    stop_event=stop_ev,
                     log=log_fn,
                     on_progress=prog_fn,
                 )
@@ -843,11 +863,18 @@ class PipelineOrchestrator:
                 st.duration_sec = round(time.monotonic() - t0, 1)
 
         except Exception as exc:
-            st.status = StepStatus.FAILED
-            st.finished_at = _now_iso()
-            st.duration_sec = round(time.monotonic() - t0, 1)
-            st.message = str(exc)
-            log_fn(f"[ERROR in {step_id}] {exc}")
+            if stop_ev.is_set():
+                st.status = StepStatus.IDLE
+                st.finished_at = _now_iso()
+                st.duration_sec = round(time.monotonic() - t0, 1)
+                st.message = "Stopped by user."
+                log_fn(f"[{step_id}] Stopped by user.")
+            else:
+                st.status = StepStatus.FAILED
+                st.finished_at = _now_iso()
+                st.duration_sec = round(time.monotonic() - t0, 1)
+                st.message = str(exc)
+                log_fn(f"[ERROR in {step_id}] {exc}")
 
         self.save_state(state)
 
