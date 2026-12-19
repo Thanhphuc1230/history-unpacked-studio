@@ -151,7 +151,7 @@ def generate_cloudflare_image(
     resp = requests.post(
         url,
         headers={"Authorization": f"Bearer {tok}", "Content-Type": "application/json"},
-        json={"prompt": prompt, "num_steps": max(1, min(8, int(steps)))},
+        json={"prompt": prompt, "steps": max(1, min(8, int(steps)))},
         timeout=90,
     )
     if resp.status_code >= 400:
