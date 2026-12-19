@@ -93,6 +93,8 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     "video_meme_sfx": True,
     "auto_bgm": True,
     "bgm_db": -26.0,
+    # Stage 6 image generation mode: "manual_flow" (default, highest quality) | "cloudflare" (fast, auto 8 threads)
+    "image_gen_mode": "manual_flow",
     # Cloudflare Workers AI (Free FLUX image pool with auto-switch on limit)
     "cloudflare_account_id": "",
     "cloudflare_api_token": "",

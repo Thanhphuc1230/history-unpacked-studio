@@ -692,13 +692,14 @@ class PipelineOrchestrator:
                     return (ready, len(imgs), info)
 
                 is_ready, cur_cnt, miss_info = _check_ready()
-                # Auto-generate images in-app via Cloudflare Workers AI pool (8 threads) when accounts are configured
+                # Stage 6 image mode: "manual_flow" (default) | "cloudflare" (auto 8 threads)
                 from backend.providers.cloudflare_images import fill_missing_images_cloudflare, has_cloudflare_account
 
-                if not is_ready and prompts_path and has_cloudflare_account(settings):
+                img_mode = str(settings.get("image_gen_mode") or "manual_flow").strip().lower()
+                if not is_ready and prompts_path and img_mode == "cloudflare" and has_cloudflare_account(settings):
                     try:
                         log_fn(
-                            "[Stage 6] Cloudflare Workers AI pool configured — auto-generating missing images in-app (8 threads)..."
+                            "[Stage 6] Mode=cloudflare — auto-generating missing images in-app (8 threads)..."
                         )
                         st.message = "Auto-generating images in-app (Cloudflare FLUX pool)..."
                         self.save_state(state)
@@ -718,11 +719,13 @@ class PipelineOrchestrator:
                         is_ready, cur_cnt, miss_info = _check_ready()
                     except Exception as cf_exc:  # noqa: BLE001
                         log_fn(f"[Stage 6] [WARN] Cloudflare auto-generation failed ({cf_exc}); falling back to Google Flow watch.")
-                elif not is_ready and not has_cloudflare_account(settings):
+                elif not is_ready and img_mode == "cloudflare" and not has_cloudflare_account(settings):
                     log_fn(
-                        "[Stage 6] In-app AI image generation skipped: no Cloudflare AI accounts configured "
+                        "[Stage 6] Mode=cloudflare selected but no Cloudflare AI accounts configured "
                         "(Settings → Cloudflare AI). Waiting for Google Flow (h2dev_flow)..."
                     )
+                elif not is_ready:
+                    log_fn("[Stage 6] Mode=manual_flow — waiting for manual Google Flow images (or click 'Tạo ảnh trong App (8 luồng)').")
 
                 if is_ready:
                     log_fn(f"[Stage 6] Found all {cur_cnt} images (0 missing). Continuing...")

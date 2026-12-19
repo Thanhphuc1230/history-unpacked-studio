@@ -1547,7 +1547,26 @@ def test_orchestrator_stage6_auto_calls_cloudflare(tmp_path: Path, monkeypatch):
 
     monkeypatch.setattr("backend.providers.cloudflare_images.fill_missing_images_cloudflare", _fake_cf)
     st = o.load_state(st.slug)
-    o._execute_step(st, "images", pdir, {"cloudflare_account_id": "acc", "cloudflare_api_token": "tok"}, threading.Event())
+    # 1) manual_flow must NOT auto-call Cloudflare
+    stop_ev = threading.Event()
+    stop_ev.set()
+    o._execute_step(
+        st,
+        "images",
+        pdir,
+        {"image_gen_mode": "manual_flow", "cloudflare_account_id": "acc", "cloudflare_api_token": "tok"},
+        stop_ev,
+    )
+    assert called["count"] == 0
+
+    # 2) cloudflare mode auto-calls Cloudflare and passes Stage 6
+    o._execute_step(
+        st,
+        "images",
+        pdir,
+        {"image_gen_mode": "cloudflare", "cloudflare_account_id": "acc", "cloudflare_api_token": "tok"},
+        threading.Event(),
+    )
     assert called["count"] == 1
     assert st.steps["images"].status == StepStatus.PASSED
 

@@ -1490,6 +1490,67 @@ export const SettingsView: React.FC<Props> = ({ lang, settings, onSaved }) => {
 
           {activeTab === "cloudflare" && (
             <div className="bg-surface dark:bg-graphite-surface border border-line dark:border-graphite-line rounded-lg p-5 space-y-4">
+              {/* Stage 6 Image Generation Mode Selector */}
+              <div className="space-y-2 pb-3 border-b border-line dark:border-graphite-line">
+                <div className="text-xs font-semibold uppercase tracking-wider text-muted">
+                  {activeLang === "vi" ? "Chế độ tạo ảnh mặc định (Stage 6)" : "Default Stage 6 Image Mode"}
+                </div>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      setForm({ ...form, image_gen_mode: "manual_flow" });
+                      await api.saveSettings({ image_gen_mode: "manual_flow" });
+                      setCfMsg(
+                        activeLang === "vi"
+                          ? "✓ Đã chuyển mặc định sang: Thủ công với Google Flow (chất lượng cao nhất)."
+                          : "✓ Default mode: Manual Google Flow (highest quality)."
+                      );
+                    }}
+                    className={`text-left p-3 rounded-lg border transition-colors ${
+                      (form.image_gen_mode || "manual_flow") === "manual_flow"
+                        ? "border-accent bg-orange-50/70 dark:bg-orange-950/30"
+                        : "border-line dark:border-graphite-line bg-paper dark:bg-graphite hover:border-ink/40"
+                    }`}
+                  >
+                    <div className="text-xs font-semibold text-ink dark:text-stone-100">
+                      {activeLang === "vi" ? "1. Thủ công với Google Flow" : "1. Manual Google Flow"}
+                    </div>
+                    <div className="text-[11px] text-muted mt-0.5">
+                      {activeLang === "vi"
+                        ? "Chất lượng & chữ đẹp nhất (Nano Banana 2.1/3). Pipeline dừng ở Stage 6 chờ bạn tải."
+                        : "Highest quality & text accuracy. Pipeline pauses at Stage 6."}
+                    </div>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      setForm({ ...form, image_gen_mode: "cloudflare" });
+                      await api.saveSettings({ image_gen_mode: "cloudflare" });
+                      setCfMsg(
+                        activeLang === "vi"
+                          ? "✓ Đã chuyển mặc định sang: Tự động bằng Cloudflare FLUX (nhanh, 8 luồng)."
+                          : "✓ Default mode: Auto Cloudflare FLUX (fast, 8 threads)."
+                      );
+                    }}
+                    className={`text-left p-3 rounded-lg border transition-colors ${
+                      form.image_gen_mode === "cloudflare"
+                        ? "border-emerald-500 bg-emerald-50/70 dark:bg-emerald-950/30"
+                        : "border-line dark:border-graphite-line bg-paper dark:bg-graphite hover:border-ink/40"
+                    }`}
+                  >
+                    <div className="text-xs font-semibold text-ink dark:text-stone-100">
+                      {activeLang === "vi" ? "2. Tự động bằng Cloudflare FLUX" : "2. Auto Cloudflare FLUX"}
+                    </div>
+                    <div className="text-[11px] text-muted mt-0.5">
+                      {activeLang === "vi"
+                        ? "Rất nhanh (~1 phút, 8 luồng, 0đ), chất lượng không bằng Flow nhưng rảnh tay 100%."
+                        : "Fast (~1 min, 8 threads, free), slightly lower text quality but fully automated."}
+                    </div>
+                  </button>
+                </div>
+              </div>
+
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <div className="text-xs font-semibold uppercase tracking-wider text-muted">

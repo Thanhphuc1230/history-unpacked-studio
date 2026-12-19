@@ -1008,40 +1008,6 @@ export const ProjectWorkbench: React.FC<Props> = ({
                   <ImageIcon className="w-3.5 h-3.5" />
                   {lang === "vi" ? "Tạo ảnh trong App (8 luồng)" : "Generate In-App (8x)"}
                 </button>
-                <button
-                  type="button"
-                  onClick={async () => {
-                    const prof = flowProfiles.find((p) => p.profile_dir === selectedFlowProfile);
-                    const res = await api.startFlowAuto(slug, {
-                      browser: prof?.browser || "chrome",
-                      profile_dir: selectedFlowProfile || undefined,
-                      auto_build: true,
-                    });
-                    setFlowAutoStatus(res);
-                  }}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-sky-600 text-white text-xs font-medium hover:bg-sky-700"
-                >
-                  <Play className="w-3.5 h-3.5" />
-                  {lang === "vi" ? "Chạy Flow Tự Động" : "Auto-Run Flow"}
-                </button>
-                <button
-                  type="button"
-                  onClick={async () => {
-                    const prof = flowProfiles.find((p) => p.profile_dir === selectedFlowProfile);
-                    const res = await api.startFlowAuto(slug, {
-                      browser: prof?.browser || "chrome",
-                      profile_dir: selectedFlowProfile || undefined,
-                      auto_build: true,
-                      skip_open: true,
-                    });
-                    setFlowAutoStatus(res);
-                  }}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border border-sky-500/40 bg-sky-500/10 text-sky-700 dark:text-sky-300 text-xs font-medium hover:bg-sky-500/20"
-                  title={lang === "vi" ? "Nếu bạn đã mở sẵn tab Google Flow + extension h2dev_flow" : "Push directly to already-open Google Flow tab"}
-                >
-                  <Play className="w-3.5 h-3.5" />
-                  {lang === "vi" ? "Đẩy sang Flow đang mở" : "Push to Open Flow"}
-                </button>
                 {artifacts.scene_render_plan && artifacts.scene_render_plan.video_3d_count > 0 && (
                   <button
                     type="button"
@@ -1063,18 +1029,6 @@ export const ProjectWorkbench: React.FC<Props> = ({
                     {`Đẩy ${artifacts.scene_render_plan.video_3d_count} Video 3D sang Flow`}
                   </button>
                 )}
-                <button
-                  type="button"
-                  onClick={async () => {
-                    const res = await api.stopFlowAuto();
-                    setFlowAutoStatus(res as any);
-                  }}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border border-rose-500/40 bg-rose-500/10 text-rose-700 dark:text-rose-300 text-xs font-medium hover:bg-rose-500/20"
-                  title={lang === "vi" ? "Dừng ngay hàng đợi Google Flow đang chạy" : "Stop active Google Flow queue"}
-                >
-                  <Square className="w-3.5 h-3.5" />
-                  {lang === "vi" ? "Dừng Flow" : "Stop Flow"}
-                </button>
                 {artifacts.flow_queue_path && (
                   <a
                     href={`/api/projects/${slug}/media/flow_queue`}

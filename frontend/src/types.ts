@@ -336,6 +336,7 @@ export interface StudioSettings {
   video_meme_sfx?: boolean;
   auto_bgm?: boolean;
   bgm_db?: number;
+  image_gen_mode?: "manual_flow" | "cloudflare";
   cloudflare_account_id?: string;
   cloudflare_api_token?: string;
   cloudflare_accounts?: CloudflareAccount[];

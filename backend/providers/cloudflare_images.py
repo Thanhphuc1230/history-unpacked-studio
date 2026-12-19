@@ -134,6 +134,35 @@ def _mark_limited(account_id: str, cooldown_sec: float = 3600.0) -> None:
         _LIMITED_UNTIL[account_id] = max(_LIMITED_UNTIL.get(account_id, 0.0), time.time() + cooldown_sec)
 
 
+def _pad_square_to_16_9(img_bytes: bytes) -> bytes:
+    """Seamlessly extend square (1:1) FLUX images onto a 1920x1080 (16:9) flat-background canvas."""
+    try:
+        import io
+        import numpy as np
+        from PIL import Image
+
+        im = Image.open(io.BytesIO(img_bytes)).convert("RGB")
+        w, h = im.size
+        if abs((w / max(1, h)) - (16.0 / 9.0)) < 0.08:
+            return img_bytes
+        arr = np.array(im)
+        edges = np.concatenate([arr[:, :8, :].reshape(-1, 3), arr[:, -8:, :].reshape(-1, 3)], axis=0)
+        bg = tuple(int(x) for x in np.median(edges, axis=0))
+        canvas = Image.new("RGB", (1920, 1080), bg)
+        new_h = 1080
+        new_w = max(1, int(round(w * (new_h / max(1, h)))))
+        if new_w > 1920:
+            new_w = 1920
+            new_h = max(1, int(round(h * (new_w / max(1, w)))))
+        scaled = im.resize((new_w, new_h), Image.Resampling.LANCZOS)
+        canvas.paste(scaled, ((1920 - new_w) // 2, (1080 - new_h) // 2))
+        buf = io.BytesIO()
+        canvas.save(buf, format="PNG")
+        return buf.getvalue()
+    except Exception:
+        return img_bytes
+
+
 def generate_cloudflare_image(
     prompt: str,
     *,
@@ -276,7 +305,7 @@ def fill_missing_images_cloudflare(
     def _run_scene(num: int) -> str:
         mm, ss, full_line = parsed[num - 1]
         prompt_text = re.sub(r"^\[\d{2}:\d{2}\]\s*", "", full_line).strip()
-        img_bytes = generate_cloudflare_image_with_pool(prompt_text, settings=settings, steps=4)
+        img_bytes = _pad_square_to_16_9(generate_cloudflare_image_with_pool(prompt_text, settings=settings, steps=4))
         mmss = f"{mm}{ss}"
         out_name = f"{num:03d}-[{mmss}]_cf_flux.png"
         (image_dir / out_name).write_bytes(img_bytes)
@@ -284,7 +313,7 @@ def fill_missing_images_cloudflare(
 
     def _run_thumb(tag: str, full_line: str) -> str:
         prompt_text = re.sub(r"^\[THUMB\d+\]\s*", "", full_line, flags=re.IGNORECASE).strip()
-        img_bytes = generate_cloudflare_image_with_pool(prompt_text, settings=settings, steps=4)
+        img_bytes = _pad_square_to_16_9(generate_cloudflare_image_with_pool(prompt_text, settings=settings, steps=4))
         tname = tag if tag.upper().startswith("THUMB") else f"THUMB{tag}"
         out_name = f"{tname}_cf_flux.png"
         (thumb_dir / out_name).write_bytes(img_bytes)
