@@ -1519,3 +1519,34 @@ def test_cloudflare_parallel_in_app_image_generation(tmp_path: Path, monkeypatch
     assert (pdir / "src" / "image" / "001-[0000]_cf_flux.png").is_file()
     assert (pdir / "src" / "image" / "002-[0003]_cf_flux.png").is_file()
     assert (pdir / "src" / "thumbnails" / "THUMB01_cf_flux.png").is_file()
+
+def test_orchestrator_stage6_auto_calls_cloudflare(tmp_path: Path, monkeypatch):
+    import threading
+    import backend.pipeline.orchestrator as orch_mod
+    from backend.pipeline.orchestrator import PipelineOrchestrator
+    from backend.models import StepStatus
+
+    monkeypatch.setattr(orch_mod, "get_projects_dir", lambda: tmp_path)
+    monkeypatch.setattr(
+        orch_mod,
+        "load_settings",
+        lambda: {"cloudflare_account_id": "acc", "cloudflare_api_token": "tok"},
+    )
+    o = PipelineOrchestrator()
+    st = o.create_project("Auto CF Demo", language="en")
+    pdir = tmp_path / st.slug
+    (pdir / "src" / "image").mkdir(parents=True, exist_ok=True)
+    (pdir / "src" / "image_prompts_demo.txt").write_text("[00:00] test prompt\n", encoding="utf-8")
+
+    called = {"count": 0}
+
+    def _fake_cf(project_dir, **kwargs):
+        called["count"] += 1
+        (project_dir / "src" / "image" / "001-[0000]_cf_flux.png").write_bytes(b"\x89PNG" + b"0" * 512)
+        return {"filled": 1, "errors": 0, "remaining_missing": 0}
+
+    monkeypatch.setattr("backend.providers.cloudflare_images.fill_missing_images_cloudflare", _fake_cf)
+    st = o.load_state(st.slug)
+    o._execute_step(st, "images", pdir, {"cloudflare_account_id": "acc", "cloudflare_api_token": "tok"}, threading.Event())
+    assert called["count"] == 1
+    assert st.steps["images"].status == StepStatus.PASSED
