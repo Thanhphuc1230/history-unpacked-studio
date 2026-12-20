@@ -86,6 +86,11 @@ def distill_master_prompt(master_prompt: str, stage: StageName) -> tuple[str, in
         r"\*\*(?:METADATA\s*RULES|QUY\s*TẮC\s*METADATA):\*\*",
         [r"\*\*(?:OUTPUT\s*FORMAT|ĐỊNH\s*DẠNG\s*ĐẦU\s*RA)", r"##\s*(?:OPERATOR\s*RULES|QUY\s*TẮC\s*VẬN\s*HÀNH)"],
     )
+    thumb_template = _extract_section(
+        cleaned,
+        r"###\s*(?:MẪU\s*PROMPT\s*THUMBNAIL|THUMBNAIL\s*PROMPT\s*TEMPLATE)",
+        [r"\Z"],
+    )
 
     parts: list[str] = []
     if stage == "topics":
@@ -93,9 +98,9 @@ def distill_master_prompt(master_prompt: str, stage: StageName) -> tuple[str, in
     elif stage == "script":
         parts = [p for p in (content_dna, stage2_rules) if p]
     elif stage == "prompts":
-        parts = [p for p in (visual_dna, stage3_rules) if p]
+        parts = [p for p in (visual_dna, stage3_rules, thumb_template) if p]
     elif stage == "metadata":
-        parts = [p for p in (content_dna[:900] if content_dna else "", stage4_rules) if p]
+        parts = [p for p in (content_dna[:900] if content_dna else "", stage4_rules, thumb_template) if p]
 
     distilled = "\n\n".join(parts).strip() if parts else cleaned
     # Safety: if custom prompt didn't match standard headings, still return compressed version
