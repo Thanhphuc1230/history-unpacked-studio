@@ -95,10 +95,17 @@ All 5 new ideas MUST explore completely fresh, distinct topics and angles (do NO
 QUY TẮC NGÔN NGỮ & NGHIÊN CỨU ĐỘT PHÁ (OUTLIER RESEARCH):
 - Phân tích mô-típ gây tò mò (curiosity gap / contrarian hook) từ các tiêu đề breakout & đối thủ ở trên, sau đó đề xuất **5 ý tưởng MỚI có góc tiếp cận khác biệt** (KHÔNG sao chép nguyên văn tiêu đề mẫu, KHÔNG trùng với danh sách đã làm).
 - Toàn bộ "title", "angle", "hook_preview", "why_it_works" PHẢI viết 100% bằng TIẾNG VIỆT tự nhiên, cuốn hút.
-- TRONG MỖI TIÊU ĐỀ ("title"), nhấn mạnh 1–2 từ khóa cảm xúc đắt giá bằng CHỮ IN HOA để kéo CTR (< 75 ký tự).
+- QUY TẮC ĐẶT TIÊU ĐỀ ("title") CHUẨN CTR KIỂU VẼ KHOA HỌC / DAILY WHY (**dưới 68 ký tự**):
+  * Ưu tiên 5 công thức đã chứng minh bùng nổ view (150K–887K views):
+    1. So sánh đối đầu: "A vs B: Cái nào khó/hại/tốn não hơn?"
+    2. Thang đo cực hạn: "... khó đến mức nào?" hoặc "Tại sao A nhìn đơn giản nhưng lại phức tạp gấp hàng tỷ lần B?"
+    3. Tác động não bộ: "[Hành động X] sẽ làm gì bộ não của bạn?"
+    4. Nén gọn lịch sử/bí mật: "Toàn bộ lịch sử [X] trong 11 phút!"
+    5. Đối chiếu Việt Nam / tên khái niệm kêu: "[Nước A] có X, [Nước B] có Y. Vậy Việt Nam có gì?"
+  * Viết tự nhiên (sentence case), rõ ràng, có con số hoặc câu hỏi tranh luận — **KHÔNG viết HOA cả câu**, KHÔNG dùng sáo ngữ "KẾT QUẢ BẤT NGỜ", "MÀ BẠN KHÔNG BIẾT".
 
 Trả về ĐÚNG 1 mảng JSON gồm 5 object, mỗi object có các trường:
-- "title": Tiêu đề YouTube tiếng Việt gây tò mò (< 75 ký tự)
+- "title": Tiêu đề YouTube tiếng Việt sắc gọn, giàu tò mò (< 68 ký tự)
 - "angle": 1 câu ngắn nêu góc khai thác khác biệt so với đối thủ
 - "hook_preview": Câu mở đầu 5 giây đầu tiên cực cuốn bằng tiếng Việt
 - "why_it_works": Lý do dễ đạt CTR/retention cao (tối đa 15 từ)
@@ -113,9 +120,9 @@ Chỉ trả về mảng JSON hợp lệ, không thêm chữ thừa."""
 
 OUTLIER RESEARCH & TITLE RULES:
 - Analyze the curiosity gap and contrarian hook patterns in the Breakout Titles & Competitor Notes above, then propose **5 FRESH, DISTINCT topic ideas** with a differentiated angle (DO NOT copy breakout titles verbatim).
-- Every "title" MUST capitalize 1–2 explosive power words in ALL-CAPS for scroll-stopping contrast (< 70 chars).
+- Every "title" MUST be **<= 55 characters** (6–11 words, mobile-readable without truncation), natural conversational curiosity gap (avoid textbook templates or clickbait clichés like "YOU WON'T BELIEVE"), with at most **1–2 ALL-CAPS power words** (never all-caps the entire title).
 Return a JSON array of 5 objects, each with:
-- "title": High-CTR curiosity-driven English title (< 70 chars)
+- "title": Short, punchy curiosity-driven English title (<= 55 chars)
 - "angle": 1 short sentence describing the differentiated angle vs competitors
 - "hook_preview": Punchy first-5-seconds opening line ("You wake up...")
 - "why_it_works": Max 15 words explaining why this drives high CTR & retention

@@ -442,11 +442,35 @@ export const SettingsView: React.FC<Props> = ({ lang, settings, onSaved }) => {
             </select>
           </div>
           <div className="space-y-1">
+            <label className="text-xs font-medium">
+              {lang === "vi" ? "Chế độ YouTube Short" : "YouTube Short Mode"}
+            </label>
+            <select
+              value={form.short_mode || "short_30s"}
+              onChange={(e) => {
+                const mode = e.target.value as "short_30s" | "full_3m";
+                setForm({
+                  ...form,
+                  short_mode: mode,
+                  short_duration_sec: mode === "full_3m" ? 150 : 45,
+                });
+              }}
+              className="w-full px-3 py-2 text-xs rounded-md border border-line dark:border-graphite-line bg-paper dark:bg-graphite"
+            >
+              <option value="short_30s">
+                {lang === "vi" ? "Short ngắn (30–55s · Hook nhanh)" : "Short Hook (30–55s)"}
+              </option>
+              <option value="full_3m">
+                {lang === "vi" ? "Short đầy đủ (~3 phút · Trọn 1 ý kiểu Vẽ Khoa Học)" : "Full Idea Short (~3 min / 90–175s)"}
+              </option>
+            </select>
+          </div>
+          <div className="space-y-1">
             <label className="text-xs font-medium">{t.shortSecLabel}</label>
             <input
               type="number"
-              min={25}
-              max={58}
+              min={(form.short_mode || "short_30s") === "full_3m" ? 90 : 25}
+              max={(form.short_mode || "short_30s") === "full_3m" ? 175 : 58}
               value={form.short_duration_sec}
               onChange={(e) => setForm({ ...form, short_duration_sec: Number(e.target.value) })}
               className="w-full px-3 py-2 text-xs font-mono rounded-md border border-line dark:border-graphite-line bg-paper dark:bg-graphite"

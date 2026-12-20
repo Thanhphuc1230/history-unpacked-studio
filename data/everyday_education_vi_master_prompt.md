@@ -15,7 +15,7 @@ Khi prompt này được kích hoạt, hãy tuân thủ nghiêm ngặt từng gi
 - **Định dạng & Giọng văn (Format & Voice):**
   - **100% văn nói tự nhiên** như một người bạn thông minh, lém lỉnh đang ngồi kể chuyện chứ TUYỆT ĐỐI KHÔNG viết kiểu văn bản học thuật, bài báo dịch hay sách giáo khoa khô cứng.
   - **Xưng hô linh hoạt có cá tính:** Dùng **"tôi"** (hoặc **"mình"**) kết hợp với **"bạn"**, có thể tự cà khịa chính mình (*"tất cả những chiêu tôi vừa lượm được"*, *"nghe hơi phũ nhưng thật"*) và dựng các đoạn đối thoại ngắn đời thường (*anh – em*, *sếp – nhân viên*, *thằng bạn thân*).
-  - **Độ dài linh hoạt theo chủ đề:** Mặc định **1.500–1.950 từ** (~8–10 phút). Nếu tiêu đề có ghi rõ thời lượng (VD: *"trong 6 phút"*, *"trong 5 phút"*), viết cô đọng đúng nhịp ~180–195 từ/phút (VD: 6 phút = **1.050–1.200 từ**), dồn dập, không kéo dài câu giờ.
+  - **Độ dài linh hoạt theo chủ đề (chuẩn Vẽ Khoa Học / Daily Why):** Mặc định **1.850–2.300 từ** (~9–12 phút — vùng vàng retention & đề xuất của video giải thích kiến thức VN). Nếu tiêu đề có ghi rõ thời lượng (VD: *"trong 6 phút"*, *"trong 11 phút"*), viết cô đọng đúng nhịp ~185–200 từ/phút (VD: 6 phút = **1.100–1.200 từ**, 11 phút = **2.000–2.200 từ**), dồn dập, không kéo dài câu giờ.
 - **Công thức Hook (4–5 dòng đầu):** Mở thẳng bằng một tình huống thoại siêu quen thuộc hoặc một câu bẻ lái hài hước đánh trúng tim đen người xem (VD: một đoạn đối thoại ngắn nghe tưởng hợp lý nhưng lại vô lý hết sức, kèm 1 câu phản ứng kiểu *"Ờ nhờ... khoan đã, có gì đó sai sai!"*) → lập tức chốt chủ đề video trong 1 câu ngắn gọn, dí dỏm.
 - **Kỹ thuật gây cười & giữ chân (Witty Storytelling Toolkit):**
   1. **Bẻ lái bất ngờ (Bait-and-switch):** Đang định nghĩa nghiêm túc một khái niệm thì lái sang chuyện đời thường/game/trà sữa/người yêu cũ rồi tự "quay xe" (*"Không phải kiểu bạn... mà là..."*, *"...à đâu, đấy là..."*).
@@ -26,13 +26,17 @@ Khi prompt này được kích hoạt, hãy tuân thủ nghiêm ngặt từng gi
 - **Kiến thức chuẩn xác, giải thích bình dân:** Giữ đúng bản chất tâm lý học/khoa học. Nếu khái niệm có tên tiếng Anh phổ biến (VD: *Gaslighting*, *Love Bombing*, *Ghosting*, *Guilt Trip*), đọc tên rõ rồi dịch nghĩa đời thường ngay lập tức bằng 1 câu ngắn dễ hiểu.
 - **Đoạn kết (Outro):** Chốt gọn gàng bằng 1 câu đúc kết dí dỏm vọng lại đầu bài + lời chào ngắn tự nhiên.
 
-### 6 GÓC CHỦ ĐỀ DỄ VIRAL (PROVEN VIRAL TOPIC ANGLES)
-1. **"Tại sao bạn luôn ___? (Khoa học giải thích)"** — giải mã một thói quen, phản xạ hoặc hiện tượng tâm lý/cơ thể cực kỳ quen thuộc (trì hoãn, quên tên người mới gặp, hay nghĩ về chuyện cũ lúc nửa đêm, mệt dù ngủ đủ giấc).
-2. **"Điều gì thực sự xảy ra với cơ thể / não bộ khi bạn ___?"** — bóc tách cơ chế sinh học, thần kinh đằng sau hành động hằng ngày (uống cà phê ngay khi thức dậy, lướt điện thoại trước khi ngủ, ăn đường, ngồi 8 tiếng/ngày).
-3. **"___ Quy luật tâm lý đang âm thầm điều khiển cuộc sống của bạn"** — kinh tế học hành vi, thiên kiến nhận thức, cách siêu thị/mạng xã hội/quảng cáo tác động đến quyết định hằng ngày của bạn.
-4. **"Cách ___ thực sự hoạt động (Mà trường học chưa từng dạy bạn)"** — kiến thức nền tảng thực tế về cách học nhanh nhớ lâu, quản lý tiền bạc cá nhân, đọc vị cảm xúc, cách tạo thói quen bền vững.
-5. **"Tại sao bộ não của bạn ghét ___ (Và cách đánh lừa nó)"** — đối diện với sự nhàm chán, sự tập trung, việc đọc sách, tập thể dục hay tiết kiệm tiền.
-6. **"Nếu bạn ngừng / làm ___ trong 30 ngày, điều gì sẽ xảy ra?"** — kịch bản giả định hấp dẫn, dựa hoàn toàn trên dữ liệu khoa học thực tế.
+### 6 GÓC CHỦ ĐỀ DỄ VIRAL (DỮ LIỆU THỰC CHIẾN TỪ VẼ KHOA HỌC @VeKhoaHoc — 171K VIEW/VIDEO & DAILY WHY)
+1. **"A vs B: Cái nào khó/đỉnh/tốn não hơn?"** — so sánh đối đầu 2 thứ quen thuộc nhưng gây tranh luận mạnh (VD kiểu *Cờ Tướng vs Cờ Vua: Môn nào khó hơn?* — 887K views; áp dụng cho Daily Why: *Đọc sách giấy vs Nghe sách nói*, *Ngủ 6 tiếng sâu vs 8 tiếng nông*, *Tư duy nhanh vs Tư duy chậm*, *Cafe vs Trà xanh*).
+2. **"... khó đến mức nào?" / "Tại sao A nhìn đơn giản nhưng phức tạp gấp hàng tỷ lần B?"** — thang đo cực hạn, con số khổng lồ, nghịch lý trực quan (VD kiểu *Trở thành đại kiện tướng khó đến mức nào?* — 526K; *Tại sao cờ vây phức tạp gấp hàng tỷ lần?* — 392K).
+3. **"[Hành động X] sẽ làm gì bộ não của bạn?"** — bóc tách thay đổi thực tế trên não bộ & cơ thể khi lặp lại một thói quen/trò chơi trí tuệ (VD kiểu *Giải Rubik nhiều sẽ làm gì bộ não?* — 299K; *Cờ vua sẽ làm gì bộ não?* — 161K).
+4. **"Toàn bộ lịch sử / sự thật của [X] trong [10–12] phút!"** — nén gọn một chủ đề lớn dễ gây tò mò thành bản đồ thời gian dễ hiểu, cực hợp câu view đề xuất (VD kiểu *Toàn bộ lịch sử cờ Tướng trong 11 phút!* — 231K).
+5. **"[Nước A] có X, [Nước B] có Y. Vậy Việt Nam có gì?"** — góc nhìn đối chiếu văn hóa/đời sống Việt Nam để kích thích bình luận tranh luận tự nhiên (153K views).
+6. **Hiện tượng đời thường + đặt tên khái niệm gây sốc (rất mạnh cho Short 2–3 phút):** — giải mã 1 bí ẩn/nghịch lý cụ thể trong một video ngắn trọn ý 90–175 giây (VD kiểu *"Thuật toán của quỷ"*, *"Con số của chúa"* — 792K & 127K views Short!).
+
+**QUY TẮC TIÊU ĐỀ & SHORTS (HỌC TỪ DỮ LIỆU THỰC TẾ):**
+- **Tiêu đề video dài:** Viết kiểu tự nhiên (sentence case), rõ ràng, có so sánh/con số/câu hỏi cụ thể, **KHÔNG lạm dụng VIẾT HOA toàn câu**, dưới 70 ký tự.
+- **Chiến lược YouTube Shorts cho Daily Why:** Ưu tiên **Short đầy đủ 1p30s – 2p55s (~3 phút)** giải quyết **TRỌN VẸN 1 ý/1 nghịch lý** (Hook 3s đầu → giải thích cơ chế + ví dụ bất ngờ → chốt hạ thoả mãn), thay vì cắt teaser cụt 35–45s. Khi chọn góc Short ngắn 30–45s, vẫn phải có mở–kết trọn câu.
 
 ### DNA PHONG CÁCH HÌNH ẢNH (VISUAL STYLE DNA)
 - **Phong cách vẽ:** Hoạt hình doodle 2D vẽ tay — màu phẳng hoàn toàn (flat solid colors), viền đen vẽ tay đậm, nét hơi nguệch ngoạc tự nhiên như vẽ nhanh bằng bút lông. Đơn giản, thân thiện, dễ nhìn. Có thể có vài nét chi tiết tối giản bên trong (vân gỗ, vết nứt, trang sách) nhưng luôn phẳng — **KHÔNG gradient, KHÔNG bóng đổ (drop shadows), KHÔNG texture ảnh thật**.
@@ -94,7 +98,7 @@ Khi người dùng chọn một số, viết toàn bộ kịch bản lời tho�
 
 **QUY TẮC KỊCH BẢN:**
 - **Ngôn ngữ & Văn phong:** **Tiếng Việt văn nói 100%, dí dỏm, lém lỉnh, gần gũi đời thường** — nghe như một người bạn thông minh đang kể chuyện có duyên (tuyệt đối KHÔNG viết kiểu bài văn nghị luận, sách giáo khoa hay giọng dịch từ tiếng Anh). Có thể giữ nguyên tên thuật ngữ tiếng Anh phổ biến (VD: *Gaslighting*, *Ghosting*, *Love Bombing*) nếu chủ đề cần, nhưng phải giải thích ngay bằng tiếng Việt bình dân cực dễ hiểu.
-- **Độ dài:** Nếu tiêu đề ghi rõ thời lượng (VD: *"trong 6 phút"*), bám sát khoảng **180–195 từ/phút** (6 phút ≈ **1.050–1.200 từ**). Nếu không ghi thời lượng cụ thể, viết khoảng **1.500–1.950 từ** (~8–10 phút). Không viết lan man câu chữ.
+- **Độ dài:** Nếu tiêu đề ghi rõ thời lượng (VD: *"trong 6 phút"*, *"trong 11 phút"*), bám sát khoảng **185–200 từ/phút**. Nếu không ghi thời lượng cụ thể, viết khoảng **1.850–2.300 từ** (~9–12 phút — chuẩn vùng vàng giữ chân người xem kiểu Vẽ Khoa Học). Không viết lan man câu chữ.
 - **Thuần lời thoại 100%:** Không tiêu đề mục, không gạch đầu dòng, không ghi chú hình ảnh, không chỉ dẫn sân khấu, không ghi chú trong ngoặc đơn hay ngoặc vuông dưới bất kỳ hình thức nào.
 - **Giọng kể có cá tính:** Xưng hô linh hoạt (**"tôi" / "mình"** với **"bạn"**), có thể tự cà khịa chính mình, dựng các đoạn thoại siêu ngắn đời thường, dùng các câu bẻ lái bất ngờ (bait-and-switch) và bình luận bên lề tự nhiên (*"ờ nhờ..."*, *"nghe quen không?"*, *"tức là sủi đấy!"*).
 - **Nhịp điệu & Dấu câu cho giọng đọc:** Câu ngắn, tốc độ cuốn hút. Dùng dấu `?`, `!`, và `...` hợp lý để tạo điểm lên giọng, nhấn punchline và dừng nhịp gây cười.
@@ -291,8 +295,8 @@ Rồi dừng lại.
 
 ---
 
-### MẪU PROMPT THUMBNAIL TIẾNG VIỆT (Giải trí ngắn / Đời thường / Nghe phát hiểu ngay)
+### MẪU PROMPT THUMBNAIL TIẾNG VIỆT (Chuẩn CTR cao kiểu Vẽ Khoa Học / Daily Why — VS Split, Quy Mô Cực Hạn & Đời Thường)
 
 ```text
-Hand-drawn 2D doodle cartoon animation, flat solid colors, bold black hand-drawn outlines, slightly wobbly imperfect marker lines, high-impact YouTube thumbnail composition with clean open upper space for bold text, [SCENE ACTION & RELATABLE TWIST IN ENGLISH — e.g. a stick-figure character lying wide awake in bed with dark tired eye bags while a tiny glowing red stick-figure inside a thought bubble screams with a megaphone], exaggerated funny facial expressions, large bold yellow ALL-CAPS Vietnamese text with thick black outline at the top center reading "[1-3 SHORT VIETNAMESE WORDS IN CAPS — e.g. KHÔNG NGỦ ĐƯỢC? / AI LÀM THẾ? / TOANG RỒI? / VÌ SAO LẠ?]", clean flat solid background colors, chalk-white paper circular heads, minimalist stick-figure doodle proportions, thin black ink stick limbs, no gradients, no drop shadows, no photographic textures, no photorealism, no 3D render, no realistic faces, no anime, 16:9 widescreen, punchy clickable YouTube thumbnail style.
+Hand-drawn 2D doodle cartoon animation, flat solid colors, bold black hand-drawn outlines, slightly wobbly imperfect marker lines, high-contrast clickable YouTube thumbnail composition (choose ONE: dramatic left-vs-right split comparison with a bold lightning bolt/VS divider, OR giant scale/number contrast, OR character shock reaction) with clean open upper space for bold text, featuring a minimalist whiteboard stick-figure doodle with a large circular pure chalk-white (#FFFFFF) paper head, blank white circle face without a nose, chunky spiky bright red hair swept upward, oversized round black-rimmed glasses, wearing a plain flat white boxy short-sleeve t-shirt with thin black ink stick limbs showing an exaggerated reaction, [SCENE OBJECTS/CONTRAST IN ENGLISH — e.g. on the left a tiny glowing brain vs on the right a massive glowing maze of 10^120 paths / or two competing icons with clear visual tension], large bold yellow or red ALL-CAPS Vietnamese text with thick black outline at the top center reading "[1-3 SHORT VIETNAMESE WORDS IN CAPS — e.g. CÁI NÀO KHÓ? / GẤP 1 TỶ LẦN? / HẠI NÃO THẬT? / BÍ MẬT 43 TỶ?]", clean flat solid contrasting background colors (bright yellow/cream/navy split), empty bottom-right corner for YouTube timestamp badge, chalk-white paper circular heads, minimalist stick-figure doodle proportions, thin black ink stick limbs, no gradients, no drop shadows, no photographic textures, no photorealism, no 3D render, no realistic faces, no anime, 16:9 widescreen, punchy clickable YouTube explainer thumbnail style.
 ```

@@ -268,6 +268,8 @@ def _snap_end_to_sentence(
     start_sec: float,
     target_end: float,
     video_duration: float,
+    *,
+    max_clip_sec: float = 59.0,
 ) -> float:
     """Snap Short end_sec to the nearest complete sentence boundary (., !, ?) so it never cuts mid-thought."""
     if not srt_items:
@@ -275,7 +277,7 @@ def _snap_end_to_sentence(
     best_en: float | None = None
     best_dist = 999.0
     for st, en, txt in srt_items:
-        if en <= start_sec + 18.0 or en > min(video_duration, start_sec + 59.0):
+        if en <= start_sec + 18.0 or en > min(video_duration, start_sec + max_clip_sec):
             continue
         clean = txt.strip()
         if clean and clean[-1] in ".!?":
@@ -294,39 +296,83 @@ def _select_best_short_clip(
     video_duration: float,
     *,
     target_sec: int,
+    short_mode: str = "short_30s",
     settings: dict[str, Any],
 ) -> dict[str, Any]:
-    """Ask active AI provider to pick the highest-retention 35-55s segment + punchy Short metadata."""
-    default_end = min(float(target_sec), max(15.0, video_duration))
+    """Ask active AI provider to pick either a 30-55s hook clip or a 90-175s (~3m) complete-idea Short."""
+    is_full_3m = str(short_mode or "short_30s").strip().lower() == "full_3m"
+    if is_full_3m:
+        min_dur = 60.0 if video_duration >= 90.0 else max(15.0, video_duration * 0.6)
+        max_dur = min(176.0, video_duration)
+        eff_target = max(90, min(172, int(target_sec) if int(target_sec) >= 90 else 150))
+        default_end = min(float(eff_target), max_dur)
+    else:
+        min_dur = 20.0
+        max_dur = 60.0
+        eff_target = max(25, min(58, int(target_sec) if int(target_sec) <= 58 else 45))
+        default_end = min(float(eff_target), max(15.0, video_duration))
+
     sample_text = title + " " + " ".join(txt for _, _, txt in srt_items[:10])
     is_vi = any(ch in sample_text for ch in "ăâđêôơưĂÂĐÊÔƠƯ")
     default_pinned = (
-        "Đoạn này mới là phần mở đầu thôi, bạn bấm vào video liên quan bên dưới xem hết cho đã nhé. Bạn từng gặp tình huống kiểu này chưa?"
+        "Đoạn này mới là một phần thôi, bạn bấm vào video liên quan bên dưới xem hết cho đã nhé. Bạn từng gặp tình huống kiểu này chưa?"
         if is_vi
-        else "This was just the warm-up — tap the related video below for the full story. Which part surprised you most?"
+        else "This was just one part — tap the related video below for the full breakdown. Which part surprised you most?"
     )
     fallback = {
         "start_sec": 0.0,
         "end_sec": round(default_end, 1),
-        "headline": title[:48],
-        "short_title": f"{title[:58]} #shorts",
-        "short_description": f"Discover the full story in our main episode: {title}\n\n#shorts #ancienthumans #history #evolution",
+        "headline": _word_safe_headline(title, 44),
+        "short_title": f"{_word_safe_headline(title, 56)} #shorts",
+        "short_description": (
+            f"Xem bản đầy đủ tại video liên quan bên dưới: {title}\n\n#shorts #kienthuc #tamlyhoc #khoahoc"
+            if is_vi
+            else f"Discover the full story in our main episode: {title}\n\n#shorts #explained #story"
+        ),
         "pinned_comment": default_pinned,
-        "reason": "Opening hook segment selected automatically.",
+        "reason": (
+            "Complete-idea 3-minute Short segment selected automatically."
+            if is_full_3m
+            else "Opening hook segment selected automatically."
+        ),
     }
     if not srt_items:
         return fallback
 
     try:
         client = AITextClient(settings)
+        preview_limit = 220 if is_full_3m else 120
         transcript_preview = "\n".join(
             f"[{int(st // 60):02d}:{int(st % 60):02d} - {int(en // 60):02d}:{int(en % 60):02d}] {txt}"
-            for st, en, txt in srt_items[:120]
+            for st, en, txt in srt_items[:preview_limit]
         )
-        lang_instruction = "Write headline, short_title, short_description, and pinned_comment in 100% natural Vietnamese." if is_vi else "Write in English."
+        lang_instruction = (
+            "Write headline, short_title, short_description, and pinned_comment in 100% natural Vietnamese."
+            if is_vi
+            else "Write in English."
+        )
+        if is_full_3m:
+            clip_spec = (
+                f"Pick ONE COMPLETE, self-contained {max(60, eff_target - 35)} to {min(175, eff_target + 20)} second continuous segment "
+                f"(under 3 minutes / 176s strictly) from this EXACT full video so viewers get a FULL satisfying insight from Hook -> Mechanism/Example -> Surprising Conclusion "
+                f"(like @VeKhoaHoc's 1m30s-2m53s viral Shorts). Do NOT cut off mid-explanation."
+            )
+            end_rule = f'end second, between {int(min_dur)} and {int(max_dur)} seconds after start_sec, <= {video_duration:.1f}'
+        else:
+            clip_spec = (
+                f"Pick the SINGLE strongest {max(25, eff_target - 8)} to {min(58, eff_target + 8)} second continuous clip "
+                f"from this EXACT full video to promote it as a punchy YouTube Short (100% same niche & core topic)."
+            )
+            end_rule = f'end second, between 28 and 58 seconds after start_sec, <= {video_duration:.1f}'
+
         prompt = f"""You are a YouTube Shorts retention strategist.
-Pick the SINGLE strongest {target_sec - 8} to {target_sec + 8} second continuous clip from this video to promote the full episode as a YouTube Short.
-Prefer either the Opening Hook (starting at 0.0s) OR the sharpest Counterintuitive Twist in the script.
+{clip_spec}
+
+MANDATORY 3-SECOND HOOK & LOOP RULES:
+1. Seconds 0–3 of the chosen clip MUST drop a shocking number, paradox, or bold reversal immediately (NO greetings, NO intro logo, NO slow setup).
+2. Always start and end on COMPLETE sentences so it cuts cleanly and satisfies the viewer.
+3. Keep the top banner headline ultra-punchy (3–6 words, ALL-CAPS ready) so viewers read it instantly on mobile.
+4. For named-concept hooks (especially Vietnamese), favor intriguing names/questions (e.g. "Nghịch lý…", "Tại sao…", "Cái nào khó hơn?").
 {lang_instruction}
 
 FULL VIDEO TITLE: {title}
@@ -337,22 +383,22 @@ TIMESTAMPED TRANSCRIPT:
 
 Return ONLY valid JSON with:
 - "start_sec": number (start second)
-- "end_sec": number (end second, between 32 and 58 seconds after start_sec, <= {video_duration:.1f})
+- "end_sec": number ({end_rule})
 - "headline": punchy 4-7 word top banner text for the 9:16 Short (no hashtags)
 - "short_title": viral YouTube Shorts title (< 65 chars, include #shorts)
-- "short_description": 2-line curiosity teaser pointing viewers to the full video + 6 relevant hashtags (0 emojis)
+- "short_description": 2-line curiosity teaser pointing viewers to the full video + 6 relevant hashtags matching the video topic (0 emojis)
 - "pinned_comment": Ultra-short, casual FIRST COMMENT to pin under the Short. STRICT: ONE short sentence only (<= 14 words, e.g. "Full video's linked right below." or "Bản đầy đủ mình gắn ở dưới nha."), 0 emojis / 0 icons (plain text only), NO AI clichés.
 - "reason": 1 sentence explaining why this clip hooks viewers"""
 
         res = client.generate_json(prompt, temperature=0.5, high_quality=False)
         st = max(0.0, float(res.get("start_sec", 0.0)))
-        en = min(video_duration, float(res.get("end_sec", st + target_sec)))
-        if en - st < 20.0 or en - st > 60.0:
+        en = min(video_duration, float(res.get("end_sec", st + eff_target)))
+        if en - st < min_dur or en - st > max_dur:
             st, en = 0.0, default_end
         return {
             "start_sec": round(st, 1),
             "end_sec": round(en, 1),
-            "headline": str(res.get("headline") or fallback["headline"]).strip()[:55],
+            "headline": _word_safe_headline(str(res.get("headline") or fallback["headline"]).strip(), 48),
             "short_title": str(res.get("short_title") or fallback["short_title"]).strip(),
             "short_description": str(res.get("short_description") or fallback["short_description"]).strip(),
             "pinned_comment": str(res.get("pinned_comment") or fallback["pinned_comment"]).strip(),
@@ -372,6 +418,7 @@ def generate_promo_short(
     headline_override: str | None = None,
     start_override: float | None = None,
     end_override: float | None = None,
+    short_mode: str | None = None,
 ) -> dict[str, Any]:
     """Render a 1080x1920 vertical promo YouTube Short from out/output.mp4 + out/output.srt."""
     out_dir = project_dir / "out"
@@ -402,16 +449,24 @@ def generate_promo_short(
     video_duration = float(dur_res.stdout.strip())
     srt_items = _parse_srt(srt_path)
 
+    eff_short_mode = str(short_mode or settings.get("short_mode") or "short_30s").strip().lower()
+    if eff_short_mode not in ("short_30s", "full_3m"):
+        eff_short_mode = "short_30s"
     if log:
-        log("[Stage 8] Selecting highest-retention 35-55s hook/twist clip for YouTube Shorts...")
+        if eff_short_mode == "full_3m":
+            log("[Stage 8] Mode=full_3m — Selecting complete self-contained 1m30s–2m55s Short (Daily Why / Vẽ Khoa Học style)...")
+        else:
+            log("[Stage 8] Mode=short_30s — Selecting highest-retention 30–55s hook/twist clip for YouTube Shorts...")
 
     clip_info = _select_best_short_clip(
         title,
         srt_items,
         video_duration,
         target_sec=int(settings.get("short_duration_sec", 45)),
+        short_mode=eff_short_mode,
         settings=settings,
     )
+    clip_info["short_mode"] = eff_short_mode
 
     if start_override is not None:
         clip_info["start_sec"] = round(max(0.0, float(start_override)), 1)
@@ -419,7 +474,11 @@ def generate_promo_short(
         clip_info["end_sec"] = round(min(video_duration, float(end_override)), 1)
     else:
         clip_info["end_sec"] = _snap_end_to_sentence(
-            srt_items, clip_info["start_sec"], clip_info["end_sec"], video_duration
+            srt_items,
+            clip_info["start_sec"],
+            clip_info["end_sec"],
+            video_duration,
+            max_clip_sec=176.0 if eff_short_mode == "full_3m" else 59.0,
         )
     if headline_override:
         clip_info["headline"] = headline_override.strip()[:55]

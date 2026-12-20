@@ -135,6 +135,7 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     "min_slide_sec": 3.5,
     "target_slide_sec": 5.5,
     "short_duration_sec": 45,
+    "short_mode": "short_30s",  # "short_30s" (30-55s hook) | "full_3m" (90-175s complete idea)
     # UI & Language
     "theme": "system",  # "light" | "dark" | "system"
     "language": "vi",
@@ -325,17 +326,17 @@ def list_prompt_profiles() -> list[dict[str, str]]:
 CHANNEL_PROFILES: dict[str, dict[str, Any]] = {
     "vi_short_edutainment": {
         "id": "vi_short_edutainment",
-        "name": "Tiếng Việt: Giải trí ngắn & Đơn giản hóa",
-        "subtitle": "Đơn giản hóa vấn đề của bạn (~4–5 phút · 750–1.050 từ)",
+        "name": "Daily Why (VI): Kiến thức & Tâm lý kiểu Vẽ Khoa Học",
+        "subtitle": "So sánh · Quy mô cực hạn · Não bộ (~9–12 phút · 1.850–2.300 từ)",
         "language": "vi",
         "master_prompt_id": "everyday_education_vi_default",
-        "min_words": 750,
-        "max_words": 1050,
-        "hard_floor": 650,
-        "hard_ceiling": 1200,
-        "duration_label": "~4–5 phút",
+        "min_words": 1850,
+        "max_words": 2300,
+        "hard_floor": 1400,
+        "hard_ceiling": 2600,
+        "duration_label": "~9–12 phút",
         "on_screen_text_rule": "Tiếng Việt IN HOA cực ngắn (1–3 từ, ít dấu phức tạp để tránh lỗi font trên model tạo ảnh).",
-        "description": "Giải mã gọn gàng 1 hiện tượng/câu hỏi đời thường duy nhất, nghe phát hiểu ngay, văn nói tự nhiên dí dỏm.",
+        "description": "Định dạng Daily Why nâng cấp theo Vẽ Khoa Học: so sánh A vs B, thang đo cực hạn, tác động lên não bộ, lịch sử nén gọn & góc nhìn Việt Nam.",
     },
     "en_history_survival": {
         "id": "en_history_survival",

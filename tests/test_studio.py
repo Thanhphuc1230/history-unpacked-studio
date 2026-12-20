@@ -555,7 +555,7 @@ def test_channel_profiles_and_manual_chat_stripping():
     profiles = {p["id"]: p for p in get_channel_profiles()}
     assert "vi_short_edutainment" in profiles
     assert "en_history_survival" in profiles
-    assert profiles["vi_short_edutainment"]["min_words"] == 750
+    assert profiles["vi_short_edutainment"]["min_words"] == 1850
     assert profiles["en_history_survival"]["min_words"] == 1150
     assert get_channel_profile(None, "vi")["id"] == "vi_short_edutainment"
 
@@ -1659,3 +1659,40 @@ def test_stop_pipeline_kills_engine_subprocesses_and_resets_step(tmp_path: Path,
     assert stopped.current_step is None
     assert stopped.steps["build"].status == StepStatus.IDLE
     clear_cancel(st.slug)
+
+
+def test_daily_why_ve_khoa_hoc_profile_and_short_modes():
+    from backend.config import CHANNEL_PROFILES, DEFAULT_SETTINGS
+    from backend.pipeline.step_shorts import _select_best_short_clip, _snap_end_to_sentence
+
+    prof = CHANNEL_PROFILES["vi_short_edutainment"]
+    assert prof["min_words"] == 1850
+    assert prof["max_words"] == 2300
+    assert DEFAULT_SETTINGS["short_mode"] == "short_30s"
+
+    srt = [
+        (0.0, 40.0, "Câu mở đầu hook cực mạnh."),
+        (40.0, 148.0, "Giải thích trọn vẹn một ý cực hay cho người xem."),
+        (148.0, 172.0, "Kết luận bất ngờ khiến người xem nhớ mãi!"),
+    ]
+    res_30 = _select_best_short_clip(
+        "Cờ Tướng vs Cờ Vua: Môn nào khó hơn?",
+        srt,
+        600.0,
+        target_sec=45,
+        short_mode="short_30s",
+        settings={},
+    )
+    assert 15.0 <= res_30["end_sec"] - res_30["start_sec"] <= 58.0
+
+    res_3m = _select_best_short_clip(
+        "Cờ Tướng vs Cờ Vua: Môn nào khó hơn?",
+        srt,
+        600.0,
+        target_sec=150,
+        short_mode="full_3m",
+        settings={},
+    )
+    assert 90.0 <= res_3m["end_sec"] - res_3m["start_sec"] <= 176.0
+    snapped = _snap_end_to_sentence(srt, 0.0, 150.0, 600.0, max_clip_sec=176.0)
+    assert 147.0 <= snapped <= 149.0

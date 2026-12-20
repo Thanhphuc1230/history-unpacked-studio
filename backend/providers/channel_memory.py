@@ -38,19 +38,29 @@ DEFAULT_PROFILE_MEMORIES: dict[str, dict[str, Any]] = {
         "niche_keywords": [
             "giải mã hiện tượng đời thường",
             "tâm lý học hành vi",
-            "sự thật ít biết về cơ thể",
+            "so sánh kiến thức khoa học",
+            "sự thật về não bộ",
+            "tư duy chiến thuật & xác suất",
         ],
         "competitor_channels": [
+            {
+                "name": "Vẽ Khoa Học (@VeKhoaHoc — 171K view/video)",
+                "url": "https://www.youtube.com/@VeKhoaHoc",
+                "notes": "Video dài 9–13 phút (VS so sánh, khó đến mức nào?, làm gì bộ não?, lịch sử trong 11 phút, vậy VN có gì?); Shorts 1p30s–2p53s kể trọn 1 ý/nghịch lý với tên khái niệm kêu.",
+            },
             {
                 "name": "Vui Vẻ / Explainer VN",
                 "url": "https://www.youtube.com/",
                 "notes": "Hook lạnh 5 giây đầu bằng tình huống đời thường, bẻ lái hài hước, văn nói gần gũi",
-            }
+            },
         ],
         "breakout_examples": [
-            "Tại sao bạn luôn tỉnh dậy đúng 3 giờ sáng?",
-            "Thứ gì đang âm thầm hủy hoại trí nhớ của bạn mỗi tối?",
-            "Vì sao não bạn thích tua lại ký ức xấu hổ lúc nửa đêm?",
+            "Cờ Tướng vs Cờ Vua: Môn nào khó hơn? (887K views · 10m29s)",
+            "Trở thành đại kiện tướng cờ vua khó đến mức nào? (526K views · 11m45s)",
+            "Tại sao cờ vây nhìn đơn giản nhưng phức tạp gấp hàng tỷ lần? (392K views · 10m43s)",
+            "Giải Rubik nhiều sẽ làm gì bộ não của bạn? (299K views · 8m56s)",
+            "Trung Quốc có Cờ Tướng, Nhật Bản có Shogi. Vậy Việt Nam có gì? (153K views · 9m25s)",
+            "\"Thuật toán của quỷ\" trong Rubik 3x3! (792K views · Short 2m15s)",
         ],
         "learned_rules": [
             "Không mở đầu bằng lời chào hoặc định nghĩa từ điển dài quá 15 từ.",
@@ -80,6 +90,32 @@ DEFAULT_PROFILE_MEMORIES: dict[str, dict[str, Any]] = {
         "learned_rules": [
             "Drop straight into a vivid 2nd-person survival dilemma in the first 4 lines.",
             "Plant a counterintuitive twist or real archaeological detail every 45-60 seconds.",
+        ],
+        "updated_at": "",
+    },
+    "capital_chronicles": {
+        "profile_id": "capital_chronicles",
+        "niche_keywords": [
+            "business history",
+            "corporate collapse",
+            "billion dollar mistakes",
+            "us finance documentary",
+        ],
+        "competitor_channels": [
+            {
+                "name": "Capital Chronicles (US Finance Explainers)",
+                "url": "https://www.youtube.com/",
+                "notes": "High-stakes dollar contrast in first 5 seconds, 3 open loops, boardroom twists, clean doodle visuals",
+            }
+        ],
+        "breakout_examples": [
+            "How One Single Mistake Cost Blockbuster A Billion-Dollar Empire",
+            "How Kodak Invented the Digital Camera—and Killed Itself",
+            "Why Toys R Us Actually Went Bankrupt",
+        ],
+        "learned_rules": [
+            "Open with a shocking real dollar-amount contrast inside the first 30 seconds.",
+            "Use crisp 8-16 word spoken beats with verified facts, years, and financial figures.",
         ],
         "updated_at": "",
     },
