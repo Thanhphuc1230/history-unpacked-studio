@@ -195,8 +195,23 @@ class PipelineOrchestrator:
             sp = self.state_path(state.slug)
             sp.parent.mkdir(parents=True, exist_ok=True)
             tmp = sp.with_suffix(".json.tmp")
-            tmp.write_text(state.model_dump_json(indent=2), encoding="utf-8")
-            tmp.replace(sp)
+            payload = state.model_dump_json(indent=2)
+            tmp.write_text(payload, encoding="utf-8")
+            last_err: Exception | None = None
+            for attempt in range(8):
+                try:
+                    tmp.replace(sp)
+                    last_err = None
+                    break
+                except PermissionError as exc:
+                    last_err = exc
+                    time.sleep(0.05 * (attempt + 1))
+            if last_err is not None:
+                try:
+                    sp.write_text(payload, encoding="utf-8")
+                    tmp.unlink(missing_ok=True)
+                except PermissionError:
+                    raise last_err
         self._broadcast({"type": "state", "slug": state.slug, "state": state.model_dump()})
 
     def _next_project_number(self) -> int:
@@ -818,6 +833,7 @@ class PipelineOrchestrator:
                     transitions=bool(settings.get("video_transitions", True)),
                     sfx=bool(settings.get("video_sfx", True)),
                     meme_sfx=bool(settings.get("video_meme_sfx", True)),
+                    dynamic_fx=bool(settings.get("video_dynamic_fx", True)),
                     auto_bgm=bool(settings.get("auto_bgm", True)),
                     bgm_db=float(settings.get("bgm_db", -26.0)),
                     stop_event=stop_ev,

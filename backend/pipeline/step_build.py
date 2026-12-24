@@ -147,6 +147,68 @@ def process_thumbnails(
     return exported
 
 
+def process_short_thumbnails(
+    src_dir: Path,
+    out_dir: Path,
+    *,
+    log: Callable[[str], None] | None = None,
+) -> list[str]:
+    from PIL import Image, ImageOps
+
+    sthumb_src = src_dir / "short_thumbnails"
+    raw_img_dir = src_dir / "image"
+    if raw_img_dir.is_dir():
+        for f in list(raw_img_dir.iterdir()):
+            if f.is_file() and re.search(r"\[STHUMB\d{2}\]", f.name, re.IGNORECASE):
+                sthumb_src.mkdir(parents=True, exist_ok=True)
+                m = re.search(r"\[STHUMB(\d{2})\]", f.name, re.IGNORECASE)
+                target = sthumb_src / f"short_thumb_{m.group(1)}{f.suffix.lower()}"
+                f.replace(target)
+
+    if not sthumb_src.is_dir():
+        return []
+    sthumb_files = [
+        p for p in sorted(sthumb_src.iterdir())
+        if p.is_file() and p.suffix.lower() in {".png", ".jpg", ".jpeg", ".webp"}
+    ]
+    if not sthumb_files:
+        return []
+
+    if log:
+        log(f"[Stage 7] Processing {len(sthumb_files)} Vertical Short Thumbnail(s) -> cleaning & resizing to 1080x1920...")
+
+    sthumb_clean = src_dir / "short_thumbnails_clean"
+    run_engine_script(
+        CLEAN_WATERMARKS_SCRIPT,
+        ["--images", str(sthumb_src), "--out", str(sthumb_clean)],
+        log=log,
+    )
+
+    exported: list[str] = []
+    out_dir.mkdir(parents=True, exist_ok=True)
+    for idx, src_f in enumerate(sthumb_files, start=1):
+        cleaned_candidate = sthumb_clean / src_f.name
+        pick = cleaned_candidate if cleaned_candidate.exists() else src_f
+        stem_m = re.search(r"(\d{2})", src_f.stem)
+        num = stem_m.group(1) if stem_m else f"{idx:02d}"
+        out_png = out_dir / f"short_thumbnail_{num}.png"
+        with Image.open(pick) as im:
+            rgb = im.convert("RGB")
+            resized = ImageOps.fit(rgb, (1080, 1920), method=Image.Resampling.LANCZOS)
+            resized.save(out_png, format="PNG", optimize=True)
+            if out_png.stat().st_size > 1_950_000:
+                out_jpg = out_dir / f"short_thumbnail_{num}.jpg"
+                resized.save(out_jpg, format="JPEG", quality=92, optimize=True)
+                out_png.unlink(missing_ok=True)
+                exported.append(out_jpg.name)
+            else:
+                exported.append(out_png.name)
+
+    if log and exported:
+        log(f"[Stage 7] Exported Vertical Short Thumbnails (1080x1920): {', '.join(exported)}")
+    return exported
+
+
 def generate_contact_sheet(
     images_dir: Path,
     out_path: Path,
@@ -314,6 +376,7 @@ def run_build_pipeline(
     transitions: bool = True,
     sfx: bool = True,
     meme_sfx: bool = True,
+    dynamic_fx: bool = True,
     auto_bgm: bool = True,
     bgm_db: float = -26.0,
     stop_event: Any | None = None,
@@ -346,8 +409,9 @@ def run_build_pipeline(
 
     out_video = out_dir / "output.mp4"
 
-    # 0. Process Thumbnails (also moves any stray [THUMBxx] out of src/image/ before lint/build)
+    # 0. Process Thumbnails (also moves any stray [THUMBxx] / [STHUMBxx] out of src/image/ before lint/build)
     exported_thumbs = process_thumbnails(src_dir, out_dir, log=log)
+    process_short_thumbnails(src_dir, out_dir, log=log)
 
     # 1. Clean Watermarks (in-process)
     _check_stop()
@@ -444,6 +508,10 @@ def run_build_pipeline(
         build_args.extend(["--meme-sfx"])
         if log:
             log("[Stage 7] Punchline Meme SFX enabled (boing/boom/ding).")
+    if dynamic_fx:
+        build_args.extend(["--dynamic-fx"])
+        if log:
+            log("[Stage 7] Dynamic FX enabled (animated doodle stickers + punchline shake).")
     bgm_path = _resolve_auto_bgm(project_dir, language) if auto_bgm else None
     if bgm_path is not None:
         build_args.extend(["--music", str(bgm_path), "--music-db", f"{bgm_db:.1f}"])

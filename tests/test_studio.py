@@ -1696,3 +1696,103 @@ def test_daily_why_ve_khoa_hoc_profile_and_short_modes():
     assert 90.0 <= res_3m["end_sec"] - res_3m["start_sec"] <= 176.0
     snapped = _snap_end_to_sentence(srt, 0.0, 150.0, 600.0, max_clip_sec=176.0)
     assert 147.0 <= snapped <= 149.0
+
+
+def test_dynamic_fx_doodle_stickers_and_shake(tmp_path: Path):
+    import wave
+    import numpy as np
+    from PIL import Image
+    from engine.build_video import _generate_doodle_stickers, _parse_slide_fx_map, main as build_main
+
+    stickers = _generate_doodle_stickers(tmp_path, target_size=128)
+    assert set(stickers.keys()) == {"question", "bang", "red_x", "spark"}
+    for p in stickers.values():
+        assert p.is_file() and p.stat().st_size > 500
+
+    img_dir = tmp_path / "imgs"
+    img_dir.mkdir()
+    Image.new("RGB", (640, 360), (245, 241, 230)).save(img_dir / "001-[0000]_a.png")
+    Image.new("RGB", (640, 360), (230, 240, 250)).save(img_dir / "002-[0003]_b.png")
+    script_txt = tmp_path / "ts_script.txt"
+    script_txt.write_text("[00:00] Sai bét rồi! Đây mới là cú lừa!\n[00:03] Vậy phải làm sao đây?\n", encoding="utf-8")
+
+    fx_map = _parse_slide_fx_map([(img_dir / "001-[0000]_a.png", 3.0), (img_dir / "002-[0003]_b.png", 3.0)], script_txt)
+    assert fx_map[0] == ("red_x", True)
+
+    audio_path = tmp_path / "voice.wav"
+    sr = 48000
+    t = np.linspace(0, 6.0, int(sr * 6.0), endpoint=False, dtype=np.float32)
+    with wave.open(str(audio_path), "wb") as wf:
+        wf.setnchannels(1); wf.setsampwidth(2); wf.setframerate(sr)
+        wf.writeframes((0.15 * np.sin(2 * np.pi * 220 * t) * 32767).astype("<i2").tobytes())
+
+    out_mp4 = tmp_path / "out_fx.mp4"
+    rc = build_main([
+        "--images", str(img_dir), "--audio", str(audio_path), "--output", str(out_mp4),
+        "--script", str(script_txt), "--zoom", "1.05", "--dynamic-fx",
+        "--resolution", "640x360", "--fps", "24", "--preset", "ultrafast", "--encoder", "libx264", "--overwrite",
+    ])
+    assert rc == 0 and out_mp4.is_file() and out_mp4.stat().st_size > 5000
+
+
+def test_sanitize_viral_title_and_normalize_hashtags() -> None:
+    from backend.pipeline.step_audit_meta import (
+        _normalize_hashtags,
+        _sanitize_viral_title,
+        check_youtube_policy_safety,
+    )
+
+    # All-caps shouting -> natural casing, word-safe <= 58 chars
+    fixed_title = _sanitize_viral_title("30 NGÀY KHÔNG MẠNG XÃ HỘI: KẾT QUẢ BẤT NGỜ!")
+    assert len(fixed_title) <= 58
+    assert not fixed_title.isupper()
+    assert fixed_title.startswith("30 ngày")
+
+    # Hashtags with spaces & diacritics -> clean single-token ASCII #tags, >= 5 tags
+    tags = _normalize_hashtags(
+        ["#kiến thức thú vị", "#tâm lý học", "não bộ"],
+        fallback_tags="phát triển bản thân, thói quen tốt, tập trung",
+        is_vi=True,
+    )
+    assert 5 <= len(tags) <= 8
+    assert all(" " not in t and t.startswith("#") for t in tags)
+    assert "#kienthucthuvi" in tags and "#tamlyhoc" in tags and "#naobo" in tags
+
+    # Policy check catches spaced hashtags if passed raw
+    res = check_youtube_policy_safety("Test", "Clean script", {"hashtags": ["#tâm lý"], "tags": "tam ly"})
+    assert any("spaces" in w for w in res["warnings"])
+
+
+def test_sthumb_routing_and_newest_mtime_wins(tmp_path: Path) -> None:
+    import os
+    from backend.providers.h2dev_bridge import import_flow_images
+
+    dl = tmp_path / "dl"
+    dl.mkdir()
+    img_dir = tmp_path / "src" / "image"
+    thumb_dir = tmp_path / "src" / "thumbnails"
+
+    old_thumb = dl / "074-[THUMB01]-old.png"
+    new_thumb = dl / "001-[THUMB01]-new.png"
+    old_sthumb = dl / "080-[STHUMB01]-old.png"
+    new_sthumb = dl / "001-[STHUMB01]-new.png"
+    scene_img = dl / "001-[0000]-scene.png"
+
+    old_thumb.write_bytes(b"OLD_THUMB")
+    new_thumb.write_bytes(b"NEW_THUMB")
+    old_sthumb.write_bytes(b"OLD_STHUMB")
+    new_sthumb.write_bytes(b"NEW_STHUMB")
+    scene_img.write_bytes(b"SCENE")
+
+    os.utime(old_thumb, (1000, 1000))
+    os.utime(new_thumb, (2000, 2000))
+    os.utime(old_sthumb, (1000, 1000))
+    os.utime(new_sthumb, (2000, 2000))
+
+    res = import_flow_images(dl, img_dir, dest_thumb_dir=thumb_dir)
+    assert res["copied"] == 1
+    assert res["thumbnails"] == 1
+    assert res["short_thumbnails"] == 1
+    assert (thumb_dir / "thumbnail_01.png").read_bytes() == b"NEW_THUMB"
+    assert (tmp_path / "src" / "short_thumbnails" / "short_thumb_01.png").read_bytes() == b"NEW_STHUMB"
+    assert len(list(img_dir.iterdir())) == 1

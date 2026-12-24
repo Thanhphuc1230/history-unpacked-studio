@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import os
 import re
 import shutil
@@ -798,6 +799,122 @@ def build_encoder_args(encoder: str, fps: int, preset: str, crf: int, stillimage
 XFADE_EFFECTS = ("slideleft", "slideright", "wipeleft", "smoothup", "fade", "slidedown")
 
 
+def _generate_doodle_stickers(work_dir: Path, target_size: int = 180) -> dict[str, Path]:
+    """Generate crisp hand-drawn flat doodle overlay stickers (transparent PNG) with Pillow."""
+    from PIL import Image, ImageDraw, ImageFont
+
+    sticker_dir = work_dir / "fx_stickers"
+    sticker_dir.mkdir(parents=True, exist_ok=True)
+    S = 256  # Render at 256px then downsample for crisp anti-aliased ink outlines
+    out: dict[str, Path] = {}
+
+    def _load_bold_font(sz: int) -> ImageFont.FreeTypeFont | ImageFont.ImageFont:
+        for fp in (r"C:\Windows\Fonts\arialbd.ttf", r"C:\Windows\Fonts\segoeuib.ttf", "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"):
+            if Path(fp).is_file():
+                try:
+                    return ImageFont.truetype(fp, sz)
+                except Exception:
+                    pass
+        return ImageFont.load_default()
+
+    # 1. Question badge (?)
+    im = Image.new("RGBA", (S, S), (0, 0, 0, 0))
+    d = ImageDraw.Draw(im)
+    d.ellipse((18, 18, S - 18, S - 18), fill=(255, 230, 0, 245), outline=(20, 20, 20, 255), width=14)
+    font = _load_bold_font(156)
+    bb = d.textbbox((0, 0), "?", font=font)
+    tx, ty = (S - (bb[2] - bb[0])) // 2 - bb[0], (S - (bb[3] - bb[1])) // 2 - bb[1] - 4
+    d.text((tx, ty), "?", font=font, fill=(20, 20, 20, 255))
+    pq = sticker_dir / "sticker_question.png"
+    im.resize((target_size, target_size), Image.Resampling.LANCZOS).save(pq)
+    out["question"] = pq
+
+    # 2. Exclamation badge (!)
+    im = Image.new("RGBA", (S, S), (0, 0, 0, 0))
+    d = ImageDraw.Draw(im)
+    d.ellipse((18, 18, S - 18, S - 18), fill=(224, 48, 43, 245), outline=(20, 20, 20, 255), width=14)
+    bb = d.textbbox((0, 0), "!", font=font)
+    tx, ty = (S - (bb[2] - bb[0])) // 2 - bb[0], (S - (bb[3] - bb[1])) // 2 - bb[1] - 4
+    d.text((tx, ty), "!", font=font, fill=(255, 255, 255, 255))
+    pb = sticker_dir / "sticker_bang.png"
+    im.resize((target_size, target_size), Image.Resampling.LANCZOS).save(pb)
+    out["bang"] = pb
+
+    # 3. Bold Red X Stamp
+    im = Image.new("RGBA", (S, S), (0, 0, 0, 0))
+    d = ImageDraw.Draw(im)
+    d.line((44, 44, S - 44, S - 44), fill=(20, 20, 20, 255), width=46)
+    d.line((S - 44, 44, 44, S - 44), fill=(20, 20, 20, 255), width=46)
+    d.line((48, 48, S - 48, S - 48), fill=(224, 48, 43, 245), width=28)
+    d.line((S - 48, 48, 48, S - 48), fill=(224, 48, 43, 245), width=28)
+    px = sticker_dir / "sticker_red_x.png"
+    im.resize((target_size, target_size), Image.Resampling.LANCZOS).save(px)
+    out["red_x"] = px
+
+    # 4. Comic Spark / Lightning Starburst
+    im = Image.new("RGBA", (S, S), (0, 0, 0, 0))
+    d = ImageDraw.Draw(im)
+    cx, cy = S // 2, S // 2
+    pts = []
+    for k in range(16):
+        ang = k * (math.pi / 8.0) - math.pi / 2.0
+        rad = 108 if k % 2 == 0 else 50
+        pts.append((cx + rad * math.cos(ang), cy + rad * math.sin(ang)))
+    d.polygon(pts, fill=(255, 230, 0, 240), outline=(20, 20, 20, 255), width=10)
+    ps = sticker_dir / "sticker_spark.png"
+    im.resize((target_size, target_size), Image.Resampling.LANCZOS).save(ps)
+    out["spark"] = ps
+
+    return out
+
+
+def _parse_slide_fx_map(
+    timeline: list[tuple[Path, float]],
+    script_path: Path | None,
+) -> dict[int, tuple[str, bool]]:
+    """Map slide indices to (sticker_kind, camera_shake) using timestamped script cues."""
+    if not timeline or script_path is None or not script_path.is_file():
+        return {}
+    pat = re.compile(r"^\[(\d{2}):(\d{2})\]\s*(.+)$")
+    lines: list[tuple[float, str]] = []
+    for raw in script_path.read_text(encoding="utf-8", errors="ignore").splitlines():
+        m = pat.match(raw.strip())
+        if m:
+            lines.append((float(int(m.group(1)) * 60 + int(m.group(2))), m.group(3).strip()))
+    if not lines:
+        return {}
+
+    wrong_re = re.compile(r"(không hề|sai bét|sai rồi|cú lừa|hiểu lầm|đừng|nope|wrong|myth|false|scam|hoax)", re.I)
+    boom_re = re.compile(r"(toang|plot twist|trap|boom|shock|sập nguồn|đáng sợ|thảm hoạ|nguy hiểm|lừa)", re.I)
+    q_re = re.compile(r"(\?|ủa|khoan|tại sao|vì sao|làm sao|rốt cuộc|why|how)", re.I)
+
+    fx_map: dict[int, tuple[str, bool]] = {}
+    t_acc = 0.0
+    last_fx_t = -10.0
+    for idx, (_, dur) in enumerate(timeline):
+        s_start = t_acc
+        s_end = t_acc + dur
+        t_acc = s_end
+        if dur < 1.8 or (s_start - last_fx_t) < 6.0:
+            continue
+        matched_txt = " ".join(txt for ts, txt in lines if s_start - 0.6 <= ts < s_end - 0.2)
+        if not matched_txt:
+            continue
+        if wrong_re.search(matched_txt):
+            fx_map[idx] = ("red_x", True)
+            last_fx_t = s_start
+        elif boom_re.search(matched_txt):
+            fx_map[idx] = ("spark", True)
+            last_fx_t = s_start
+        elif q_re.search(matched_txt):
+            fx_map[idx] = ("question", False)
+            last_fx_t = s_start
+        elif "!" in matched_txt and idx > 0:
+            fx_map[idx] = ("bang", False)
+            last_fx_t = s_start
+    return fx_map
+
+
 def _parse_meme_cue_times(script_path: Path | None) -> list[tuple[float, str]]:
     """Detect comedic punchline timestamps from timestamped_script_*.txt."""
     if script_path is None or not script_path.is_file():
@@ -970,11 +1087,19 @@ def render_zoom_segments(
     encoder: str = "libx264",
     zoom_mode: bool = True,
     transition_sec: float = 0.0,
+    dynamic_fx: bool = False,
+    script_path: Path | None = None,
 ) -> Path:
     """Render each slide (still image or AI video clip) as a uniform MP4 segment in parallel."""
     seg_dir = work_dir / "zoom_segments"
     seg_dir.mkdir(parents=True, exist_ok=True)
     enc_args = build_encoder_args(encoder, fps, preset, crf, stillimage=False)
+    fx_map: dict[int, tuple[str, bool]] = {}
+    stickers: dict[str, Path] = {}
+    if dynamic_fx:
+        fx_map = _parse_slide_fx_map(timeline, script_path)
+        if fx_map:
+            stickers = _generate_doodle_stickers(work_dir, target_size=max(96, int(round(height * 0.16))))
 
     # Use a 3.0x oversampled canvas (5760x3240 for 1080p) so FFmpeg zoompan's integer x/y truncation
     # steps by <= 0.33px instead of ~1.0px, eliminating staircase jitter ("run run") on thin doodle lines!
@@ -1068,27 +1193,64 @@ def render_zoom_segments(
             x_expr = "iw/2-(iw/zoom/2)"
             y_expr = "ih/2-(ih/zoom/2)"
 
-        vf = (
-            f"scale={zw}:{zh}:force_original_aspect_ratio=increase:flags=bicubic:out_color_matrix=bt709,"
-            f"crop={zw}:{zh},"
-            f"zoompan=z='{z_expr}':x='{x_expr}':y='{y_expr}':d={frames}:s={width}x{height}:fps={fps},"
-            f"setsar=1,setparams=color_primaries=bt709:color_trc=bt709:colorspace=bt709,format=yuv420p"
-        )
-        cmd = [
-            "ffmpeg",
-            "-y",
-            "-v",
-            "error",
-            "-i",
-            str(img_path),
-            "-vf",
-            vf,
-            "-t",
-            f"{seg_dur:.6f}",
-            *enc_args,
-            "-an",
-            str(seg_path),
-        ]
+        fx_info = fx_map.get(i)
+        sticker_kind, do_shake = fx_info if fx_info else ("", False)
+        sticker_path = stickers.get(sticker_kind) if sticker_kind else None
+
+        # Optional damped punchline camera shake (first ~0.24s) layered smoothly on 3.0x oversampled canvas
+        if do_shake:
+            shake_f = max(4, min(denom, int(round(0.24 * fps))))
+            amp_x = round(max(4.0, width * 0.0045) * oversample, 1)
+            amp_y = round(max(3.0, height * 0.0035) * oversample, 1)
+            sh_x = f"if(lt(on,{shake_f}),{amp_x}*sin(on*2.3)*(1-on/{shake_f}),0)"
+            sh_y = f"if(lt(on,{shake_f}),{amp_y}*cos(on*2.7)*(1-on/{shake_f}),0)"
+            x_expr = f"clip(({x_expr})+({sh_x}),0,iw-iw/zoom)"
+            y_expr = f"clip(({y_expr})+({sh_y}),0,ih-ih/zoom)"
+
+        if sticker_path and sticker_path.is_file():
+            end_t = min(max(0.8, seg_dur - 0.15), 1.35)
+            pad_x = max(24, int(round(width * 0.035)))
+            pad_y = max(24, int(round(height * 0.05)))
+            fc = (
+                f"[0:v]scale={zw}:{zh}:force_original_aspect_ratio=increase:flags=bicubic:out_color_matrix=bt709,"
+                f"crop={zw}:{zh},"
+                f"zoompan=z='{z_expr}':x='{x_expr}':y='{y_expr}':d={frames}:s={width}x{height}:fps={fps}[bg];"
+                f"[1:v]format=rgba[st];"
+                f"[bg][st]overlay=x='W-w-{pad_x}':y='{pad_y}+if(lt(t,0.28),18*abs(sin((t-0.12)*18))*(1-(t-0.12)/0.16),0)':"
+                f"enable='between(t,0.12,{end_t:.2f})':format=auto,"
+                f"setsar=1,setparams=color_primaries=bt709:color_trc=bt709:colorspace=bt709,format=yuv420p[vout]"
+            )
+            cmd = [
+                "ffmpeg", "-y", "-v", "error",
+                "-i", str(img_path),
+                "-loop", "1", "-i", str(sticker_path),
+                "-filter_complex", fc,
+                "-map", "[vout]",
+                "-t", f"{seg_dur:.6f}",
+                *enc_args, "-an", str(seg_path),
+            ]
+        else:
+            vf = (
+                f"scale={zw}:{zh}:force_original_aspect_ratio=increase:flags=bicubic:out_color_matrix=bt709,"
+                f"crop={zw}:{zh},"
+                f"zoompan=z='{z_expr}':x='{x_expr}':y='{y_expr}':d={frames}:s={width}x{height}:fps={fps},"
+                f"setsar=1,setparams=color_primaries=bt709:color_trc=bt709:colorspace=bt709,format=yuv420p"
+            )
+            cmd = [
+                "ffmpeg",
+                "-y",
+                "-v",
+                "error",
+                "-i",
+                str(img_path),
+                "-vf",
+                vf,
+                "-t",
+                f"{seg_dur:.6f}",
+                *enc_args,
+                "-an",
+                str(seg_path),
+            ]
         subprocess.run(cmd, check=True, stdin=subprocess.DEVNULL, creationflags=_NO_WINDOW)
         return seg_path
 
@@ -1282,6 +1444,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--transition-sec", type=float, default=0.25, help="Transition duration in seconds (default: 0.25).")
     parser.add_argument("--sfx", action="store_true", help="Mix subtle pop/whoosh sound effects at slide transitions.")
     parser.add_argument("--meme-sfx", action="store_true", help="Mix punchline meme SFX (boing/boom/ding) from --script cues.")
+    parser.add_argument("--dynamic-fx", action="store_true", help="Add animated doodle stickers (?, !, X, spark) and punchline shake from --script cues.")
     parser.add_argument("--sfx-db", type=float, default=-22.0, help="Transition SFX volume in dB (default: -22).")
     parser.add_argument("--music", type=Path, default=None, help="Optional background music/ambience audio file.")
     parser.add_argument("--music-db", type=float, default=-24.0, help="Background music volume in dB (default: -24).")
@@ -1441,11 +1604,13 @@ def main(argv: list[str] | None = None) -> int:
                 meme_sfx=bool(args.meme_sfx),
             )
 
-        if zoom_mode or has_video_clips or transition_sec > 0:
+        if zoom_mode or has_video_clips or transition_sec > 0 or args.dynamic_fx:
             if zoom_mode:
                 print(f"Warning: --zoom {args.zoom} enabled; per-slide zoompan rendering is significantly slower.")
             if transition_sec > 0:
                 print(f"Transitions enabled: xfade ({transition_sec:.2f}s) across {len(render_timeline)} slides.")
+            if args.dynamic_fx:
+                print("Dynamic FX enabled: animated doodle stickers & punchline camera shake.")
             if has_video_clips:
                 vid_cnt = sum(1 for p, _ in render_timeline if p.suffix.lower() in VIDEO_EXTENSIONS)
                 print(f"Hybrid video mode: {vid_cnt}/{len(render_timeline)} scenes are AI video clips.")
@@ -1462,6 +1627,8 @@ def main(argv: list[str] | None = None) -> int:
                 encoder=encoder,
                 zoom_mode=zoom_mode,
                 transition_sec=transition_sec,
+                dynamic_fx=bool(args.dynamic_fx),
+                script_path=args.script,
             )
             zoom_mode = True
         else:

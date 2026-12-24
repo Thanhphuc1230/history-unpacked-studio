@@ -91,6 +91,7 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     "video_transitions": True,
     "video_sfx": True,
     "video_meme_sfx": True,
+    "video_dynamic_fx": True,
     "auto_bgm": True,
     "bgm_db": -26.0,
     # Stage 6 image generation mode: "manual_flow" (default, highest quality) | "cloudflare" (fast, auto 8 threads)
