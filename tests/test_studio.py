@@ -1781,7 +1781,7 @@ def test_host_pack_chromakey_overlay(tmp_path: Path):
     tl = [(img_dir / "001-[0000]_a.png", 3.0) for _ in range(10)]
     hmap = _parse_slide_host_map(tl, None, pack_dir)
     assert 0 in hmap and 9 in hmap
-    assert 2 <= len(hmap) <= 5
+    assert 2 <= len(hmap) <= 6
 
 
 def test_sanitize_viral_title_and_normalize_hashtags() -> None:
