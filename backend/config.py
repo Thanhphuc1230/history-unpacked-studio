@@ -92,6 +92,7 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     "video_sfx": True,
     "video_meme_sfx": True,
     "video_dynamic_fx": True,
+    "video_host_pack": "daily_why",  # "" to disable; only active for VI 2D doodle videos
     "auto_bgm": True,
     "bgm_db": -26.0,
     # Stage 6 image generation mode: "manual_flow" (default, highest quality) | "cloudflare" (fast, auto 8 threads)

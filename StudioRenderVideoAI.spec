@@ -6,6 +6,7 @@ extra_datas = [
     ('engine', 'engine'),
     ('assets/app_icon.ico', 'assets'),
     ('assets/bgm', 'assets/bgm'),
+    ('assets/host_packs', 'assets/host_packs'),
     ('data/default_master_prompt.md', 'data'),
     ('data/everyday_education_vi_master_prompt.md', 'data'),
     ('data/completed_topics.json', 'data'),

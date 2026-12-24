@@ -366,6 +366,29 @@ def _resolve_auto_bgm(project_dir: Path, language: str) -> Path | None:
     return None
 
 
+def _resolve_host_pack(project_dir: Path, language: str, host_pack_name: str) -> Path | None:
+    """Resolve green-screen animated host pack strictly for matching VI 2D doodle projects."""
+    if not host_pack_name or (language or "en").lower() != "vi":
+        return None
+    state_path = project_dir / "pipeline_state.json"
+    if state_path.is_file():
+        try:
+            st = json.loads(state_path.read_text(encoding="utf-8"))
+            if str(st.get("visual_style") or "2d_doodle").lower() == "3d_animation":
+                return None
+        except Exception:
+            pass
+    for base in (
+        DATA_DIR / "host_packs",
+        BUNDLE_ROOT / "assets" / "host_packs",
+        Path(__file__).resolve().parents[2] / "assets" / "host_packs",
+    ):
+        cand = base / host_pack_name
+        if cand.is_dir() and any(cand.glob("*.mp4")):
+            return cand
+    return None
+
+
 def run_build_pipeline(
     project_dir: Path,
     slug: str,
@@ -377,6 +400,7 @@ def run_build_pipeline(
     sfx: bool = True,
     meme_sfx: bool = True,
     dynamic_fx: bool = True,
+    host_pack: str = "daily_why",
     auto_bgm: bool = True,
     bgm_db: float = -26.0,
     stop_event: Any | None = None,
@@ -402,8 +426,9 @@ def run_build_pipeline(
         else:
             raise FileNotFoundError(f"Audio file not found in {src_dir}")
 
+    ts_candidates = list(src_dir.glob("timestamped_script*.txt"))
     script_candidates = list(src_dir.glob("script*.txt"))
-    script_path = script_candidates[0] if script_candidates else None
+    script_path = ts_candidates[0] if ts_candidates else (script_candidates[0] if script_candidates else None)
     prompt_candidates = list(src_dir.glob("image_prompts*.txt"))
     prompts_path = prompt_candidates[0] if prompt_candidates else None
 
@@ -512,6 +537,11 @@ def run_build_pipeline(
         build_args.extend(["--dynamic-fx"])
         if log:
             log("[Stage 7] Dynamic FX enabled (animated doodle stickers + punchline shake).")
+    host_pack_dir = _resolve_host_pack(project_dir, language, host_pack)
+    if host_pack_dir is not None:
+        build_args.extend(["--host-pack", str(host_pack_dir)])
+        if log:
+            log(f"[Stage 7] Animated Host Pack enabled: {host_pack_dir.name} (chromakey overlay).")
     bgm_path = _resolve_auto_bgm(project_dir, language) if auto_bgm else None
     if bgm_path is not None:
         build_args.extend(["--music", str(bgm_path), "--music-db", f"{bgm_db:.1f}"])

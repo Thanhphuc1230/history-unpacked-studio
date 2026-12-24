@@ -915,6 +915,80 @@ def _parse_slide_fx_map(
     return fx_map
 
 
+_HOST_POSE_FILES = {
+    "idle_blink": "idle_blink.mp4",
+    "talk_explain": "talk_explain.mp4",
+    "point_up": "point_up.mp4",
+    "shrug": "shrug.mp4",
+    "shock_hands": "shock_hands.mp4",
+    "thinking_chin": "thinking_chin.mp4",
+}
+
+
+def _pick_host_pose(text: str, slide_idx: int, available: set[str]) -> str | None:
+    """Choose the best animated host gesture for a script beat."""
+    if not available:
+        return None
+    t = text.lower()
+    checks = [
+        ("shock_hands", r"(toang|sập nguồn|thảm hoạ|giật mình|cú lừa|sai bét|đáng sợ|ghê|rợn|choáng|sốc|shock|boom|không thể tin)"),
+        ("shrug", r"(ủa|sao lại|chẳng hiểu|vô lý|nghe quen|lạ đời|thật ra|tự nhiên|tưởng thế)"),
+        ("point_up", r"(bí mật|mẹo|số một|số hai|thứ nhất|thứ hai|chìa khoá|quan trọng|nhớ nhé|túm lại|kết luận|hoá ra|đúng rồi|sự thật)"),
+        ("thinking_chin", r"(\?|khoan|tại sao|vì sao|làm sao|liệu|thử nghĩ|rốt cuộc)"),
+        ("talk_explain", r"(.+)"),
+    ]
+    for pose, pattern in checks:
+        if pose in available and re.search(pattern, t):
+            return pose
+    if slide_idx == 0 and "idle_blink" in available:
+        return "idle_blink"
+    return sorted(available)[0]
+
+
+def _parse_slide_host_map(
+    timeline: list[tuple[Path, float]],
+    script_path: Path | None,
+    host_pack_dir: Path | None,
+) -> dict[int, tuple[Path, str]]:
+    """Map slide indices to (host_clip_path, corner 'left'|'right')."""
+    if not timeline or host_pack_dir is None or not host_pack_dir.is_dir():
+        return {}
+    pose_paths: dict[str, Path] = {}
+    for pose, fname in _HOST_POSE_FILES.items():
+        cand = host_pack_dir / fname
+        if cand.is_file():
+            pose_paths[pose] = cand
+    if not pose_paths:
+        return {}
+
+    lines: list[tuple[float, str]] = []
+    if script_path is not None and script_path.is_file():
+        pat = re.compile(r"^\[(\d{2}):(\d{2})\]\s*(.+)$")
+        for raw in script_path.read_text(encoding="utf-8", errors="ignore").splitlines():
+            m = pat.match(raw.strip())
+            if m:
+                lines.append((float(int(m.group(1)) * 60 + int(m.group(2))), m.group(3).strip()))
+
+    host_map: dict[int, tuple[Path, str]] = {}
+    available = set(pose_paths.keys())
+    t_acc = 0.0
+    for idx, (slide_path, dur) in enumerate(timeline):
+        s_start = t_acc
+        s_end = t_acc + dur
+        t_acc = s_end
+        # Keep AI video clips unobstructed; require >= 1.6s slide so gesture reads cleanly
+        if slide_path.suffix.lower() in VIDEO_EXTENSIONS or dur < 1.6:
+            continue
+        matched_txt = " ".join(txt for ts, txt in lines if s_start - 0.6 <= ts < s_end - 0.2)
+        pose = _pick_host_pose(matched_txt, idx, available)
+        if not pose:
+            continue
+        # Alternate cleanly between bottom-left and bottom-right on ~100% of opening/key beats
+        corner = "left" if (idx % 2 == 0) else "right"
+        host_map[idx] = (pose_paths[pose], corner)
+    return host_map
+
+
 def _parse_meme_cue_times(script_path: Path | None) -> list[tuple[float, str]]:
     """Detect comedic punchline timestamps from timestamped_script_*.txt."""
     if script_path is None or not script_path.is_file():
@@ -1089,6 +1163,7 @@ def render_zoom_segments(
     transition_sec: float = 0.0,
     dynamic_fx: bool = False,
     script_path: Path | None = None,
+    host_pack_dir: Path | None = None,
 ) -> Path:
     """Render each slide (still image or AI video clip) as a uniform MP4 segment in parallel."""
     seg_dir = work_dir / "zoom_segments"
@@ -1100,6 +1175,9 @@ def render_zoom_segments(
         fx_map = _parse_slide_fx_map(timeline, script_path)
         if fx_map:
             stickers = _generate_doodle_stickers(work_dir, target_size=max(96, int(round(height * 0.16))))
+    host_map: dict[int, tuple[Path, str]] = {}
+    if host_pack_dir is not None and host_pack_dir.is_dir():
+        host_map = _parse_slide_host_map(timeline, script_path, host_pack_dir)
 
     # Use a 3.0x oversampled canvas (5760x3240 for 1080p) so FFmpeg zoompan's integer x/y truncation
     # steps by <= 0.33px instead of ~1.0px, eliminating staircase jitter ("run run") on thin doodle lines!
@@ -1207,24 +1285,60 @@ def render_zoom_segments(
             x_expr = f"clip(({x_expr})+({sh_x}),0,iw-iw/zoom)"
             y_expr = f"clip(({y_expr})+({sh_y}),0,ih-ih/zoom)"
 
-        if sticker_path and sticker_path.is_file():
-            end_t = min(max(0.8, seg_dur - 0.15), 1.35)
-            pad_x = max(24, int(round(width * 0.035)))
-            pad_y = max(24, int(round(height * 0.05)))
-            fc = (
+        host_info = host_map.get(i)
+        host_clip_path, host_corner = host_info if host_info else (None, "left")
+
+        if (sticker_path and sticker_path.is_file()) or (host_clip_path and host_clip_path.is_file()):
+            inputs: list[str] = ["-i", str(img_path)]
+            fc_parts: list[str] = [
                 f"[0:v]scale={zw}:{zh}:force_original_aspect_ratio=increase:flags=bicubic:out_color_matrix=bt709,"
                 f"crop={zw}:{zh},"
-                f"zoompan=z='{z_expr}':x='{x_expr}':y='{y_expr}':d={frames}:s={width}x{height}:fps={fps}[bg];"
-                f"[1:v]format=rgba[st];"
-                f"[bg][st]overlay=x='W-w-{pad_x}':y='{pad_y}+if(lt(t,0.28),18*abs(sin((t-0.12)*18))*(1-(t-0.12)/0.16),0)':"
-                f"enable='between(t,0.12,{end_t:.2f})':format=auto,"
-                f"setsar=1,setparams=color_primaries=bt709:color_trc=bt709:colorspace=bt709,format=yuv420p[vout]"
+                f"zoompan=z='{z_expr}':x='{x_expr}':y='{y_expr}':d={frames}:s={width}x{height}:fps={fps}[bg0]"
+            ]
+            cur_v = "bg0"
+            in_idx = 1
+
+            if host_clip_path and host_clip_path.is_file():
+                # Jump slightly into the action pose for expressive clips (skip initial resting smile)
+                ss_offset = 0.0 if host_clip_path.stem == "idle_blink" else 1.2
+                inputs.extend(["-ss", f"{ss_offset:.2f}", "-stream_loop", "-1", "-i", str(host_clip_path)])
+                host_h = max(120, int(round(height * 0.44)))
+                pad_hx = max(16, int(round(width * 0.02)))
+                hx_expr = f"{pad_hx}" if host_corner == "left" else f"W-w-{pad_hx}"
+                # Crop 864x720 centered at x=208 removes the Veo corner star while keeping full hand gestures.
+                # colorkey in RGB space keeps chalk-white head/shirt & black outlines 100% solid opaque!
+                fc_parts.append(
+                    f"[{in_idx}:v]format=rgb24,crop=864:720:208:0,"
+                    f"colorkey=0x10D224:0.30:0.02,despill=type=green:mix=0.6,"
+                    f"scale=-2:{host_h}:flags=lanczos,fps={fps},format=rgba[host]"
+                )
+                # Slight smooth pop-up entry in first 0.20s
+                fc_parts.append(
+                    f"[{cur_v}][host]overlay=x='{hx_expr}':y='H-h+if(lt(t,0.20),40*(1-t/0.20),0)':"
+                    f"shortest=1:format=auto[bg1]"
+                )
+                cur_v = "bg1"
+                in_idx += 1
+
+            if sticker_path and sticker_path.is_file():
+                inputs.extend(["-loop", "1", "-i", str(sticker_path)])
+                end_t = min(max(0.8, seg_dur - 0.15), 1.35)
+                pad_x = max(24, int(round(width * 0.035)))
+                pad_y = max(24, int(round(height * 0.05)))
+                fc_parts.append(f"[{in_idx}:v]format=rgba[st]")
+                fc_parts.append(
+                    f"[{cur_v}][st]overlay=x='W-w-{pad_x}':y='{pad_y}+if(lt(t,0.28),18*abs(sin((t-0.12)*18))*(1-(t-0.12)/0.16),0)':"
+                    f"enable='between(t,0.12,{end_t:.2f})':format=auto[bg2]"
+                )
+                cur_v = "bg2"
+
+            fc_parts.append(
+                f"[{cur_v}]setsar=1,setparams=color_primaries=bt709:color_trc=bt709:colorspace=bt709,format=yuv420p[vout]"
             )
             cmd = [
                 "ffmpeg", "-y", "-v", "error",
-                "-i", str(img_path),
-                "-loop", "1", "-i", str(sticker_path),
-                "-filter_complex", fc,
+                *inputs,
+                "-filter_complex", ";".join(fc_parts),
                 "-map", "[vout]",
                 "-t", f"{seg_dur:.6f}",
                 *enc_args, "-an", str(seg_path),
@@ -1445,6 +1559,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--sfx", action="store_true", help="Mix subtle pop/whoosh sound effects at slide transitions.")
     parser.add_argument("--meme-sfx", action="store_true", help="Mix punchline meme SFX (boing/boom/ding) from --script cues.")
     parser.add_argument("--dynamic-fx", action="store_true", help="Add animated doodle stickers (?, !, X, spark) and punchline shake from --script cues.")
+    parser.add_argument("--host-pack", type=Path, default=None, help="Directory of green-screen animated host pose .mp4 clips to chromakey overlay.")
     parser.add_argument("--sfx-db", type=float, default=-22.0, help="Transition SFX volume in dB (default: -22).")
     parser.add_argument("--music", type=Path, default=None, help="Optional background music/ambience audio file.")
     parser.add_argument("--music-db", type=float, default=-24.0, help="Background music volume in dB (default: -24).")
@@ -1604,13 +1719,16 @@ def main(argv: list[str] | None = None) -> int:
                 meme_sfx=bool(args.meme_sfx),
             )
 
-        if zoom_mode or has_video_clips or transition_sec > 0 or args.dynamic_fx:
+        host_pack_dir = args.host_pack.resolve() if args.host_pack else None
+        if zoom_mode or has_video_clips or transition_sec > 0 or args.dynamic_fx or (host_pack_dir and host_pack_dir.is_dir()):
             if zoom_mode:
                 print(f"Warning: --zoom {args.zoom} enabled; per-slide zoompan rendering is significantly slower.")
             if transition_sec > 0:
                 print(f"Transitions enabled: xfade ({transition_sec:.2f}s) across {len(render_timeline)} slides.")
             if args.dynamic_fx:
                 print("Dynamic FX enabled: animated doodle stickers & punchline camera shake.")
+            if host_pack_dir and host_pack_dir.is_dir():
+                print(f"Animated Host Pack enabled: {host_pack_dir}")
             if has_video_clips:
                 vid_cnt = sum(1 for p, _ in render_timeline if p.suffix.lower() in VIDEO_EXTENSIONS)
                 print(f"Hybrid video mode: {vid_cnt}/{len(render_timeline)} scenes are AI video clips.")
@@ -1629,6 +1747,7 @@ def main(argv: list[str] | None = None) -> int:
                 transition_sec=transition_sec,
                 dynamic_fx=bool(args.dynamic_fx),
                 script_path=args.script,
+                host_pack_dir=host_pack_dir,
             )
             zoom_mode = True
         else:

@@ -1735,6 +1735,48 @@ def test_dynamic_fx_doodle_stickers_and_shake(tmp_path: Path):
     assert rc == 0 and out_mp4.is_file() and out_mp4.stat().st_size > 5000
 
 
+def test_host_pack_chromakey_overlay(tmp_path: Path):
+    import subprocess
+    import wave
+    import numpy as np
+    from PIL import Image
+    from engine.build_video import _pick_host_pose, main as build_main
+
+    avail = {"idle_blink", "talk_explain", "point_up", "shrug", "shock_hands", "thinking_chin"}
+    assert _pick_host_pose("Sai bét rồi! Cú lừa toang thật!", 0, avail) == "shock_hands"
+    assert _pick_host_pose("Ủa sao lại vô lý thế?", 1, avail) == "shrug"
+    assert _pick_host_pose("Bí mật quan trọng số một!", 2, avail) == "point_up"
+    assert _pick_host_pose("Tại sao bạn hay quên?", 3, avail) == "thinking_chin"
+
+    pack_dir = tmp_path / "pack"
+    pack_dir.mkdir()
+    clip = pack_dir / "shock_hands.mp4"
+    subprocess.run(
+        ["ffmpeg", "-y", "-v", "error", "-f", "lavfi", "-i", "color=c=0x10D224:s=1280x720:d=1.0",
+         "-vf", "drawbox=x=520:y=160:w=240:h=360:color=white:t=fill", "-c:v", "libx264", "-pix_fmt", "yuv420p", str(clip)],
+        check=True,
+    )
+    img_dir = tmp_path / "imgs"
+    img_dir.mkdir()
+    Image.new("RGB", (640, 360), (245, 241, 230)).save(img_dir / "001-[0000]_a.png")
+    script_txt = tmp_path / "ts.txt"
+    script_txt.write_text("[00:00] Cú lừa đáng sợ!\n", encoding="utf-8")
+    audio_path = tmp_path / "voice.wav"
+    sr = 48000
+    t = np.linspace(0, 2.5, int(sr * 2.5), endpoint=False, dtype=np.float32)
+    with wave.open(str(audio_path), "wb") as wf:
+        wf.setnchannels(1); wf.setsampwidth(2); wf.setframerate(sr)
+        wf.writeframes((0.15 * np.sin(2 * np.pi * 220 * t) * 32767).astype("<i2").tobytes())
+
+    out_mp4 = tmp_path / "out_host.mp4"
+    rc = build_main([
+        "--images", str(img_dir), "--audio", str(audio_path), "--output", str(out_mp4),
+        "--script", str(script_txt), "--zoom", "1.05", "--dynamic-fx", "--host-pack", str(pack_dir),
+        "--resolution", "640x360", "--fps", "24", "--preset", "ultrafast", "--encoder", "libx264", "--overwrite",
+    ])
+    assert rc == 0 and out_mp4.is_file() and out_mp4.stat().st_size > 5000
+
+
 def test_sanitize_viral_title_and_normalize_hashtags() -> None:
     from backend.pipeline.step_audit_meta import (
         _normalize_hashtags,

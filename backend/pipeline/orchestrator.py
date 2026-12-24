@@ -834,6 +834,7 @@ class PipelineOrchestrator:
                     sfx=bool(settings.get("video_sfx", True)),
                     meme_sfx=bool(settings.get("video_meme_sfx", True)),
                     dynamic_fx=bool(settings.get("video_dynamic_fx", True)),
+                    host_pack=str(settings.get("video_host_pack") or "daily_why"),
                     auto_bgm=bool(settings.get("auto_bgm", True)),
                     bgm_db=float(settings.get("bgm_db", -26.0)),
                     stop_event=stop_ev,
