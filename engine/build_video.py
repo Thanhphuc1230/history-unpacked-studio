@@ -950,7 +950,7 @@ def _parse_slide_host_map(
     script_path: Path | None,
     host_pack_dir: Path | None,
 ) -> dict[int, tuple[Path, str]]:
-    """Map slide indices to (host_clip_path, corner 'left'|'right')."""
+    """Map selected key slides (~35-45% cadence) to (host_clip_path, corner 'left'|'right')."""
     if not timeline or host_pack_dir is None or not host_pack_dir.is_dir():
         return {}
     pose_paths: dict[str, Path] = {}
@@ -971,21 +971,48 @@ def _parse_slide_host_map(
 
     host_map: dict[int, tuple[Path, str]] = {}
     available = set(pose_paths.keys())
+    strong_poses = {"shock_hands", "shrug", "point_up", "thinking_chin"}
     t_acc = 0.0
+    last_shown_t = -99.0
+    last_pose: str | None = None
+    shown_count = 0
     for idx, (slide_path, dur) in enumerate(timeline):
         s_start = t_acc
         s_end = t_acc + dur
         t_acc = s_end
-        # Keep AI video clips unobstructed; require >= 1.6s slide so gesture reads cleanly
-        if slide_path.suffix.lower() in VIDEO_EXTENSIONS or dur < 1.6:
+        # Keep AI video clips unobstructed; require >= 1.8s slide so gesture reads cleanly
+        if slide_path.suffix.lower() in VIDEO_EXTENSIONS or dur < 1.8:
             continue
         matched_txt = " ".join(txt for ts, txt in lines if s_start - 0.6 <= ts < s_end - 0.2)
         pose = _pick_host_pose(matched_txt, idx, available)
         if not pose:
             continue
-        # Alternate cleanly between bottom-left and bottom-right on ~100% of opening/key beats
-        corner = "left" if (idx % 2 == 0) else "right"
+
+        is_hook_or_outro = (idx == 0) or (s_start < 12.0 and shown_count < 2) or (idx == len(timeline) - 1)
+        gap = s_start - last_shown_t
+        show = False
+        if is_hook_or_outro:
+            show = True
+        elif pose in strong_poses and gap >= 6.0:
+            show = True
+        elif gap >= 12.0:
+            show = True
+        if not show:
+            continue
+
+        # Avoid repeating identical gesture back-to-back when other poses exist
+        if pose == last_pose and len(available) > 1:
+            alt_order = ["talk_explain", "point_up", "thinking_chin", "shrug", "idle_blink", "shock_hands"]
+            for alt in alt_order:
+                if alt in available and alt != last_pose:
+                    pose = alt
+                    break
+
+        corner = "left" if (shown_count % 2 == 0) else "right"
         host_map[idx] = (pose_paths[pose], corner)
+        last_shown_t = s_start
+        last_pose = pose
+        shown_count += 1
     return host_map
 
 
@@ -1302,15 +1329,17 @@ def render_zoom_segments(
                 # Jump slightly into the action pose for expressive clips (skip initial resting smile)
                 ss_offset = 0.0 if host_clip_path.stem == "idle_blink" else 1.2
                 inputs.extend(["-ss", f"{ss_offset:.2f}", "-stream_loop", "-1", "-i", str(host_clip_path)])
-                host_h = max(120, int(round(height * 0.44)))
+                host_h = max(120, int(round(height * 0.36)))
                 pad_hx = max(16, int(round(width * 0.02)))
                 hx_expr = f"{pad_hx}" if host_corner == "left" else f"W-w-{pad_hx}"
                 # Crop 864x720 centered at x=208 removes the Veo corner star while keeping full hand gestures.
                 # colorkey in RGB space keeps chalk-white head/shirt & black outlines 100% solid opaque!
+                fade_out_st = max(0.3, seg_dur - 0.20)
                 fc_parts.append(
                     f"[{in_idx}:v]format=rgb24,crop=864:720:208:0,"
                     f"colorkey=0x10D224:0.30:0.02,despill=type=green:mix=0.6,"
-                    f"scale=-2:{host_h}:flags=lanczos,fps={fps},format=rgba[host]"
+                    f"scale=-2:{host_h}:flags=lanczos,fps={fps},format=rgba,"
+                    f"fade=t=out:st={fade_out_st:.2f}:d=0.18:alpha=1[host]"
                 )
                 # Slight smooth pop-up entry in first 0.20s
                 fc_parts.append(

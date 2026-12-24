@@ -1776,6 +1776,13 @@ def test_host_pack_chromakey_overlay(tmp_path: Path):
     ])
     assert rc == 0 and out_mp4.is_file() and out_mp4.stat().st_size > 5000
 
+    # Verify cadence throttling (~35-45% instead of 100% spamming every slide)
+    from engine.build_video import _parse_slide_host_map
+    tl = [(img_dir / "001-[0000]_a.png", 3.0) for _ in range(10)]
+    hmap = _parse_slide_host_map(tl, None, pack_dir)
+    assert 0 in hmap and 9 in hmap
+    assert 2 <= len(hmap) <= 5
+
 
 def test_sanitize_viral_title_and_normalize_hashtags() -> None:
     from backend.pipeline.step_audit_meta import (
