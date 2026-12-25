@@ -167,8 +167,8 @@ Managed by `backend/pipeline/orchestrator.py` (`PipelineOrchestrator`), persiste
     - **LUFS & `qa_report.md` Sync:** Always verify `integrated_lufs` lands in `-15.5..-13.5 LUFS` (target `-14 LUFS`, pre-gaining quiet `-17 LUFS` tracks if single-pass `loudnorm` settles near `-16.2`) and update `qa_report.md` whenever audio is re-normalized post-build.
 30. **YouTube `400 invalidTags` Upload Guard (`youtube_uploader.py`):**
     - YouTube Data API v3 counts **`+2` quote chars** around every multi-word tag containing spaces against the 500-char `tags` limit and rejects `<>"'#`. Always compute `len(t) + (2 if " " in t else 0)` in `_trim_tags(..., max_total_chars=460)` and keep the `400 invalidTags` retry fallback in `upload_video_to_youtube`.
-31. **Vietnamese `vi_short_edutainment` Word-Count Floor, Non-Cliché Hook & Re-Run Image Cleanup (`#012`):**
-    - Keep `vi_short_edutainment` scripts inside **`750–1050` words** (never `< 750` like `678` words) and open with a concrete sensory/paradox beat instead of generic cliché questions (`"Bạn nghĩ mình không...?"`) so Stage 2.5 `Hook` & `Pacing` score high cleanly.
+31. **Vietnamese `vi_short_edutainment` (Daily Why × Vẽ Khoa Học) Length, Non-Cliché Hook & Re-Run Image Cleanup:**
+    - Upgraded to Vẽ Khoa Học benchmark (`5cced7b`): target **`1,850–2,300` words (`~9–12 min`)** (unless title specifies a shorter duration like `"trong 6 phút"`). Open with a concrete sensory/paradox beat instead of generic cliché questions so Stage 2.5 `Hook` & `Pacing` score high cleanly.
     - Whenever re-running Stages `3–5` on an existing project, clear stale `src/image/` and `src/image_clean/` so leftover serials from the old script don't mix with the new timestamps in Stage 6.
 32. **FFmpeg `ffconcat` Mixed Image Format Guard (`build_video.py`, `#050`):**
     - Mixing `.jpg` + `.webp` (or `.png`) in static `ffconcat` causes FFmpeg exit status `69` (`Invalid data found when processing input`) because `ffconcat` locks onto the first slide's decoder (`mjpeg`). `_normalize_mixed_concat_images` in `engine/build_video.py` automatically converts minority formats to the dominant format before writing `concat.txt`.
@@ -176,12 +176,29 @@ Managed by `backend/pipeline/orchestrator.py` (`PipelineOrchestrator`), persiste
     - **Anti-Inauthentic / Repetitious Content (`default_master_prompt.md`, `everyday_education_vi_master_prompt.md`, `step_script_qa.py`):** Every 2D episode MUST have a distinct cold-open hook, concrete real-world examples/evidence, and fresh transitions — never copy-paste cookie-cutter template filler across videos.
     - **Metadata Stuffing & Clickbait Honesty (`step_audit_meta.py`):** Keep `hashtags` to **5–8** (hard cap `[:8]`, never `>10`), `tags` to **12–18** focused keywords (`<= 350–420` chars, no `#`, no celebrity/unrelated stuffing), and ensure titles never overpromise (`"Tất cả"`/`"Trọn bộ"` without exact counts) or mismatch the script.
     - **Community Guidelines & Deterministic Safety Check (`check_youtube_policy_safety`):** Never include mental-illness/appearance slurs, graphic violence, 18+ innuendo, or unsafe medical/financial guarantees; keep general/adult audience (never mark 2D educational videos `"Made for Kids"`). Stage 9 runs `check_youtube_policy_safety()` deterministically and logs blockers/warnings in `youtube_audit.json`.
+34. **5-Formula High-CTR Long-Form Titles (`<= 65` chars), Thumbnail Texts & Single-Token Hashtags (`step_audit_meta.py`, `step_topics.py`):**
+    - Generate **5 long-form `viral_titles`** (1 per psychological CTR formula: *Nghịch lý/Đối lập*, *Con số gây sốc có thật*, *Bị đánh lừa/Góc khuất*, *Thử nghiệm cực đoan/Hậu quả*, *So sánh đối đầu A vs B*), **strictly `<= 65` chars**, max 1–2 ALL-CAPS emphasis words, honest to script, zero dry textbook phrasing (`"Tổng quan về..."`, `"Cách để..."`, `"3 hiệu ứng tâm lý..."`), and **never repeating the related Shorts title verbatim** (`short_metadata.json`). Include `recommended_title_reason` (1 short sentence).
+    - Keep `thumbnail_texts` to 3 ultra-short **2–4 word** mobile-readable phrases that do **not** repeat the title verbatim. `_sanitize_viral_title(..., max_len=65)` enforces word-safe length & casing in Python.
+    - Keep `hashtags` to **5–8 single-token `#tags`** with **zero spaces** (`_normalize_hashtags` strips diacritics/spaces so `#tâm lý học` never truncates to `#tâm`, and falls back to `tags`/defaults so `hashtags` is never empty).
+35. **Daily Why 3-Minute Short Mode (`short_mode`), Stage 6 Manual-vs-Cloudflare Toggle & Thumbnail Template Distill (`5cced7b`, `73dc6ff`, `fdfa4c7`):**
+    - `short_mode` supports `"short_30s"` (`30–55s` hook) and `"full_3m"` (`90–175s` / `<176s` complete self-contained idea, Vẽ Khoa Học style); `_snap_end_to_sentence(..., max_clip_sec=176.0)` respects `full_3m`.
+    - Stage 6 `image_gen_mode`: `"manual_flow"` (default, highest quality via `h2dev_flow`) vs `"cloudflare"` (fast 8-thread FLUX.1-schnell with `_pad_square_to_16_9()`, `steps=4`, multi-account 429 failover). Obsolete Flow Auto buttons are removed from `ProjectWorkbench.tsx`.
+    - `token_optimizer.py` preserves `### MẪU PROMPT THUMBNAIL` in `prompts` & `metadata` distill.
+36. **Instant Stop & FFmpeg Subprocess Kill (`7f74af6`):**
+    - `engine_runner.py` tracks live child `subprocess.Popen` processes by `slug` (`cancel_active_processes`, `is_cancelled`, `clear_cancel`). `orchestrator.stop_pipeline()` immediately kills active `ffmpeg` workers and resets `RUNNING` steps to `IDLE`, and `step_build.py` skips `libx264` fallback retry when cancelled.
+37. **Phase 1 Dynamic Doodle FX, Phase 2 Daily Why Animated Host Pack & `timestamped_script` Priority (`8c44c44`, `de9c748`, `0e7f2ad`, `559dea7`):**
+    - `step_build.py` MUST prefer `timestamped_script*.txt` over `script*.txt` so Meme SFX, Phase 1 doodle stickers (`?`, `!`, `X ĐỎ`, `spark`) + punchline shake, and Phase 2 host pose selection all read exact `[MM:SS]` cues.
+    - Phase 2 Animated Host Pack (`assets/host_packs/daily_why/*.mp4`, bundled in `StudioRenderVideoAI.spec`, active ONLY for `vi` + `2d_doodle`): crops `864:720:208:0` (removes Veo corner star), keys with RGB `colorkey=0x10D224:0.30:0.02,despill=type=green:mix=0.6` (solid opaque chalk-white head/shirt & black ink), jumps `-ss 1.2` into action poses, applies `hflip` when placed on right corner, renders at `0.36` height with `0.18s` alpha fade-out, and uses selective cameo cadence (`~22–28%`, `>= 12s` strong / `>= 22s` neutral cooldown, anti-repeat pose).
+38. **3-Channel Tailored Voice Prosody, Script Auto-Trim Ceiling Guard & Anti-AI Visual Variety (`559dea7`):**
+    - `step_script.py` enforces BOTH Auto-Expand (`< floor_w`) AND Auto-Trim (`> ceil_w`) guards, logs prosody punctuation counts (`?`, `!`, `...`) in Gate 1, and uses a dedicated investigative documentary Pass 2 for `en_capital_chronicles`.
+    - `step_voice.py` + `edge_tts_pro.py` auto-route per channel: **Daily Why (`vi_short_edutainment`)** → `vi-VN-NamMinhNeural` (`witty`, quoted dialogue `+5Hz`, shock keywords `-3Hz` + `0.32s` pause); **History Unpacked (`en_history_survival`)** → `en-US-AndrewNeural` (`witty`); **Capital Chronicles (`en_capital_chronicles`)** → `en-US-ChristopherNeural` (`documentary`, `-3Hz` gravity on dollar figures/years, `0.38s` reveal pauses).
+    - `step_prompts.py` & all 2D master prompts (`everyday_education_vi_master_prompt.md`, `default_master_prompt.md`, `capital_chronicles_master_prompt.md`) enforce **35–45% host-free variety**, **6-angle camera rotation**, and **16 vivid comic expressions** to eliminate repetitive AI look.
 
 ---
 
 ## 6. Standard Dev, Test & Build Commands (PowerShell)
 ```powershell
-# 1. Run full unit test suite (41 tests)
+# 1. Run full unit test suite (58 tests)
 cd D:\youtube-claude\History-Unpacked\studio-app
 .\.venv\Scripts\python.exe -m pytest tests/test_studio.py -q
 
