@@ -173,6 +173,12 @@ def generate_all_image_prompts(
         except Exception:
             series_data = {}
 
+    mp_up = (master_prompt or "").upper()
+    no_recurring_host = (
+        "NO RECURRING HOST" in mp_up
+        or "ZERO RECURRING MAIN CHARACTER" in mp_up
+        or "NO RECURRING CHARACTER RULE" in mp_up
+    )
     has_custom_char_lock = bool(series_data.get("characters_lock")) or any(
         marker in master_prompt
         for marker in ("VERBATIM LOCK STRING", "KHÓA NHẤT QUÁN NHÂN VẬT", "CHUỖI KHÓA NGUYÊN VĂN")
@@ -185,6 +191,13 @@ def generate_all_image_prompts(
     elif visual_style == "3d_animation":
         char_lock_block = (
             "- STRICT 3D CHARACTER LOCK: Keep every recurring character's 3D face, hairstyle, outfit colors, and signature accessory 100% consistent across all frames."
+        )
+    elif no_recurring_host:
+        char_lock_block = (
+            "- STRICT NO-RECURRING-HOST RULE (CASE-STUDY CHANNEL — NON-NEGOTIABLE):\n"
+            "  * This channel has NO recurring narrator, mascot, or host avatar. NEVER draw spiky red hair, round black-rimmed glasses host characters, or a narrator standing around pointing.\n"
+            "  * Focus 80%+ of frames directly on the case study's real-world subjects: iconic storefronts, split/cracked brand logos, products, boardroom tables, cash stacks, stock crash charts, financial timelines, newspapers, and auction gavels.\n"
+            "  * Only when a scene explicitly needs people (e.g. executives in a meeting, shoppers in a store), draw simple anonymous role-specific editorial figures (plain white circular heads, simple flat business suits or casual shirts) with no recurring mascot identity."
         )
     elif has_custom_char_lock:
         char_lock_block = (
@@ -245,31 +258,31 @@ def generate_all_image_prompts(
             eff_anchor = STYLE_ANCHOR
             eff_lock = STYLE_LOCK_VI if language == "vi" else STYLE_LOCK
             vi_text_rule = (
+                '\n- CASE-STUDY FINANCE & BUSINESS VISUAL RULE (NO RECURRING HOST): '
+                'Every frame MUST feel like a crisp, high-contrast 2D editorial business-history documentary illustration (MagnatesMedia / ColdFusion clarity in flat 2D doodle style). '
+                'Prioritize iconic brand symbols, storefronts, physical products, bold bar/line charts, financial balance sheets, cash stacks, red bankruptcy stamps, and dramatic boardroom compositions. '
+                'NEVER include any spiky red-haired narrator or recurring mascot host.'
+                if no_recurring_host
+                else (
                 '\n- STRICT VIETNAMESE ON-SCREEN TEXT RULE (MANDATORY): This is a VIETNAMESE video. '
                 'EVERY visible word, label, sign, banner, price tag, phone screen, or bold hand-lettered text drawn inside the image '
                 'MUST be in natural VIETNAMESE WITH ACCENTS (e.g., "ĐÃ XEM", "ỦA?", "CẠM BẪY", "THAO TÚNG", "SỦI LUÔN!", "VÔ LÝ!", "BỚT DIỄN!"). '
                 'NEVER write ANY English words on screen (FORBIDDEN: "OVERLOAD", "SALE", "FREE", "BUY", "STOP", "TRAP", "SEEN", "LOVE"). '
                 'For background signs, boxes, or tags without explicit Vietnamese text, describe them as blank/icon-only with no English text.'
-                '\n- COMEDY COMIC-PANEL VISUAL GAG RULE (VIETNAMESE — ZERO ACADEMIC/TEXTBOOK BOREDOM): '
-                'Every single frame MUST feel like a hilarious, punchy viral stick-figure comedy comic panel (like Vui Ve / Casually Explained) — NEVER an academic lecture! '
-                'FORBIDDEN boring filler shots: NO professors in lab coats, NO bar charts, NO whiteboards with graphs, NO generic "standing thoughtfully under a lightbulb". '
-                'INSTEAD, illustrate the LITERAL ABSURD VISUAL PUN of every joke/metaphor on clean bright flat backgrounds (mostly pure white or soft cream so the gag pops): '
-                'e.g. a sneaky stick figure literally picking up a soccer goal and running away while the red-haired stick figure chases it sweating bullets; '
-                'a stick figure frozen inside a giant solid ice cube / stone statue while the main character pokes it with a stick saying "ALÔ?"; '
-                'a giant cartoon pink heart bomb with a sparking fuse; puppet strings pulled by a smirking troll; a stick figure turning into a floating white sheet ghost leaving a phone saying "ĐÃ XEM"; '
-                'exaggerated meme faces (wide O-eyes, huge sweat drop, deadpan flat-line eyes, evil troll grin, dramatic fountain tears, giant red X stamp). '
-                'Keep every visual playful, clean, and 100% safe for image generation filters.'
+                '\n- COMEDY COMIC-PANEL VISUAL GAG & ANTI-AI VARIETY RULE (VIETNAMESE — ZERO REPETITIVE STIFF POSES): '
+                'Every frame MUST feel like a lively, hand-crafted Vietnamese comedy comic panel (like Vui Ve / Ve Khoa Hoc) — NEVER a dull textbook or the exact same stiff character pasted into every shot! '
+                '1) **35–45% HOST-FREE VARIETY:** Do NOT force the red-haired narrator into every single timestamp. Dedicate 35–45% of scenes purely to close-up objects, humorous visual metaphors, brain/body cutaways, split-screen comparisons, or supporting cast skits so the narrator feels fresh when appearing. '
+                '2) **CAMERA & POSE ROTATION:** Rotate framing across consecutive beats (extreme face close-up, 3/4 dynamic action, wide establishing shot, over-the-shoulder POV, split-screen Expectation vs Reality, top-down cutaway) — NEVER draw two identical front-facing standing shots in a row. '
+                '3) **RICH EXPRESSIONS:** Give characters bold, specific comic expressions & body language (squinting skeptically, jaw dropped to the floor, deadpan flat-line eyes with sweat drop, starry-eyed jump, facepalm, dizzy spiral eyes, sneaking tiptoe, peeking behind a wall, collapsed dramatically on the floor, smug finger-gun grin). '
+                '4) **TOPIC-SPECIFIC LITERAL VISUAL PUNS:** Invent fresh, exaggerated cartoon gags directly tied to the exact narration line on clean bright flat backgrounds (mostly white or soft cream). Keep every visual playful, clean, and 100% safe for image filters.'
                 if language == "vi"
-                else '\n- COMEDY COMIC-PANEL VISUAL GAG RULE (ENGLISH — ZERO ACADEMIC/TEXTBOOK BOREDOM): '
-                'Every single frame MUST feel like a hilarious, punchy viral stick-figure comedy comic panel (Casually Explained / OverSimplified vibe) — NEVER a dull lecture! '
-                'FORBIDDEN boring filler shots: NO professors in lab coats, NO bar charts, NO whiteboards with graphs, NO generic "standing thoughtfully under a lightbulb". '
-                'INSTEAD, illustrate the LITERAL ABSURD VISUAL PUN of every joke/metaphor on clean bright flat backgrounds (mostly pure white or soft cream so the gag pops) '
-                'with bold red ALL-CAPS English meme stamps when appropriate (e.g. "READ", "WAIT A SECOND", "IT\'S A TRAP!", "GHOSTED!", "MOVING THE GOALPOST"): '
-                'e.g. a sneaky stick figure literally picking up a soccer goalpost and sprinting away while the red-haired stick figure chases it sweating bullets; '
-                'a stick figure frozen inside a giant solid gray stone statue while the main character pokes it with a stick; '
-                'a giant cartoon pink heart bomb with a sparking fuse; puppet strings pulled by a smirking troll; a stick figure turning into a floating white sheet ghost leaving a phone saying "READ"; '
-                'exaggerated meme faces (wide shocked O-eyes, huge sweat drop, deadpan flat-line eyes, smug troll grin, dramatic fountain tears, giant red X stamp). '
-                'Keep every visual playful, clean, and 100% safe for image generation filters.'
+                else '\n- COMEDY COMIC-PANEL VISUAL GAG & ANTI-AI VARIETY RULE (ENGLISH — ZERO REPETITIVE STIFF POSES): '
+                'Every frame MUST feel like a lively, hand-crafted comedy explainer comic panel (Casually Explained / OverSimplified vibe) — NEVER a dull lecture or the exact same stiff character pasted into every shot! '
+                '1) **35–45% HOST-FREE VARIETY:** Do NOT force the modern red-haired narrator into every timestamp. Dedicate 35–45% of scenes purely to prehistoric humans, creatures, artifacts, environments, cutaway diagrams, or visual metaphors so the narrator feels fresh when appearing. '
+                '2) **CAMERA & POSE ROTATION:** Rotate framing across consecutive beats (extreme face close-up, 3/4 dynamic action, wide establishing shot, over-the-shoulder POV, split-screen comparison, top-down cutaway) — NEVER draw two identical front-facing standing shots in a row. '
+                '3) **RICH EXPRESSIONS:** Give characters bold, specific comic expressions & body language (squinting skeptically, jaw dropped, deadpan flat-line eyes with sweat drop, facepalm, dizzy spiral eyes, sneaking tiptoe, panicked sprint, smug grin). '
+                '4) **TOPIC-SPECIFIC VISUAL PUNS:** Invent fresh, exaggerated cartoon gags tied directly to the narration on clean flat backgrounds. Keep every visual playful, clean, and 100% safe for image filters.'
+                )
             )
 
         prompt = f"""PRECEDING NARRATION (for visual continuity):
@@ -336,8 +349,9 @@ TIMESTAMPS TO ILLUSTRATE:
 
     results_by_batch: dict[int, list[str]] = {}
     thumb_prompts: list[str] = []
+    short_thumb_prompts: list[str] = []
     done_units = 0
-    total_units = total_batches + 1  # all scene batches + 1 thumbnail job in parallel!
+    total_units = total_batches + 2  # all scene batches + 16:9 thumbnails + 9:16 short thumbnails in parallel!
     max_workers = min(6, max(2, total_units))
     opening_context = "\n".join(f"[{ts}] {txt}" for ts, txt in entries[:6])
     # Also sample core-topic beats across the middle of the script so thumbnails NEVER fixate only on a cold-open prop!
@@ -345,7 +359,7 @@ TIMESTAMPS TO ILLUSTRATE:
     topic_samples = "\n".join(f"[{ts}] {txt}" for ts, txt in entries[::mid_step][:8])
 
     if log:
-        log(f"[Stage 5] Running {total_batches} prompt batches + 4 thumbnails concurrently ({max_workers} workers)...")
+        log(f"[Stage 5] Running {total_batches} prompt batches + 4 16:9 thumbnails + 4 9:16 Short thumbnails concurrently ({max_workers} workers)...")
 
     with ThreadPoolExecutor(max_workers=max_workers) as pool:
         batch_futures = {pool.submit(_run_batch, b_idx): ("batch", b_idx) for b_idx in range(total_batches)}
@@ -358,16 +372,32 @@ TIMESTAMPS TO ILLUSTRATE:
             language=language,
             visual_style=visual_style,
             series_char_lock=str(series_data.get("characters_lock") or ""),
+            no_recurring_host=no_recurring_host,
+            log=log,
+        )
+        short_thumb_future = pool.submit(
+            _generate_short_thumbnail_prompts,
+            client=client,
+            system_instruction=system_instruction,
+            opening_context=f"OPENING:\n{opening_context}\n\nCORE SCRIPT BEATS:\n{topic_samples}",
+            title=title,
+            language=language,
+            visual_style=visual_style,
+            no_recurring_host=no_recurring_host,
             log=log,
         )
         all_futures = dict(batch_futures)
         all_futures[thumb_future] = ("thumb", -1)
+        all_futures[short_thumb_future] = ("short_thumb", -2)
 
         for fut in as_completed(all_futures):
             kind, b_idx = all_futures[fut]
             if kind == "thumb":
                 thumb_prompts = fut.result()
                 label = "Thumbnail prompts ready"
+            elif kind == "short_thumb":
+                short_thumb_prompts = fut.result()
+                label = "9:16 Short thumbnail prompts ready"
             else:
                 _, lines_out = fut.result()
                 results_by_batch[b_idx] = lines_out
@@ -387,8 +417,14 @@ TIMESTAMPS TO ILLUSTRATE:
     all_lines = all_prompts + thumb_prompts
 
     out_prompts_path.parent.mkdir(parents=True, exist_ok=True)
-    # Single unified file: [MM:SS] scenes + trailing [THUMB01]/[THUMB02] (ignored by build_video, separated by h2dev_bridge)
+    # Single unified 16:9 file: [MM:SS] scenes + trailing [THUMB01]..[THUMB04] (ignored by build_video, separated by h2dev_bridge)
     out_prompts_path.write_text("\n".join(all_lines) + "\n", encoding="utf-8")
+
+    # Separate 9:16 vertical Short thumbnail prompt file (NEVER mixed into 16:9 image_prompts_*.txt!)
+    slug = out_prompts_path.stem.replace("image_prompts_", "")
+    short_thumb_path = out_prompts_path.parent / f"short_thumb_prompts_{slug}.txt"
+    if short_thumb_prompts:
+        short_thumb_path.write_text("\n".join(short_thumb_prompts) + "\n", encoding="utf-8")
 
     video_3d_count = 0
     image_only_count = len(all_prompts)
@@ -407,16 +443,23 @@ TIMESTAMPS TO ILLUSTRATE:
         image_only_count = int(plan.get("image_only_count", len(all_prompts)))
 
     if on_progress:
-        on_progress(100, f"Generated {len(all_prompts)} scene prompts + {len(thumb_prompts)} thumbnail prompts.")
+        on_progress(100, f"Generated {len(all_prompts)} scene prompts + {len(thumb_prompts)} 16:9 thumbs + {len(short_thumb_prompts)} 9:16 Short thumbs.")
     if log:
         log(
             f"[Stage 5] Saved {len(all_prompts)} scene prompts + {len(thumb_prompts)} thumbnail prompts "
             f"([THUMB01]–[THUMB04]) -> {out_prompts_path.name}"
         )
+        if short_thumb_prompts:
+            log(
+                f"[Stage 5] Saved {len(short_thumb_prompts)} separate 9:16 Short thumbnail prompts "
+                f"([STHUMB01]–[STHUMB04]) -> {short_thumb_path.name}"
+            )
 
     return {
         "prompt_count": len(all_prompts),
         "thumbnail_prompt_count": len(thumb_prompts),
+        "short_thumb_prompt_count": len(short_thumb_prompts),
+        "short_thumb_prompts_path": str(short_thumb_path) if short_thumb_prompts else "",
         "video_3d_count": video_3d_count,
         "image_only_count": image_only_count,
         "batches": total_batches,
@@ -549,6 +592,7 @@ def _generate_thumbnail_prompts(
     language: str = "en",
     visual_style: str = "2d_doodle",
     series_char_lock: str = "",
+    no_recurring_host: bool = False,
     log: Callable[[str], None] | None = None,
 ) -> list[str]:
     """Generate 4 distinct high-CTR YouTube Thumbnail options prefixed [THUMB01] through [THUMB04]."""
@@ -624,32 +668,34 @@ SCRIPT CONTEXT:
         "no realistic faces, no anime, 16:9 widescreen, punchy clickable YouTube thumbnail style."
     )
     vi_thumb_rule = (
-        '\n- STRICT VIETNAMESE THUMBNAIL TEXT: All visible text on all 4 thumbnails MUST be 1–3 SHORT VIETNAMESE ALL-CAPS WORDS '
-        '(prefer crisp, easy-to-read words like "KHÔNG NGỦ ĐƯỢC?", "AI LÀM THẾ?", "TOANG RỒI?", "VÌ SAO LẠ?") — NEVER use English words!'
+        '\n- STRICT VIETNAMESE THUMBNAIL TEXT: All visible text on all 4 thumbnails MUST be **2–4 SHORT VIETNAMESE ALL-CAPS WORDS** '
+        '(e.g., "KHẮC KỶ LÀ GÌ?", "SỐNG KHẮC KỶ?", "TẮT 7 NGÀY?", "7 CHIÊU THAO TÚNG") — NEVER generic vague phrases without topic context, NEVER English words (unless it is a core loanword like "STOIC")! '
+        'ALWAYS preserve 100% exact Vietnamese diacritics/tone marks (e.g. "VẪN" never "VAN", "KHẮC KỶ" never "KHAC KY").'
         if language == "vi"
-        else '\n- STRICT ENGLISH THUMBNAIL TEXT: All visible text on all 4 thumbnails MUST be 1–3 SHORT ENGLISH ALL-CAPS WORDS '
-        '(e.g., "NO SLEEP?", "WHY..?", "SICK?", "WHY NOT?", "TOO RISKY?") — NEVER long sentences!'
+        else '\n- STRICT ENGLISH THUMBNAIL TEXT: All visible text on all 4 thumbnails MUST be **1–3 SHORT ENGLISH ALL-CAPS WORDS** '
+        '(prefer **2–3 punchy words** like "COZY INSIDE?", "WHY AUTISM?", "NO ESCAPE?", "BAD IDEA?") — NEVER long sentences!'
     )
 
-    thumb_prompt = f"""Based on the CORE VIDEO TITLE and script below, write EXACTLY 4 distinct ultra-high-CTR "CLICK NGAY" YouTube Thumbnail options for Google Flow (Nano Banana 2.1) so the creator can A/B test 4 angles.
+    thumb_prompt = f"""Based on the CORE VIDEO TITLE and script below, write EXACTLY 4 distinct ultra-high-CTR "CLICK NGAY" YouTube Thumbnail options for Google Flow (Nano Banana 2.1) inspired by top viral explainer thumbnails (like Ink Explainer "COZY INSIDE?", Apefully "WHY AUTISM?", and top Vietnamese Stoicism/Psychology explainer thumbnails).
 
-CRITICAL TOPIC-LOCK & 0.5-SECOND VISUAL RULE:
-- ALL 4 thumbnails MUST visually represent the MAIN TOPIC of the video title ("{title or 'the core topic'}") — DO NOT fixate on a trivial cold-open prop!
-- Instant 0.5-second readability: NEVER draw boring static scenes or cram tiny text. Draw an ABSURD CONTRAST or PARADOXICAL SITUATION (e.g., calm stick figure sleeping right next to a confused bear, smiling mask hiding a grimace, exhausted character in bed while a tiny red figure screams with a megaphone) with CLEAN OPEN UPPER SPACE at the top center for massive text.
-- Text length: Strictly **1–3 SHORT ALL-CAPS WORDS** in large bold bright-yellow (#FFD700) hand-lettered text with thick black outline at the top center.
-- Mobile safe zone: Keep the **bottom-right corner clean/empty** (no text or tiny badges there, so YouTube's duration timestamp on mobile never covers it).
-- Single frame: Always draw one continuous scene, never a 2x2 grid or split panels. If a shot only shows animals/objects with no people, omit human character locks and add `no human figures`.
+VIRAL THUMBNAIL FORMULA (MUST FOLLOW ALL 6 RULES):
+1. **INSTANT TOPIC CLARITY WITHOUT READING THE TITLE (CRITICAL!):** A viewer scrolling YouTube MUST know the **EXACT topic** in 0.3 seconds just by looking at the thumbnail + its big text, WITHOUT needing to read the video title below! Never write vague reaction text like "CƯỜI TỈNH BƠ?" or "CHỈ 3 GIÂY?" alone — always anchor the scene & text directly to the core subject (e.g., include an unmistakable visual icon like an ancient Greek philosopher in toga / marble bust / book labeled with the topic, OR put the core topic keyword right in the giant headline!).
+2. **MASSIVE 2–4 WORD YELLOW TEXT AT TOP:** Strictly **2–4 SHORT ALL-CAPS WORDS** in **GIANT bold vivid yellow (#FFE600) comic hand-lettered text with a THICK solid black outline** (or crisp high-contrast banner), spanning 75–85% of the top width in clean open sky/upper space — NEVER covering any character's face!
+3. **FULL RICH 2D CARTOON ENVIRONMENT (NO BLANK WHITE VOID):** Always place the scene inside a **richly illustrated, colorful 2D cartoon environment** (e.g., vibrant split contrast, storm vs calm temple, ancient Greek Stoa pillars meeting modern office, or bold saturated yellow/navy backdrop) with crisp bold black hand-drawn outlines and cel-shaded flat/warm colors so the giant text POPS off a saturated backdrop!
+4. **ONE UNFORGETTABLE 0.3-SECOND ACTION / PARADOX:** Never draw a generic "character standing shocked". Draw ONE concrete, dramatic contrast/paradox scene that tells the whole story in 0.3 seconds.
+5. **MOBILE SAFE ZONE:** Keep the **bottom-right corner clean** (no text or tiny details there so YouTube's duration badge never covers it).
+6. **SINGLE CONTINUOUS SCENE:** Always one cohesive 16:9 illustration — NEVER a 2x2 grid or messy split panels. {'STRICT: NO recurring host, NO spiky red-haired narrator, NO glasses mascot — focus 100% on iconic brand logos, products, money, charts, or collapse imagery.' if no_recurring_host else 'Keep the narrator verbatim lock when the narrator appears; if a shot only shows animals/historical people/objects, omit the modern narrator lock.'}
 
 THE 4 REQUIRED ANGLES:
-- Line 1 MUST start with `[THUMB01] ` — Angle A (Absurd Paradox / Core Contrast): Instant-read absurd or paradoxical scene capturing the core topic + clean open upper space + 1–3 word yellow ALL-CAPS text at top center.
-- Line 2 MUST start with `[THUMB02] ` — Angle B (Stark Contrast / Twist): Two-sided contrast (e.g. calm vs chaos, smiling mask vs panicked reality) + 1–3 word yellow ALL-CAPS text at top center.
-- Line 3 MUST start with `[THUMB03] ` — Angle C (Exaggerated Reaction / Chaos): Close-up expressive wide-eyed or deadpan exhausted face of our red-haired stick-figure narrator amid visual chaos + 1–3 word yellow ALL-CAPS text at top center.
-- Line 4 MUST start with `[THUMB04] ` — Angle D (Mystery / Curiosity Reveal): Visual mystery/X-ray/discovery moment tied directly to the core topic + 1–3 word yellow ALL-CAPS text at top center.
+- Line 1 MUST start with `[THUMB01] ` — Angle A (Iconic Collapse / Split Logo): Rich 2D illustrated corporate scene + cracked/split iconic symbol + GIANT 2–3 word yellow ALL-CAPS text across the top.
+- Line 2 MUST start with `[THUMB02] ` — Angle B (Shocking Dollar Contrast): Visual comparison of the massive lost sum vs. tiny rejected price in a vivid 2D scene + GIANT 2–3 word yellow ALL-CAPS text across the top.
+- Line 3 MUST start with `[THUMB03] ` — Angle C (Dramatic Inside Reveal): Boardroom/cutaway reveal showing the hidden fatal flaw or disruption moment + GIANT 2–3 word yellow ALL-CAPS text across the top.
+- Line 4 MUST start with `[THUMB04] ` — Angle D (Unexpected Winner / Outcome): High-stakes visual twist showing the underdog crushing the giant in a full-bleed 2D illustrated scene + GIANT 2–3 word yellow ALL-CAPS text across the top.
 
 MANDATORY TEMPLATE STRUCTURE FOR EVERY LINE:
-- Start with `[THUMB01]`..`[THUMB04] {STYLE_ANCHOR} high-impact YouTube thumbnail composition with clean open upper space for bold text, ...`
-- Include the verbatim narrator lock when showing the narrator: `a minimalist whiteboard stick-figure doodle with a large circular pure chalk-white (#FFFFFF) paper head, small white C-shaped ears, blank white circle face without a nose, chunky spiky bright red hair swept upward, oversized round black-rimmed glasses with small vertical black oval pupils inside the lenses, wearing a plain flat white boxy short-sleeve t-shirt with thin black single-line ink stick arms`
-- Include `large bold yellow ALL-CAPS {'Vietnamese ' if language == 'vi' else ''}hand-lettered text with thick black outline at the top center reading "..."`
+- Start with `[THUMB01]`..`[THUMB04] {STYLE_ANCHOR} full-bleed richly illustrated 2D cartoon YouTube thumbnail with a saturated upper backdrop and clean open space at top, ...`
+{'' if no_recurring_host else '- Include the verbatim narrator lock when showing the modern narrator: `a minimalist whiteboard stick-figure doodle with a large circular pure chalk-white (#FFFFFF) paper head, small white C-shaped ears, blank white circle face without a nose, chunky spiky bright red hair swept upward, oversized round black-rimmed glasses with small vertical black oval pupils inside the lenses, wearing a plain flat white boxy short-sleeve t-shirt with thin black single-line ink stick arms`'}
+- Include `giant bold vivid yellow (#FFE600) ALL-CAPS {'Vietnamese ' if language == 'vi' else ''}hand-lettered text with a thick solid black outline spanning the top width reading "..."`
 - End every line with `{eff_lock}`{vi_thumb_rule}
 - Output ONLY the 4 lines, no markdown fences, no commentary.
 
@@ -703,4 +749,108 @@ SCRIPT CONTEXT:
         f"[THUMB02] {STYLE_ANCHOR} high-impact YouTube thumbnail composition with clean open upper space for bold text, high-contrast split scene with a calm smiling mask hiding a chaotic panicked truth behind it as {char_lock} gasps with wide eyes, large bold yellow ALL-CAPS {'Vietnamese ' if language == 'vi' else ''}hand-lettered text with thick black outline at the top center reading \"{t2_txt}\", clean flat solid background colors, {eff_lock}",
         f"[THUMB03] {STYLE_ANCHOR} high-impact YouTube thumbnail composition with clean open upper space for bold text, {char_lock} looking wide-eyed and exhausted amid comical chaos while a tiny glowing red stick-figure inside a thought bubble screams with a megaphone, exaggerated funny facial expressions, large bold yellow ALL-CAPS {'Vietnamese ' if language == 'vi' else ''}hand-lettered text with thick black outline at the top center reading \"{t3_txt}\", vibrant flat background colors, {eff_lock}",
         f"[THUMB04] {STYLE_ANCHOR} high-impact YouTube thumbnail composition with clean open upper space for bold text, {char_lock} shining a bright yellow flashlight onto an absurd hidden secret on a dark flat navy background, expressive wide eyes, large bold yellow ALL-CAPS {'Vietnamese ' if language == 'vi' else ''}hand-lettered text with thick black outline at the top center reading \"{t4_txt}\", {eff_lock}",
+    ]
+
+
+def _generate_short_thumbnail_prompts(
+    *,
+    client: AITextClient,
+    system_instruction: str,
+    opening_context: str,
+    title: str = "",
+    language: str = "en",
+    visual_style: str = "2d_doodle",
+    no_recurring_host: bool = False,
+    log: Callable[[str], None] | None = None,
+) -> list[str]:
+    """Generate 4 separate vertical 9:16 YouTube Shorts thumbnail prompts ([STHUMB01]–[STHUMB04])."""
+    if log:
+        log(f"[Stage 5] Generating 4 separate 9:16 vertical Short thumbnail prompts ([STHUMB01]–[STHUMB04])...")
+
+    char_lock = (
+        "a minimalist whiteboard stick-figure doodle with a large circular pure chalk-white (#FFFFFF) paper head, "
+        "small white C-shaped ears, blank white circle face without a nose, chunky spiky bright red hair swept upward, "
+        "oversized round black-rimmed glasses with small vertical black oval pupils inside the lenses, "
+        "wearing a plain flat white boxy short-sleeve t-shirt with thin black single-line ink stick arms"
+    )
+    eff_lock = (
+        "chalk-white paper circular heads, minimalist stick-figure doodle proportions, thin black ink stick limbs, "
+        "only the specified Vietnamese text appears, all other signs blank, no English text, no English words, "
+        "no gradients, no drop shadows, no photographic textures, no photorealism, no 3D render, "
+        "no realistic faces, no anime, 9:16 vertical portrait aspect ratio (1080x1920), punchy clickable YouTube Shorts cover style."
+        if language == "vi"
+        else "chalk-white paper circular heads, minimalist stick-figure doodle proportions, thin black ink stick limbs, "
+        "no gradients, no drop shadows, no photographic textures, no photorealism, no 3D render, "
+        "no realistic faces, no anime, 9:16 vertical portrait aspect ratio (1080x1920), punchy clickable YouTube Shorts cover style."
+    )
+    if visual_style == "3d_animation":
+        eff_lock = STYLE_LOCK_3D_VI if language == "vi" else STYLE_LOCK_3D
+
+    host_rule = (
+        "Do NOT include the modern red-haired narrator character."
+        if no_recurring_host or visual_style == "3d_animation"
+        else f"Include the channel mascot when helpful: `{char_lock}`."
+    )
+    lang_rule = (
+        'All visible text MUST be 2–4 SHORT VIETNAMESE ALL-CAPS WORDS with 100% exact diacritics (e.g. "KHẮC KỶ LÀ GÌ?", "SỐNG KHẮC KỶ?"), zero English filler.'
+        if language == "vi"
+        else 'All visible text MUST be 2–3 SHORT ENGLISH ALL-CAPS WORDS (e.g. "WHY IT WORKS?", "NOT A BUG!").'
+    )
+
+    prompt = f"""Based on the VIDEO TITLE and SCRIPT CONTEXT below, write EXACTLY 4 distinct high-CTR **VERTICAL 9:16** YouTube Shorts thumbnail/cover prompts ([STHUMB01]–[STHUMB04]).
+
+CRITICAL 9:16 VERTICAL RULES:
+1. **INSTANT TOPIC CLARITY WITHOUT READING THE TITLE:** A viewer scrolling Shorts MUST know the exact topic in 0.3 seconds just from the cover + big text. Always anchor visually with a recognizable symbol/prop/costume OR put the core topic keyword right in the stacked headline!
+2. **VERTICAL 3-ZONE LAYOUT (9:16 PORTRAIT):**
+   - **Upper third:** Huge bold vivid yellow (#FFE600) ALL-CAPS stacked 2-line text with thick solid black outline in clean open sky/upper backdrop. {lang_rule}
+   - **Middle third:** The main high-contrast focal character/action/paradox scene filling the center boldly so it reads instantly on small phones.
+   - **Lower third (Safe Zone):** Clean uncluttered background in the bottom 20% so YouTube Shorts UI buttons/captions never cover key details or text.
+3. **CHARACTER & STYLE:** {host_rule}
+4. Start each line with `[STHUMB01] ` .. `[STHUMB04] {STYLE_ANCHOR if visual_style != '3d_animation' else STYLE_ANCHOR_3D}, vertical 9:16 portrait YouTube Shorts cover thumbnail, ...`
+5. End each line with `{eff_lock}`
+6. Output ONLY the 4 lines, no markdown fences, no commentary.
+
+VIDEO TITLE: {title or "(infer from script)"}
+SCRIPT CONTEXT:
+{opening_context}"""
+
+    try:
+        raw = client.generate_text(
+            prompt,
+            system_instruction=system_instruction,
+            temperature=0.72,
+            high_quality=False,
+            use_cache=True,
+        )
+        raw = re.sub(r"^```[a-zA-Z]*\s*", "", raw.strip())
+        raw = re.sub(r"\s*```$", "", raw)
+        out: list[str] = []
+        for tag in ("STHUMB01", "STHUMB02", "STHUMB03", "STHUMB04"):
+            matched = next(
+                (l.strip() for l in raw.splitlines() if l.strip().upper().startswith(f"[{tag}]")),
+                None,
+            )
+            if matched:
+                body = re.sub(r"^\[STHUMB\d{2}\]\s*", "", matched, flags=re.IGNORECASE).strip()
+                if "9:16" not in body.lower():
+                    body = f"vertical 9:16 portrait YouTube Shorts cover thumbnail, {body}"
+                if "1080x1920" not in body.lower() and visual_style != "3d_animation":
+                    body = body.rstrip("., ") + f", {eff_lock}"
+                out.append(f"[{tag}] {body}")
+        if len(out) == 4:
+            return out
+    except Exception:
+        pass
+
+    t1, t2, t3, t4 = (
+        ("ĐIỀU GÌ ĐÂY?", "VÌ SAO THẾ?", "BÍ KÍP NÀY?", "XEM NGAY!")
+        if language == "vi"
+        else ("WAIT WHAT?", "WHY THIS?", "SECRET RULE?", "WATCH NOW!")
+    )
+    anchor = STYLE_ANCHOR if visual_style != "3d_animation" else STYLE_ANCHOR_3D
+    return [
+        f"[STHUMB01] {anchor}, vertical 9:16 portrait YouTube Shorts cover thumbnail, upper third clean saturated backdrop with giant bold vivid yellow (#FFE600) ALL-CAPS text reading \"{t1}\", middle third expressive focal contrast scene featuring {char_lock}, clean uncluttered bottom 20% safe zone, {eff_lock}",
+        f"[STHUMB02] {anchor}, vertical 9:16 portrait YouTube Shorts cover thumbnail, vivid golden-yellow background with giant stacked bold black and red text at top reading \"{t2}\", middle third bold expressive character close-up, clean uncluttered bottom 20% safe zone, {eff_lock}",
+        f"[STHUMB03] {anchor}, vertical 9:16 portrait YouTube Shorts cover thumbnail, deep moody dark navy vertical backdrop with giant bold vivid yellow (#FFE600) ALL-CAPS text at top reading \"{t3}\", middle third dramatic spotlighted iconic symbol deflecting chaos, clean uncluttered bottom 20% safe zone, {eff_lock}",
+        f"[STHUMB04] {anchor}, vertical 9:16 portrait YouTube Shorts cover thumbnail, vertical top-vs-bottom split contrast with giant bold vivid yellow (#FFE600) ALL-CAPS text at top reading \"{t4}\", middle third {char_lock} holding a calm shield against stormy chaos, clean uncluttered bottom 20% safe zone, {eff_lock}",
     ]

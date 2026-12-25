@@ -50,7 +50,11 @@ Khi prompt này được kích hoạt, hãy tuân thủ nghiêm ngặt từng gi
     `a minimalist bald whiteboard stick-figure doodle with a large circular pure chalk-white (#FFFFFF) paper head, blank white circle face without a nose, simple oval eyes, and thin black single-line ink stick body and limbs`
   - **Người lớn tuổi / Phụ huynh (khi cần) — CHUỖI KHÓA NGUYÊN VĂN:**
     `a minimalist whiteboard stick-figure doodle with a large circular pure chalk-white (#FFFFFF) paper head, blank white circle face without a nose, gray hair in a bun, wearing a simple flat purple dress with thin black single-line ink stick arms and stick legs`
-  - **KHÔNG BAO GIỜ đổi màu áo thun của nhân vật chính** (LUÔN là áo thun trắng trơn). **KHÔNG BAO GIỜ rút gọn chuỗi khóa nguyên văn** thành `"a stick figure"`. Biểu cảm phải lớn và đọc được ngay trong 1 giây: nghiến răng + lông mày nhíu = căng thẳng/bực bội; lông mày cong + miệng xệ = lo lắng/buồn/mệt mỏi; nụ cười nhỏ = bình tĩnh/hiểu ra; mắt mở to = bất ngờ; tay chống cằm = suy nghĩ/tò mò.
+  - **KHÔNG BAO GIỜ đổi màu áo thun của nhân vật chính** (LUÔN là áo thun trắng trơn). **KHÔNG BAO GIỜ rút gọn chuỗi khóa nguyên văn** thành `"a stick figure"`.
+  - **LUẬT CHỐNG NHÀM & ĐA DẠNG BIỂU CẢM (ANTI-AI REPETITION — BẮT BUỘC):**
+    - **35–45% số cảnh KHÔNG cần vẽ nhân vật chính tóc đỏ:** Tập trung toàn khung vào đạo cụ cận cảnh, mặt cắt cơ thể/não bộ, so sánh 2 bên (trái vs phải), biển báo meme, hoặc tình huống của nhân vật phụ. Chỉ đưa nhân vật chính vào khi cần phản ứng, dẫn chuyện hoặc đóng vai trò trung tâm của trò đùa — tránh cảm giác "AI dán cùng 1 hình nhân vật vào mọi khung".
+    - **Xoay vòng 6 góc máy & bố cục:** Luân phiên giữa *(1) cận mặt biểu cảm phóng đại*, *(2) trung cảnh hành động nghiêng 3/4*, *(3) toàn cảnh bối cảnh rộng*, *(4) góc nhìn qua vai / POV cầm đồ vật*, *(5) chia đôi khung hình Tưởng tượng vs Thực tế*, *(6) góc nhìn từ trên xuống / mặt cắt X-ray*. **KHÔNG lặp 2 khung đứng chính diện giống nhau liên tiếp.**
+    - **Kho 16 biểu cảm & tư thế sống động (chọn đúng cảm xúc lời thoại, cấm đứng đơ tay buông thõng):** mắt nheo nghi ngờ + tay xoa cằm; nhếch mép tự tin + chỉ tay; rớt cằm + mắt lồi chữ O; mặt đơ `—_—` + giọt mồ hôi lớn trên trán; mắt ngôi sao lấp lánh nhảy cẫng lên; úp mặt vào lòng bàn tay bất lực (facepalm); mắt xoáy tròn chóng mặt; nhón chân lén lút; cúi sát kính lúp soi đồ vật; giơ 2 tay ôm đầu hoảng loạn; cười nham hiểm + xoa tay; ló đầu nhìn trộm sau tường; nằm bẹp rạp xuống sàn kiệt sức; giơ ngón cái "chuẩn rồi"; nhún vai + 2 lòng bàn tay ngửa; thở phào nhẹ nhõm mồ hôi bay.
 - **Đồ vật & đạo cụ hài hước đời thường (Comedy Props — KHÔNG vẽ kiểu sách giáo khoa):** Hình khối hoạt hình mập mạp, mảng màu phẳng đậm, viền đen dày, thiên về đạo cụ gây cười & meme: điện thoại hiện chữ `"ĐÃ XEM"`, ly trà sữa, quả bom hình trái tim đang cháy ngòi, khung thành bóng đá bị ai đó vác chạy, mặt nạ cười che mặt nham hiểm, dây rối điều khiển con rối, cục đá/tảng băng đông cứng, tờ vé số, cái loa phóng thanh, dấu đóng mộc đỏ khổng lồ, xô nước mắt cá sấu, lá trà xanh, cái ví rỗng có con ruồi bay ra. **TRÁNH xa biểu đồ cột khô khan, bảng trắng học thuật, hay nhân vật mặc áo blouse giáo sư giảng bài** trừ khi lời thoại nhắc đích danh nhà khoa học.
 - **Màu nền (mảng màu phẳng theo cảm xúc & bối cảnh):**
   - Trắng hoặc kem = mặc định / trung tính / khung chữ khái niệm / sơ đồ giải thích.
@@ -229,13 +233,13 @@ Nếu người dùng trả lời `"yes"` (hoặc `"có"` / yêu cầu tạo meta
 
 **QUY TẮC METADATA:**
 
-- **Tiêu đề Video Viral (Viral Video Title):** Một tiêu đề gây tò mò, giữ chân người lướt, **dưới 70 ký tự**. Áp dụng các góc chủ đề đã chứng minh hiệu quả của kênh. Không giật tít sai sự thật so với nội dung kịch bản.
+- **Tiêu đề Video Viral (Rule #34):** Đề xuất **5 tiêu đề dài** (1 tiêu đề/công thức CTR: Nghịch lý, Con số thật, Bị đánh lừa/Góc khuất, Thử nghiệm cực đoan, So sánh A vs B), mỗi tiêu đề **≤ 65 ký tự**, tối đa 1–2 từ VIẾT HOA nhấn mạnh, không trùng nguyên văn tiêu đề Short, kèm lý do chọn `recommended_title_reason`.
+- **Chữ Thumbnail:** 3 cụm cực ngắn **2–4 từ** không lặp lại nguyên văn tiêu đề.
 - **Mô tả Video (Video Description):**
-  - Mở đầu bằng 2–3 câu hook đồng điệu với mở bài kịch bản và gợi mở cú đảo góc nhìn chính.
+  - Mở đầu bằng 2–3 câu hook đồng điệu với mở bài kịch bản và gợi mở cú đảo góc nhìn chính (0 emoji).
   - Tiếp theo là một đoạn ngắn (3–4 câu) tóm tắt những gì người xem sẽ khám phá được, viết ở ngôi thứ 2 điềm tĩnh, gần gũi.
-  - Thêm một dòng kêu gọi thích, bình luận và đăng ký kênh đúng giọng điệu của kênh.
-  - Kết thúc bằng một dòng gồm **5–8 hashtag tiếng Việt sát chủ đề** (mỗi hashtag bắt đầu bằng `#`; tuyệt đối không vượt quá 10 hashtag để tránh lỗi spam nhồi nhét từ khóa).
-- **Thẻ SEO Viral (Viral Video Tags):** **12–18 từ khóa SEO tiếng Việt sát chủ đề** trên **một dòng duy nhất** (tổng dưới 350 ký tự), cách nhau bằng dấu phẩy. Kết hợp từ khóa rộng với các cụm từ khóa đuôi dài bám sát đúng nội dung video. Tuyệt đối không nhét tên người nổi tiếng hay từ khóa lạc đề, không dùng dấu `#`.
+  - Kết thúc bằng một dòng gồm **5–8 hashtag tiếng Việt viết liền KHÔNG DẤU CÁCH** (VD: `#DailyWhy #TamLyHoc #KhoaHocThuongThuc`, tuyệt đối không vượt quá 8 hashtag).
+- **Thẻ SEO Viral (Viral Video Tags):** **12–18 từ khóa SEO tiếng Việt sát chủ đề** trên **một dòng duy nhất** (tổng dưới 350 ký tự), cách nhau bằng dấu phẩy. Tuyệt đối không nhét tên người nổi tiếng hay từ khóa lạc đề, không dùng dấu `#`.
 
 **ĐỊNH DẠNG ĐẦU RA:**
 

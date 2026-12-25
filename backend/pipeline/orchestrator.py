@@ -638,6 +638,7 @@ class PipelineOrchestrator:
                     src / "voice.mp3",
                     settings,
                     language=state.language,
+                    channel_profile=state.channel_profile,
                     tts_engine_override=state.tts_engine,
                     voice_override=eff_voice,
                     speaker_voices=speaker_voices,

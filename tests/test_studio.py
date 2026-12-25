@@ -1781,7 +1781,23 @@ def test_host_pack_chromakey_overlay(tmp_path: Path):
     tl = [(img_dir / "001-[0000]_a.png", 3.0) for _ in range(10)]
     hmap = _parse_slide_host_map(tl, None, pack_dir)
     assert 0 in hmap and 9 in hmap
-    assert 2 <= len(hmap) <= 6
+    assert 2 <= len(hmap) <= 5
+
+
+def test_three_channel_voice_prosody_and_profiles():
+    from backend.providers.edge_tts_pro import _classify_en_documentary_prosody, _classify_vi_prosody
+
+    # Daily Why VI: quoted dialogue lifts pitch, shock cue drops pitch & adds pause
+    r_q, p_q, _ = _classify_vi_prosody('Bạn bè bảo: "Ủa nghe bình thường mà!"', 6)
+    assert p_q == "+5Hz"
+    r_s, p_s, pause_s = _classify_vi_prosody("Đó chính là cú lừa lớn nhất của hộp sọ.", 10)
+    assert p_s == "-3Hz" and pause_s >= 0.30
+
+    # Capital Chronicles EN documentary: dollar figures get authoritative gravity, not cartoon speed
+    r_d, p_d, pause_d = _classify_en_documentary_prosody("They turned down a $50 million buyout in 2000.", 8)
+    assert r_d == "+2%" and p_d == "-3Hz" and pause_d >= 0.30
+    r_rev, p_rev, pause_rev = _classify_en_documentary_prosody("and ten years later they filed for bankruptcy.", 12, is_punchline=True)
+    assert p_rev == "-4Hz" and pause_rev >= 0.38
 
 
 def test_sanitize_viral_title_and_normalize_hashtags() -> None:

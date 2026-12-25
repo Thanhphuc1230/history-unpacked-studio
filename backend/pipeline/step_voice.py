@@ -33,6 +33,7 @@ def generate_voiceover(
     settings: dict[str, Any],
     *,
     language: str = "en",
+    channel_profile: str | None = None,
     tts_engine_override: str | None = None,
     voice_override: str | None = None,
     speaker_voices: dict[str, str] | None = None,
@@ -45,7 +46,15 @@ def generate_voiceover(
         raise ValueError(f"Script file is empty: {script_path}")
 
     engine = tts_engine_override or settings.get("tts_engine", "gemini_tts")
-    default_edge_voice = "vi-VN-NamMinhNeural" if language == "vi" else settings.get("edge_tts_voice", "en-US-AndrewNeural")
+    prof_id = (channel_profile or "").strip().lower()
+    is_case_study = prof_id == "en_capital_chronicles"
+    narration_style = "documentary" if is_case_study else "witty"
+    if language == "vi":
+        default_edge_voice = "vi-VN-NamMinhNeural"
+    elif is_case_study:
+        default_edge_voice = "en-US-ChristopherNeural"
+    else:
+        default_edge_voice = settings.get("edge_tts_voice", "en-US-AndrewNeural")
 
     def _prog(done: int, total: int, msg: str) -> None:
         pct = int(done * 100 / max(total, 1))
@@ -75,8 +84,13 @@ def generate_voiceover(
         style = settings.get("gemini_tts_style", "")
         if language == "vi" and "vietnamese" not in style.lower():
             style = (
-                "Speak in clear, warm, natural Vietnamese with calm, engaging educational storytelling pacing "
-                "and subtle curiosity pauses."
+                "Speak in lively, witty, natural Vietnamese with expressive comedic inflection, "
+                "crisp question lifts, and subtle pauses before punchlines."
+            )
+        elif is_case_study and not style:
+            style = (
+                "Speak in sharp, authoritative American investigative documentary English "
+                "(MagnatesMedia / ColdFusion pacing) with measured gravity on dollar figures and dramatic pauses."
             )
         if log:
             log(f"[Stage 3] Generating expressive voice ({language.upper()}) with Gemini TTS ({voice}, {model}, {len(api_keys)} key(s))...")
@@ -122,6 +136,7 @@ def generate_voiceover(
                         script_text,
                         output_mp3,
                         voice=fallback_voice,
+                        narration_style=narration_style,
                         speaker_voices=speaker_voices,
                         on_progress=_prog,
                     )
@@ -131,11 +146,12 @@ def generate_voiceover(
         voice = voice_override or default_edge_voice
         if log:
             extra = f" + {len([k for k in (speaker_voices or {}) if not k.startswith('__')])} character voices" if speaker_voices else ""
-            log(f"[Stage 3] Generating expressive voice ({language.upper()}) with Dynamic Edge-TTS Pro ({voice}{extra})...")
+            log(f"[Stage 3] Generating expressive voice ({language.upper()}, style={narration_style}) with Dynamic Edge-TTS Pro ({voice}{extra})...")
         synthesize_dynamic_edge_tts(
             script_text,
             output_mp3,
             voice=voice,
+            narration_style=narration_style,
             speaker_voices=speaker_voices,
             on_progress=_prog,
         )

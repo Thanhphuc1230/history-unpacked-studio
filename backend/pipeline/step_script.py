@@ -230,6 +230,24 @@ GIỮ NGUYÊN văn nói tự nhiên, dấu câu nhấn nhá (`?`, `!`, `...`), m
             if len(expanded.split()) > polished_wc:
                 polished = expanded
 
+        if polished_wc > ceil_w:
+            if on_progress:
+                on_progress(74, f"Rút gọn kịch bản về đúng khung ({polished_wc} -> ~{hi_w} từ)...")
+            if log:
+                log(f"[Stage 2] Vietnamese script landed at {polished_wc} words (> {ceil_w} ceiling). Trimming cleanly to {lo_w}–{hi_w} words...")
+            trim_prompt = f"""Kịch bản tiếng Việt dưới đây hiện quá dài ({polished_wc} từ — vượt trần {ceil_w} từ).
+Hãy cô đọng gọn gàng xuống đúng khoảng **{lo_w}–{hi_w} từ** (tuyệt đối không vượt {ceil_w} từ), cắt bỏ các đoạn lặp ý/vòng vo nhưng GIỮ NGUYÊN hook mở đầu, các ví dụ hay nhất, cấu trúc chặt chẽ và đầy đủ dấu câu nhấn nhá (`?`, `!`, `...`).
+Xuất THUẦN lời thoại plain-text (không markdown, không tiêu đề, không ngoặc chú thích).
+
+=== KỊCH BẢN HIỆN TẠI ({polished_wc} từ) ===
+{polished}
+=== HẾT ==="""
+            trimmed = _clean_plain_narration(
+                _generate_writer_text(settings, trim_prompt, system_instruction=system_dna, temperature=0.65)
+            )
+            if floor_w <= len(trimmed.split()) < polished_wc:
+                polished = trimmed
+
         script_path.write_text(polished + "\n", encoding="utf-8")
 
         if on_progress:
@@ -238,11 +256,13 @@ GIỮ NGUYÊN văn nói tự nhiên, dấu câu nhấn nhá (`?`, `!`, `...`), m
             log(f"[Stage 2] Saved polished Vietnamese script ({len(polished.split())} words) -> {script_path.name}")
 
         final_wc = len(polished.split())
+        q_cnt, b_cnt, e_cnt = polished.count("?"), polished.count("!"), polished.count("...") + polished.count("…")
         qa = {
             "passed": floor_w <= final_wc <= ceil_w,
             "word_count": final_wc,
             "target_range": f"{lo_w}-{hi_w}",
-            "raw_output": f"VI Witty Spoken QA: {final_wc} words (target {lo_w}-{hi_w})",
+            "prosody_cues": {"questions": q_cnt, "exclamations": b_cnt, "ellipses": e_cnt},
+            "raw_output": f"VI Witty Spoken QA: {final_wc} words (target {lo_w}-{hi_w}) | prosody: {q_cnt}? {b_cnt}! {e_cnt}...",
         }
         if on_progress:
             on_progress(100, f"Script ready ({qa['word_count']} words)")
@@ -293,7 +313,24 @@ STRICT RULES:
         log(f"[Stage 2] Pass 1 complete ({draft_wc} words). Starting Pass 2/2: Comedy & Spoken-Rhythm Polish...")
 
     en_feedback_block = f"\n\nSTAGE 2.5 QA CRITIC FLAWS TO FIX:\n{polish_feedback}\nFix every issue above cleanly in this revision.\n" if polish_feedback else ""
-    pass2_prompt = f"""You are a senior YouTube comedy & retention script doctor for a viral hand-drawn 2D stick-figure explainer channel (Casually Explained / OverSimplified vibe).
+    if eff_profile == "en_capital_chronicles":
+        pass2_prompt = f"""You are a senior YouTube documentary script doctor for a high-retention US finance & corporate case-study channel (MagnatesMedia / ColdFusion / Wall Street Millennial vibe).
+Your job is to turn the draft below into **razor-sharp, authoritative, suspenseful spoken-word American English** — keeping every financial figure, year, and executive fact accurate and crystal-clear.{en_feedback_block}
+
+PROBLEMS TO FIX STRICTLY:
+1. **KILL TEXTBOOK / AI ESSAY PHRASING:** Cut generic filler ("Let's dive in", "In today's fast-paced world", "This leads to a situation where"). Use sharp investigative beats ("Here's the catch...", "Behind closed doors...", "And that one decision cost them everything.").
+2. **SHARPEN OPEN LOOPS & STAKES:** Keep dollar numbers spoken cleanly (`fifty million dollars`, `nine thousand stores`) and decode every finance concept immediately in plain English.
+3. **OPTIMIZE FOR DOCUMENTARY EDGE-TTS PRO:**
+   - Keep sentences crisp (10–16 words average) so visual cuts stay dynamic.
+   - Place `...` right before dramatic financial reveals, `?` on sharp rhetorical questions, and `!` sparingly on genuine shock moments so the documentary voice delivers real gravity and pauses.
+4. **WORD COUNT TARGET:** Keep the final script cleanly between **{lo_w} and {hi_w} words** (NEVER below {floor_w} words and NEVER above {ceil_w} words).
+5. **OUTPUT:** PURE plain-text spoken narration ONLY (ZERO markdown, ZERO asterisks, ZERO headings, ZERO numbered items, ZERO brackets, ZERO commentary).
+
+=== DRAFT SCRIPT ===
+{draft}
+=== END DRAFT ==="""
+    else:
+        pass2_prompt = f"""You are a senior YouTube comedy & retention script doctor for a viral hand-drawn 2D stick-figure explainer channel (Casually Explained / OverSimplified vibe).
 Your job is to turn the draft below into **razor-sharp, genuinely funny, 100% spoken-word English** — while keeping every concept accurate and crystal-clear.{en_feedback_block}
 
 PROBLEMS TO FIX STRICTLY:
@@ -337,6 +374,26 @@ RULES:
         )
         if len(expanded.split()) > polished_wc:
             polished = expanded
+            polished_wc = len(polished.split())
+
+    # Automatic QA Ceiling Guard: trim cleanly if script bloated past hard ceiling
+    if polished_wc > ceil_w:
+        if on_progress:
+            on_progress(74, f"Trimming script ({polished_wc}w -> ~{hi_w}w)...")
+        if log:
+            log(f"[Stage 2] Script landed at {polished_wc} words (> {ceil_w} ceiling). Trimming cleanly to {lo_w}–{hi_w} words...")
+        trim_prompt = f"""The narration script below is currently {polished_wc} words — over our {ceil_w}-word ceiling.
+Tighten it cleanly to between **{lo_w} and {hi_w} words** (NEVER above {ceil_w} words) by cutting repetitive filler while preserving the cold-open hook, strongest concrete facts/examples, prosody punctuation (`?`, `!`, `...`), and closing callback.
+Output PURE plain-text narration ONLY (no markdown, no headings, no brackets, no commentary).
+
+=== CURRENT SCRIPT ({polished_wc} words) ===
+{polished}
+=== END ==="""
+        trimmed = _clean_plain_narration(
+            _generate_writer_text(settings, trim_prompt, system_instruction=system_dna, temperature=0.65)
+        )
+        if floor_w <= len(trimmed.split()) < polished_wc:
+            polished = trimmed
 
     script_path.write_text(polished + "\n", encoding="utf-8")
 

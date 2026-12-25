@@ -101,9 +101,17 @@ def _classify_vi_prosody(sentence: str, idx: int, *, is_punchline: bool = False)
     if s.endswith("!"):
         return ("+15%", "+6Hz", 0.30)
 
+    # Quoted mini-dialogue ("Ủa, sao...", "Không sao đâu!"): slight acted pitch lift
+    if re.search(r'["“][^"”]{4,}["”]', s):
+        return ("+11%", "+5Hz", 0.26)
+
     # Deadpan / sarcastic conversational asides ("À đâu...", "Tức là sủi đấy", "Khoan đã")
     if any(low.startswith(m) for m in _VI_DEADPAN_MARKERS):
         return ("+6%", "-4Hz", 0.28)
+
+    # Dramatic Vietnamese shock/contrast keywords: slightly slower + heavier emphasis
+    if re.search(r"\b(sai bét|không hề|cú lừa|bí mật|hàng tỷ|sập nguồn|sự thật phũ phàng|toang)\b", low):
+        return ("+5%", "-3Hz", 0.32)
 
     # Short punchy reveal / contrast line (<= 7 words)
     if word_count <= 7:
@@ -244,6 +252,45 @@ def _classify_en_prosody(sentence: str, idx: int, *, is_punchline: bool = False)
     return ("+9%", "+0Hz", 0.18)
 
 
+def _classify_en_documentary_prosody(sentence: str, idx: int, *, is_punchline: bool = False) -> tuple[str, str, float]:
+    """Return authoritative, investigative documentary prosody for US Finance / Case Study channels."""
+    s = sentence.strip()
+    low = s.lower().lstrip("\"'“‘-— ")
+    word_count = len(s.split())
+
+    # Cold-open hook: crisp, confident, slightly elevated stakes
+    if idx < 4:
+        if s.endswith("?"):
+            return ("+4%", "+3Hz", 0.38)
+        if s.endswith("!"):
+            return ("+6%", "+2Hz", 0.34)
+        return ("+5%", "+0Hz" if idx % 2 == 0 else "-2Hz", 0.28)
+
+    # Post-ellipsis dramatic reveal: deliberate pause & authoritative low drop
+    if is_punchline:
+        if s.endswith("?"):
+            return ("+3%", "+3Hz", 0.40)
+        return ("+1%", "-4Hz", 0.38)
+
+    # Rhetorical investigative questions
+    if s.endswith("?"):
+        return ("+4%", "+4Hz", 0.38)
+
+    # Dollar figures, billions/millions, or key historical years: deliberate gravity
+    if re.search(r"(\$\d|\bbillion\b|\bmillion\b|\bbankrupt|\bcollapse|\b19\d{2}\b|\b20\d{2}\b)", low):
+        return ("+2%", "-3Hz", 0.30)
+
+    if s.endswith("!"):
+        return ("+7%", "+2Hz", 0.32)
+
+    if word_count <= 7:
+        return ("+1%", "-3Hz", 0.34)
+
+    if (idx // 2) % 2 == 0:
+        return ("+6%", "-1Hz", 0.22)
+    return ("+4%", "-2Hz", 0.21)
+
+
 def _classify_sentence_prosody(sentence: str, idx: int) -> tuple[str, str, float]:
     """Return expressive (rate, pitch, pause_after_sec) for English narration."""
     return _classify_en_prosody(sentence, idx, is_punchline=False)
@@ -275,6 +322,7 @@ def synthesize_dynamic_edge_tts(
     output_mp3: Path,
     *,
     voice: str = "en-US-AndrewNeural",
+    narration_style: str = "witty",
     speaker_voices: dict[str, str] | None = None,
     on_progress: Callable[[int, int, str], None] | None = None,
 ) -> Path:
@@ -311,11 +359,12 @@ def synthesize_dynamic_edge_tts(
             clean_beat = re.sub(r"(?:\.\.\.|…)+$", "", beat_text).strip(" \"'“”‘’—-")
             if not clean_beat or not re.search(r"[\w\u00C0-\u1EF9]", clean_beat):
                 continue
-            rate, pitch, pause = (
-                _classify_vi_prosody(clean_beat, sent_idx, is_punchline=is_punch)
-                if is_vi
-                else _classify_en_prosody(clean_beat, sent_idx, is_punchline=is_punch)
-            )
+            if is_vi:
+                rate, pitch, pause = _classify_vi_prosody(clean_beat, sent_idx, is_punchline=is_punch)
+            elif (narration_style or "").strip().lower() == "documentary":
+                rate, pitch, pause = _classify_en_documentary_prosody(clean_beat, sent_idx, is_punchline=is_punch)
+            else:
+                rate, pitch, pause = _classify_en_prosody(clean_beat, sent_idx, is_punchline=is_punch)
             next_is_punch = b_i + 1 < len(beats) and beats[b_i + 1][1]
             if next_is_punch:
                 pause = max(pause, 0.30)

@@ -988,14 +988,14 @@ def _parse_slide_host_map(
         if not pose:
             continue
 
-        is_hook_or_outro = (idx == 0) or (s_start < 12.0 and shown_count < 2) or (idx == len(timeline) - 1)
+        is_hook_or_outro = (idx == 0) or (idx == len(timeline) - 1)
         gap = s_start - last_shown_t
         show = False
         if is_hook_or_outro:
             show = True
-        elif pose in strong_poses and gap >= 6.0:
+        elif pose in strong_poses and gap >= 12.0:
             show = True
-        elif gap >= 12.0:
+        elif gap >= 22.0:
             show = True
         if not show:
             continue
@@ -1335,9 +1335,10 @@ def render_zoom_segments(
                 # Crop 864x720 centered at x=208 removes the Veo corner star while keeping full hand gestures.
                 # colorkey in RGB space keeps chalk-white head/shirt & black outlines 100% solid opaque!
                 fade_out_st = max(0.3, seg_dur - 0.20)
+                flip_f = ",hflip" if host_corner == "right" else ""
                 fc_parts.append(
                     f"[{in_idx}:v]format=rgb24,crop=864:720:208:0,"
-                    f"colorkey=0x10D224:0.30:0.02,despill=type=green:mix=0.6,"
+                    f"colorkey=0x10D224:0.30:0.02,despill=type=green:mix=0.6{flip_f},"
                     f"scale=-2:{host_h}:flags=lanczos,fps={fps},format=rgba,"
                     f"fade=t=out:st={fade_out_st:.2f}:d=0.18:alpha=1[host]"
                 )
