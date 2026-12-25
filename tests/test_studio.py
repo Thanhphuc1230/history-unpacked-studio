@@ -1742,11 +1742,18 @@ def test_host_pack_chromakey_overlay(tmp_path: Path):
     from PIL import Image
     from engine.build_video import _pick_host_pose, main as build_main
 
-    avail = {"idle_blink", "talk_explain", "point_up", "shrug", "shock_hands", "thinking_chin"}
+    avail = {
+        "idle_blink", "talk_explain", "point_up", "shrug", "shock_hands", "thinking_chin",
+        "facepalm", "laugh_hard", "smug_grin", "sweat_nervous",
+    }
     assert _pick_host_pose("Sai bét rồi! Cú lừa toang thật!", 0, avail) == "shock_hands"
     assert _pick_host_pose("Ủa sao lại vô lý thế?", 1, avail) == "shrug"
     assert _pick_host_pose("Bí mật quan trọng số một!", 2, avail) == "point_up"
     assert _pick_host_pose("Tại sao bạn hay quên?", 3, avail) == "thinking_chin"
+    assert _pick_host_pose("Bó tay thật sự, chỉ muốn độn thổ!", 4, avail) == "facepalm"
+    assert _pick_host_pose("Buồn cười quá đi mất!", 5, avail) == "laugh_hard"
+    assert _pick_host_pose("Mẹo này cực xịn, chuẩn rồi!", 6, avail) == "smug_grin"
+    assert _pick_host_pose("Áp lực deadline mệt quá!", 7, avail) == "sweat_nervous"
 
     pack_dir = tmp_path / "pack"
     pack_dir.mkdir()

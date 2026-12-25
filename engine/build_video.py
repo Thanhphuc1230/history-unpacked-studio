@@ -922,18 +922,26 @@ _HOST_POSE_FILES = {
     "shrug": "shrug.mp4",
     "shock_hands": "shock_hands.mp4",
     "thinking_chin": "thinking_chin.mp4",
+    "facepalm": "facepalm.mp4",
+    "laugh_hard": "laugh_hard.mp4",
+    "smug_grin": "smug_grin.mp4",
+    "sweat_nervous": "sweat_nervous.mp4",
 }
 
 
 def _pick_host_pose(text: str, slide_idx: int, available: set[str]) -> str | None:
-    """Choose the best animated host gesture for a script beat."""
+    """Choose the best animated host gesture (10-pose library) for a script beat."""
     if not available:
         return None
     t = text.lower()
     checks = [
+        ("facepalm", r"(bó tay|chán|ngớ ngẩn|sai lầm ngớ|thất bại|quê|độn thổ|đập trán|ngại|dở khóc)"),
+        ("laugh_hard", r"(buồn cười|hài|cười|troll|đùa|ảo thật|bá đạo|mắc cười|chế)"),
+        ("sweat_nervous", r"(áp lực|căng thẳng|deadline|lo lắng|kiệt sức|mệt|sợ|run|hơi căng|nguy hiểm|thiếu ngủ)"),
+        ("smug_grin", r"(chuẩn rồi|mẹo|đơn giản|dễ ợt|xịn|đỉnh|thắng|ngon lành|dễ thương|tự tin)"),
         ("shock_hands", r"(toang|sập nguồn|thảm hoạ|giật mình|cú lừa|sai bét|đáng sợ|ghê|rợn|choáng|sốc|shock|boom|không thể tin)"),
         ("shrug", r"(ủa|sao lại|chẳng hiểu|vô lý|nghe quen|lạ đời|thật ra|tự nhiên|tưởng thế)"),
-        ("point_up", r"(bí mật|mẹo|số một|số hai|thứ nhất|thứ hai|chìa khoá|quan trọng|nhớ nhé|túm lại|kết luận|hoá ra|đúng rồi|sự thật)"),
+        ("point_up", r"(bí mật|số một|số hai|thứ nhất|thứ hai|chìa khoá|quan trọng|nhớ nhé|túm lại|kết luận|hoá ra|đúng rồi|sự thật)"),
         ("thinking_chin", r"(\?|khoan|tại sao|vì sao|làm sao|liệu|thử nghĩ|rốt cuộc)"),
         ("talk_explain", r"(.+)"),
     ]
@@ -971,7 +979,10 @@ def _parse_slide_host_map(
 
     host_map: dict[int, tuple[Path, str]] = {}
     available = set(pose_paths.keys())
-    strong_poses = {"shock_hands", "shrug", "point_up", "thinking_chin"}
+    strong_poses = {
+        "shock_hands", "shrug", "point_up", "thinking_chin",
+        "facepalm", "laugh_hard", "smug_grin", "sweat_nervous",
+    }
     t_acc = 0.0
     last_shown_t = -99.0
     last_pose: str | None = None
@@ -1002,7 +1013,10 @@ def _parse_slide_host_map(
 
         # Avoid repeating identical gesture back-to-back when other poses exist
         if pose == last_pose and len(available) > 1:
-            alt_order = ["talk_explain", "point_up", "thinking_chin", "shrug", "idle_blink", "shock_hands"]
+            alt_order = [
+                "talk_explain", "point_up", "smug_grin", "thinking_chin",
+                "shrug", "laugh_hard", "sweat_nervous", "facepalm", "idle_blink", "shock_hands",
+            ]
             for alt in alt_order:
                 if alt in available and alt != last_pose:
                     pose = alt
