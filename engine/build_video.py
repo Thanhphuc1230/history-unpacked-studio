@@ -935,10 +935,10 @@ def _pick_host_pose(text: str, slide_idx: int, available: set[str]) -> str | Non
         return None
     t = text.lower()
     checks = [
-        ("facepalm", r"(bó tay|chán|ngớ ngẩn|sai lầm ngớ|thất bại|quê|độn thổ|đập trán|ngại|dở khóc)"),
-        ("laugh_hard", r"(buồn cười|hài|cười|troll|đùa|ảo thật|bá đạo|mắc cười|chế)"),
-        ("sweat_nervous", r"(áp lực|căng thẳng|deadline|lo lắng|kiệt sức|mệt|sợ|run|hơi căng|nguy hiểm|thiếu ngủ)"),
-        ("smug_grin", r"(chuẩn rồi|mẹo|đơn giản|dễ ợt|xịn|đỉnh|thắng|ngon lành|dễ thương|tự tin)"),
+        ("facepalm", r"\b(bó tay|chán|ngớ ngẩn|sai lầm ngớ|thất bại|quê|độn thổ|đập trán|ngại|dở khóc)\b"),
+        ("laugh_hard", r"\b(buồn cười|hài hước|cười|troll|đùa|ảo thật|bá đạo|mắc cười)\b"),
+        ("sweat_nervous", r"\b(áp lực|căng thẳng|deadline|lo lắng|kiệt sức|mệt|sợ|run|hơi căng|nguy hiểm|thiếu ngủ)\b"),
+        ("smug_grin", r"\b(chuẩn rồi|mẹo|đơn giản|dễ ợt|xịn|đỉnh|thắng|ngon lành|dễ thương|tự tin)\b"),
         ("shock_hands", r"(toang|sập nguồn|thảm hoạ|giật mình|cú lừa|sai bét|đáng sợ|ghê|rợn|choáng|sốc|shock|boom|không thể tin)"),
         ("shrug", r"(ủa|sao lại|chẳng hiểu|vô lý|nghe quen|lạ đời|thật ra|tự nhiên|tưởng thế)"),
         ("point_up", r"(bí mật|số một|số hai|thứ nhất|thứ hai|chìa khoá|quan trọng|nhớ nhé|túm lại|kết luận|hoá ra|đúng rồi|sự thật)"),
