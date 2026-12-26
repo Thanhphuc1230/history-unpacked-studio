@@ -957,8 +957,13 @@ def _parse_slide_host_map(
     timeline: list[tuple[Path, float]],
     script_path: Path | None,
     host_pack_dir: Path | None,
+    prompts_path: Path | None = None,
 ) -> dict[int, tuple[Path, str]]:
-    """Map selected key slides (~35-45% cadence) to (host_clip_path, corner 'left'|'right')."""
+    """Map selected key slides (~22-28% cadence) to (host_clip_path, corner 'left'|'right').
+
+    When prompts_path is provided, avoids overlaying the mini-host on slides that already
+    depict the red-haired narrator so two copies of the same character don't appear together.
+    """
     if not timeline or host_pack_dir is None or not host_pack_dir.is_dir():
         return {}
     pose_paths: dict[str, Path] = {}
@@ -977,6 +982,22 @@ def _parse_slide_host_map(
             if m:
                 lines.append((float(int(m.group(1)) * 60 + int(m.group(2))), m.group(3).strip()))
 
+    # Detect which slides already contain the red-haired narrator in their image prompt
+    prompt_has_host: list[bool] = []
+    if prompts_path is not None and prompts_path.is_file():
+        host_marker_re = re.compile(r"(spiky bright red hair|red-haired|oversized round black-rimmed glasses)", re.I)
+        for raw in prompts_path.read_text(encoding="utf-8", errors="ignore").splitlines():
+            s = raw.strip()
+            if re.match(r"^\[\d{2}:\d{2}\]", s):
+                prompt_has_host.append(bool(host_marker_re.search(s)))
+    # Only enforce host-free filtering when at least 15% of slides are actually host-free
+    host_free_ratio = (
+        sum(1 for h in prompt_has_host if not h) / len(prompt_has_host)
+        if prompt_has_host
+        else 0.0
+    )
+    enforce_host_free = host_free_ratio >= 0.15
+
     host_map: dict[int, tuple[Path, str]] = {}
     available = set(pose_paths.keys())
     strong_poses = {
@@ -993,6 +1014,8 @@ def _parse_slide_host_map(
         t_acc = s_end
         # Keep AI video clips unobstructed; require >= 1.8s slide so gesture reads cleanly
         if slide_path.suffix.lower() in VIDEO_EXTENSIONS or dur < 1.8:
+            continue
+        if enforce_host_free and idx < len(prompt_has_host) and prompt_has_host[idx]:
             continue
         matched_txt = " ".join(txt for ts, txt in lines if s_start - 0.6 <= ts < s_end - 0.2)
         pose = _pick_host_pose(matched_txt, idx, available)
@@ -1205,6 +1228,7 @@ def render_zoom_segments(
     dynamic_fx: bool = False,
     script_path: Path | None = None,
     host_pack_dir: Path | None = None,
+    prompts_path: Path | None = None,
 ) -> Path:
     """Render each slide (still image or AI video clip) as a uniform MP4 segment in parallel."""
     seg_dir = work_dir / "zoom_segments"
@@ -1218,7 +1242,7 @@ def render_zoom_segments(
             stickers = _generate_doodle_stickers(work_dir, target_size=max(96, int(round(height * 0.16))))
     host_map: dict[int, tuple[Path, str]] = {}
     if host_pack_dir is not None and host_pack_dir.is_dir():
-        host_map = _parse_slide_host_map(timeline, script_path, host_pack_dir)
+        host_map = _parse_slide_host_map(timeline, script_path, host_pack_dir, prompts_path=prompts_path)
 
     # Use a 3.0x oversampled canvas (5760x3240 for 1080p) so FFmpeg zoompan's integer x/y truncation
     # steps by <= 0.33px instead of ~1.0px, eliminating staircase jitter ("run run") on thin doodle lines!
@@ -1792,6 +1816,7 @@ def main(argv: list[str] | None = None) -> int:
                 dynamic_fx=bool(args.dynamic_fx),
                 script_path=args.script,
                 host_pack_dir=host_pack_dir,
+                prompts_path=args.prompts,
             )
             zoom_mode = True
         else:

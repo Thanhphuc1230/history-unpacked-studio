@@ -243,6 +243,8 @@ export const ProjectWorkbench: React.FC<Props> = ({
   const [syncingFlow, setSyncingFlow] = useState(false);
   const [copiedFolder, setCopiedFolder] = useState(false);
   const [copiedPromptPath, setCopiedPromptPath] = useState(false);
+  const [hookVideoPath, setHookVideoPath] = useState("");
+  const [hookVideoMsg, setHookVideoMsg] = useState("");
   const [motionNotice, setMotionNotice] = useState<string>("");
   const [copiedSuppFolder, setCopiedSuppFolder] = useState(false);
   const [showLogs, setShowLogs] = useState(true);
@@ -990,52 +992,148 @@ export const ProjectWorkbench: React.FC<Props> = ({
                 </p>
               </div>
               {artifacts.flow_queue_path && (
-                <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-md border border-emerald-500/35 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 text-[11px]">
-                  <div className="min-w-0 flex-1 space-y-0.5">
-                    <div className="font-medium">
+                <div className="space-y-2">
+                  {/* Step-by-step Stage 6 Production Guide */}
+                  <div className="rounded-md border border-line dark:border-graphite-line bg-paper/70 dark:bg-graphite/60 p-3 space-y-2 text-[11px]">
+                    <div className="font-semibold text-ink dark:text-stone-100">
                       {lang === "vi"
-                        ? `File prompt ảnh sẵn sàng (${artifacts.prompts_count || 0} prompts):`
-                        : `Image prompts file ready (${artifacts.prompts_count || 0} prompts):`}
+                        ? "Quy trình 4 bước chuẩn ở Stage 6 (Ảnh + Video Hook động):"
+                        : "Stage 6 4-Step Workflow (Images + Animated Hook Clips):"}
                     </div>
-                    <div className="font-mono text-[10px] break-all select-all opacity-90">
-                      {artifacts.flow_queue_path}
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-2 text-muted">
+                      <div className="px-2.5 py-1.5 rounded bg-surface dark:bg-graphite-surface border border-line/70 dark:border-graphite-line">
+                        <span className="font-semibold text-ink dark:text-stone-200">1. Mở nhanh file:</span>{" "}
+                        {lang === "vi" ? "Kiểm tra kịch bản & prompt ảnh trước khi nạp Flow." : "Review script & prompts."}
+                        <div className="mt-1.5 flex flex-wrap gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => api.openFlowPrompts(slug, "script").catch(() => {})}
+                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded border border-line dark:border-graphite-line bg-paper dark:bg-graphite text-[10px] font-medium text-ink dark:text-stone-200 hover:border-accent"
+                          >
+                            <FileText className="w-3 h-3" />
+                            {lang === "vi" ? "Mở Kịch bản" : "Open Script"}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => api.openFlowPrompts(slug, "prompts").catch(() => {})}
+                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded border border-emerald-500/40 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 text-[10px] font-semibold hover:bg-emerald-500/25"
+                          >
+                            <FileText className="w-3 h-3" />
+                            {lang === "vi" ? "Mở File Prompt Ảnh" : "Open Prompts"}
+                          </button>
+                        </div>
+                      </div>
+                      <div className="px-2.5 py-1.5 rounded bg-surface dark:bg-graphite-surface border border-line/70 dark:border-graphite-line">
+                        <span className="font-semibold text-ink dark:text-stone-200">2. Tạo Ảnh (Google Flow / App):</span>{" "}
+                        {lang === "vi" ? (
+                          <>
+                            Chọn tỉ lệ <b className="text-ink dark:text-stone-100">{liveState.visual_style === "3d_animation" ? "9:16" : "16:9"}</b> · nạp file prompt vào <b>h2dev_flow</b> (hoặc bấm <i>Tạo ảnh trong App</i>).
+                          </>
+                        ) : (
+                          <>
+                            Aspect <b className="text-ink dark:text-stone-100">{liveState.visual_style === "3d_animation" ? "9:16" : "16:9"}</b> · load prompts into <b>h2dev_flow</b>.
+                          </>
+                        )}
+                      </div>
+                      <div className="px-2.5 py-1.5 rounded bg-surface dark:bg-graphite-surface border border-line/70 dark:border-graphite-line">
+                        <span className="font-semibold text-ink dark:text-stone-200">3. Video Hook 0:00–0:30 (Khuyên dùng):</span>{" "}
+                        {lang === "vi" ? (
+                          <>
+                            Tạo 5–6 clip <b>Image-to-Video (Veo)</b> · <b className="text-ink dark:text-stone-100">16:9 · 4–5 giây/clip</b>, lưu <code className="font-mono text-[10px]">001-[0000]_hook.mp4</code> vào <code className="font-mono text-[10px]">src/image/</code>.
+                          </>
+                        ) : (
+                          <>
+                            Generate 5–6 Veo clips at <b>16:9 · 4–5s</b>, drop into <code className="font-mono text-[10px]">src/image/</code>.
+                          </>
+                        )}
+                        <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              try {
+                                const res = await api.exportHookVideoPrompts(slug);
+                                setHookVideoPath(res.path);
+                                setHookVideoMsg(`Đã xuất ${res.count} prompt Video Hook (16:9 · 4–5s)`);
+                              } catch (err: any) {
+                                setHookVideoMsg(err?.message || "Lỗi xuất prompt Hook Video");
+                              }
+                            }}
+                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded border border-violet-500/40 bg-violet-500/15 text-violet-700 dark:text-violet-300 text-[10px] font-semibold hover:bg-violet-500/25"
+                          >
+                            <Play className="w-3 h-3" />
+                            {lang === "vi" ? "Xuất 6 Prompt Video Hook" : "Export 6 Hook Prompts"}
+                          </button>
+                          {hookVideoPath && (
+                            <button
+                              type="button"
+                              onClick={() => api.openFlowPrompts(slug, "hook_video").catch(() => {})}
+                              className="inline-flex items-center gap-1 px-2 py-0.5 rounded border border-violet-500/40 bg-violet-500/25 text-violet-700 dark:text-violet-200 text-[10px] font-semibold hover:bg-violet-500/35"
+                            >
+                              <FileText className="w-3 h-3" />
+                              {lang === "vi" ? "Mở file Hook Video" : "Open Hook File"}
+                            </button>
+                          )}
+                        </div>
+                        {hookVideoMsg && (
+                          <div className="mt-1 text-[10px] text-violet-600 dark:text-violet-300">{hookVideoMsg}</div>
+                        )}
+                      </div>
+                      <div className="px-2.5 py-1.5 rounded bg-surface dark:bg-graphite-surface border border-line/70 dark:border-graphite-line">
+                        <span className="font-semibold text-ink dark:text-stone-200">4. Đồng bộ & Render:</span>{" "}
+                        {lang === "vi"
+                          ? "Đủ ảnh/clip → bấm Đồng bộ & Build ngay (app tự chèn 10 pose host động lên cảnh trống host + sticker + SFX + BGM)."
+                          : "Click Sync & Build Now (auto-applies 10-pose host on host-free scenes + FX + BGM)."}
+                      </div>
                     </div>
                   </div>
-                  <div className="flex items-center gap-1.5 shrink-0">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        navigator.clipboard?.writeText(artifacts.flow_queue_path || "");
-                        setCopiedPromptPath(true);
-                        setTimeout(() => setCopiedPromptPath(false), 1600);
-                      }}
-                      className="inline-flex items-center gap-1 px-2 py-1 rounded border border-emerald-500/40 bg-emerald-500/10 hover:bg-emerald-500/20 text-[10px] font-medium"
-                    >
-                      {copiedPromptPath ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
-                      {copiedPromptPath
-                        ? lang === "vi"
-                          ? "Đã copy"
-                          : "Copied"
-                        : lang === "vi"
-                        ? "Copy path"
-                        : "Copy"}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => api.openFlowPrompts(slug).catch(() => {})}
-                      className="inline-flex items-center gap-1 px-2 py-1 rounded border border-emerald-500/40 bg-emerald-500/25 hover:bg-emerald-500/35 text-[10px] font-semibold"
-                    >
-                      <FileText className="w-3 h-3" />
-                      {lang === "vi" ? "Mở file prompt" : "Open file"}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => api.openFolder(slug, "src").catch(() => {})}
-                      className="inline-flex items-center gap-1 px-2 py-1 rounded border border-emerald-500/40 bg-emerald-500/15 hover:bg-emerald-500/25 text-[10px] font-medium"
-                    >
-                      <FolderOpen className="w-3 h-3" />
-                      {lang === "vi" ? "Mở thư mục src/" : "Open src/"}
-                    </button>
+                  {/* Quick-open prompt path bar */}
+                  <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-md border border-emerald-500/35 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 text-[11px]">
+                    <div className="min-w-0 flex-1 space-y-0.5">
+                      <div className="font-medium">
+                        {lang === "vi"
+                          ? `File prompt ảnh sẵn sàng (${artifacts.prompts_count || 0} prompts):`
+                          : `Image prompts file ready (${artifacts.prompts_count || 0} prompts):`}
+                      </div>
+                      <div className="font-mono text-[10px] break-all select-all opacity-90">
+                        {artifacts.flow_queue_path}
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          navigator.clipboard?.writeText(artifacts.flow_queue_path || "");
+                          setCopiedPromptPath(true);
+                          setTimeout(() => setCopiedPromptPath(false), 1600);
+                        }}
+                        className="inline-flex items-center gap-1 px-2 py-1 rounded border border-emerald-500/40 bg-emerald-500/10 hover:bg-emerald-500/20 text-[10px] font-medium"
+                      >
+                        {copiedPromptPath ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
+                        {copiedPromptPath
+                          ? lang === "vi"
+                            ? "Đã copy"
+                            : "Copied"
+                          : lang === "vi"
+                          ? "Copy path"
+                          : "Copy"}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => api.openFlowPrompts(slug, "prompts").catch(() => {})}
+                        className="inline-flex items-center gap-1 px-2 py-1 rounded border border-emerald-500/40 bg-emerald-500/25 hover:bg-emerald-500/35 text-[10px] font-semibold"
+                      >
+                        <FileText className="w-3 h-3" />
+                        {lang === "vi" ? "Mở file prompt" : "Open file"}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => api.openFolder(slug, "src").catch(() => {})}
+                        className="inline-flex items-center gap-1 px-2 py-1 rounded border border-emerald-500/40 bg-emerald-500/15 hover:bg-emerald-500/25 text-[10px] font-medium"
+                      >
+                        <FolderOpen className="w-3 h-3" />
+                        {lang === "vi" ? "Mở thư mục src/" : "Open src/"}
+                      </button>
+                    </div>
                   </div>
                 </div>
               )}

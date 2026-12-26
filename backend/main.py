@@ -1774,20 +1774,69 @@ def api_open_folder(slug: str, target: str = "out") -> dict[str, Any]:
 
 
 @app.post("/api/projects/{slug}/open-prompts")
-def api_open_flow_prompts(slug: str) -> dict[str, Any]:
-    """Open src/image_prompts_<slug>.txt directly in the OS default text editor."""
+def api_open_flow_prompts(slug: str, kind: str = "prompts") -> dict[str, Any]:
+    """Open prompts, script, or hook_video_prompts directly in the OS default text editor."""
     pdir = orchestrator.project_dir(slug)
     src = pdir / "src"
-    prompt_file = src / f"image_prompts_{slug}.txt"
-    if not prompt_file.exists():
-        cands = sorted(src.glob("image_prompts*.txt"))
-        if cands:
-            prompt_file = cands[0]
-        else:
-            raise HTTPException(status_code=404, detail="Chưa có file image_prompts_*.txt (cần chạy xong Stage 5 trước).")
+    if kind == "script":
+        target = src / f"script_{slug}.txt"
+        if not target.exists():
+            cands = sorted(src.glob("script*.txt"))
+            target = cands[0] if cands else target
+    elif kind == "hook_video":
+        target = src / f"hook_video_prompts_{slug}.txt"
+    else:
+        target = src / f"image_prompts_{slug}.txt"
+        if not target.exists():
+            cands = sorted(src.glob("image_prompts*.txt"))
+            target = cands[0] if cands else target
+    if not target.exists():
+        raise HTTPException(status_code=404, detail=f"Chưa tìm thấy file ({target.name}).")
     if sys.platform == "win32":
-        os.startfile(str(prompt_file))
-    return {"ok": True, "opened": str(prompt_file)}
+        os.startfile(str(target))
+    return {"ok": True, "opened": str(target)}
+
+
+@app.post("/api/projects/{slug}/export-hook-video-prompts")
+def api_export_hook_video_prompts(slug: str) -> dict[str, Any]:
+    """Export the first 6 scenes (0:00-0:30) as ready-to-paste Google Flow Veo Image-to-Video prompts."""
+    import re as _re
+
+    pdir = orchestrator.project_dir(slug)
+    src = pdir / "src"
+    p_files = sorted(src.glob("image_prompts*.txt"))
+    if not p_files:
+        raise HTTPException(status_code=404, detail="Chưa có file image_prompts_*.txt (cần chạy xong Stage 5 trước).")
+
+    hook_lines: list[str] = []
+    idx = 0
+    for raw in p_files[0].read_text(encoding="utf-8", errors="ignore").splitlines():
+        s = raw.strip()
+        m = _re.match(r"^\[(\d{2}):(\d{2})\]\s*(.+)$", s)
+        if not m:
+            continue
+        sec = int(m.group(1)) * 60 + int(m.group(2))
+        if idx >= 6 or (idx >= 4 and sec > 32):
+            break
+        idx += 1
+        mm, ss = m.group(1), m.group(2)
+        scene_desc = m.group(3).strip()
+        hook_lines.append(
+            f"# Clip {idx:02d} -> Lưu tên file: {idx:03d}-[{mm}{ss}]_hook.mp4  (Google Flow Veo · 16:9 · 4-5s)\n"
+            f"Smooth lively 2D flat hand-drawn doodle animation, animate expressive hand gestures, subtle eye blinks, "
+            f"and dynamic comic motion for this exact scene (static camera, keep flat solid colors & bold black ink outlines): {scene_desc}"
+        )
+    if not hook_lines:
+        raise HTTPException(status_code=400, detail="Không tìm thấy cảnh [MM:SS] nào trong file image_prompts.")
+
+    out_file = src / f"hook_video_prompts_{slug}.txt"
+    header = (
+        f"=== 6 PROMPT VIDEO HOOK (0:00-0:30) CHO GOOGLE FLOW (VEO IMAGE-TO-VIDEO) ===\n"
+        f"Cài đặt chuẩn: Tỉ lệ 16:9 · Thời lượng 4-5 giây/clip · Nạp ảnh tĩnh tương ứng làm frame đầu.\n"
+        f"Tải xong chép file .mp4 vào: {src / 'image'} (app tự ưu tiên .mp4 thay ảnh tĩnh!)\n\n"
+    )
+    out_file.write_text(header + "\n\n".join(hook_lines) + "\n", encoding="utf-8")
+    return {"ok": True, "count": len(hook_lines), "path": str(out_file), "filename": out_file.name}
 
 
 @app.get("/api/projects/{slug}/thumbnails/{filename}")

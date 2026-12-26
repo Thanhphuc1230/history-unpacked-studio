@@ -488,10 +488,16 @@ export const api = {
     req<{ opened: string }>(`/api/projects/${slug}/open-folder?target=${target}`, {
       method: "POST",
     }),
-  openFlowPrompts: (slug: string) =>
-    req<{ ok: boolean; opened: string }>(`/api/projects/${encodeURIComponent(slug)}/open-prompts`, {
-      method: "POST",
-    }),
+  openFlowPrompts: (slug: string, kind: "prompts" | "script" | "hook_video" = "prompts") =>
+    req<{ ok: boolean; opened: string }>(
+      `/api/projects/${encodeURIComponent(slug)}/open-prompts?kind=${kind}`,
+      { method: "POST" }
+    ),
+  exportHookVideoPrompts: (slug: string) =>
+    req<{ ok: boolean; count: number; path: string; filename: string }>(
+      `/api/projects/${encodeURIComponent(slug)}/export-hook-video-prompts`,
+      { method: "POST" }
+    ),
   previewVoice: async (payload: {
     text: string;
     tts_engine?: string;

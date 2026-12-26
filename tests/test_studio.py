@@ -1792,6 +1792,16 @@ def test_host_pack_chromakey_overlay(tmp_path: Path):
     assert 0 in hmap and 9 in hmap
     assert 2 <= len(hmap) <= 5
 
+    # Verify host-free filtering skips slides that already draw the red-haired narrator
+    pr_txt = tmp_path / "image_prompts_demo.txt"
+    pr_lines = [
+        f"[00:{i*3:02d}] " + ("chunky spiky bright red hair host" if i % 2 == 0 else "close-up brain diagram with arrows")
+        for i in range(10)
+    ]
+    pr_txt.write_text("\n".join(pr_lines) + "\n", encoding="utf-8")
+    hmap_free = _parse_slide_host_map(tl, None, pack_dir, prompts_path=pr_txt)
+    assert all(idx % 2 == 1 for idx in hmap_free.keys())
+
 
 def test_three_channel_voice_prosody_and_profiles():
     from backend.providers.edge_tts_pro import _classify_en_documentary_prosody, _classify_vi_prosody
