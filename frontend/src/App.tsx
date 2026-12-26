@@ -223,8 +223,12 @@ export default function App() {
   const handleReloadProjects = useCallback(async () => {
     setReloadingProjects(true);
     try {
-      const projs = await api.listProjects();
+      const [projs, cats] = await Promise.all([
+        api.listProjects(),
+        api.getCategories().catch(() => null),
+      ]);
       setProjects(projs);
+      if (cats) setCategories(cats);
       if (view === "project" && activeSlug) {
         await loadProject(activeSlug);
       }
@@ -232,6 +236,26 @@ export default function App() {
       setTimeout(() => setReloadingProjects(false), 300);
     }
   }, [view, activeSlug, loadProject]);
+
+  const allCategories = React.useMemo(() => {
+    const out: string[] = [];
+    const seen = new Set<string>();
+    for (const c of categories) {
+      const clean = c.trim();
+      if (clean && !seen.has(clean.toLowerCase())) {
+        seen.add(clean.toLowerCase());
+        out.push(clean);
+      }
+    }
+    for (const p of projects) {
+      const clean = (p.category || "").trim();
+      if (clean && !seen.has(clean.toLowerCase())) {
+        seen.add(clean.toLowerCase());
+        out.push(clean);
+      }
+    }
+    return out;
+  }, [categories, projects]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -436,9 +460,9 @@ export default function App() {
                   <div className="text-[10px] uppercase tracking-wider text-muted font-semibold">
                     {lang === "vi" ? "Danh mục" : "Categories"}
                   </div>
-                  {categories.length > 0 ? (
-                    <div className="space-y-1 max-h-24 overflow-y-auto">
-                      {categories.map((cat) => {
+                  {allCategories.length > 0 ? (
+                    <div className="space-y-1 max-h-32 overflow-y-auto">
+                      {allCategories.map((cat) => {
                         const checked = selectedCategories.includes(cat);
                         return (
                           <div key={cat} className="flex items-center justify-between gap-1">
@@ -780,7 +804,7 @@ export default function App() {
             definitions={definitions}
             liveState={projectState}
             artifacts={artifacts}
-            categories={categories}
+            categories={allCategories}
             onCategoriesUpdated={setCategories}
             onRefresh={() => {
               loadProject(activeSlug);

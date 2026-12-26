@@ -807,6 +807,14 @@ def api_get_project(slug: str) -> dict[str, Any]:
                 [p.name for p in (src / "thumbnails").glob("thumbnail_*.*") if p.suffix.lower() in {".png", ".jpg", ".jpeg", ".webp"}]
             )
 
+        short_thumb_files = sorted(
+            [p.name for p in out.glob("short_thumbnail_*.*") if p.suffix.lower() in {".png", ".jpg", ".jpeg", ".webp"}]
+        )
+        if not short_thumb_files and (src / "short_thumbnails").is_dir():
+            short_thumb_files = sorted(
+                [p.name for p in (src / "short_thumbnails").glob("short_thumb_*.*") if p.suffix.lower() in {".png", ".jpg", ".jpeg", ".webp"}]
+            )
+
         plan_file = src / "scene_render_plan.json"
         motion_file = src / f"video_motion_prompts_{slug}.txt"
         extras: dict[str, Any] = {
@@ -826,6 +834,7 @@ def api_get_project(slug: str) -> dict[str, Any]:
             ),
             "image_count": len(scan_flow_folder(src / "image")) + len(scan_flow_folder(src / "thumbnails")),
             "thumbnails": thumb_files,
+            "short_thumbnails": short_thumb_files,
             "has_voice": (src / "voice.mp3").exists() or bool(list(src.glob("*.mp3"))),
             "has_video": (out / "output.mp4").exists(),
             "has_srt": (out / "output.srt").exists(),
@@ -1023,6 +1032,218 @@ def api_recommend_thumbnail(slug: str) -> dict[str, Any]:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
+@app.post("/api/projects/{slug}/recommend-short-thumbnail")
+def api_recommend_short_thumbnail(slug: str) -> dict[str, Any]:
+    try:
+        from backend.pipeline.step_audit_meta import recommend_best_short_thumbnail
+
+        state = orchestrator.load_state(slug)
+        pdir = orchestrator.project_dir(slug)
+        settings = load_settings()
+        return recommend_best_short_thumbnail(
+            pdir,
+            state.title,
+            settings,
+            language=state.language,
+        )
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@app.post("/api/projects/{slug}/short-thumbnails/export-prompts")
+def api_export_short_thumb_prompts(slug: str) -> dict[str, Any]:
+    """Return or generate separate 9:16 Short thumbnail prompts file (src/short_thumb_prompts_<slug>.txt)."""
+    try:
+        state = orchestrator.load_state(slug)
+        pdir = orchestrator.project_dir(slug)
+        src = pdir / "src"
+        src.mkdir(parents=True, exist_ok=True)
+        out_path = src / f"short_thumb_prompts_{slug}.txt"
+        if out_path.exists() and out_path.read_text(encoding="utf-8").strip():
+            lines = [l.strip() for l in out_path.read_text(encoding="utf-8").splitlines() if l.strip()]
+            return {
+                "ok": True,
+                "path": str(out_path),
+                "filename": out_path.name,
+                "count": len(lines),
+                "content": "\n".join(lines),
+            }
+
+        from backend.pipeline.step_prompts import _generate_short_thumbnail_prompts
+        from backend.providers.ai_router import AITextClient
+        from backend.providers.token_optimizer import distill_master_prompt
+
+        settings = load_settings()
+        client = AITextClient(settings)
+        visual_dna, _ = distill_master_prompt(state.master_prompt_text or "", "prompts")
+        ts_files = list(src.glob("timestamped_script*.txt"))
+        script_files = list(src.glob("script*.txt"))
+        if ts_files:
+            raw_lines = [l.strip() for l in ts_files[0].read_text(encoding="utf-8").splitlines() if l.strip()]
+            opening_context = "\n".join(raw_lines[:10]) + "\n...\n" + "\n".join(raw_lines[::max(1, len(raw_lines) // 6)][:6])
+        elif script_files:
+            opening_context = script_files[0].read_text(encoding="utf-8")[:1800]
+        else:
+            opening_context = state.title
+
+        prompts = _generate_short_thumbnail_prompts(
+            client=client,
+            system_instruction=visual_dna,
+            opening_context=opening_context,
+            title=state.title,
+            language=state.language,
+            visual_style=getattr(state, "visual_style", "2d_doodle") or "2d_doodle",
+        )
+        out_path.write_text("\n".join(prompts) + "\n", encoding="utf-8")
+        return {
+            "ok": True,
+            "path": str(out_path),
+            "filename": out_path.name,
+            "count": len(prompts),
+            "content": "\n".join(prompts),
+        }
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@app.post("/api/projects/{slug}/short-thumbnails/upload")
+def api_upload_short_thumbnails(slug: str, payload: dict[str, Any]) -> dict[str, Any]:
+    """Import 1-4 vertical 9:16 Short thumbnails, remove watermarks, and export 1080x1920 PNGs to out/."""
+    import base64
+    import shutil
+    from backend.pipeline.step_build import process_short_thumbnails
+
+    try:
+        files = payload.get("files") or []
+        if not isinstance(files, list) or not files:
+            raise ValueError("Không có file ảnh nào được chọn.")
+
+        pdir = orchestrator.project_dir(slug)
+        src = pdir / "src"
+        out = pdir / "out"
+        sthumb_src = src / "short_thumbnails"
+        sthumb_clean = src / "short_thumbnails_clean"
+        sthumb_src.mkdir(parents=True, exist_ok=True)
+        if sthumb_clean.exists():
+            shutil.rmtree(sthumb_clean)
+        if payload.get("replace", True):
+            for old in list(sthumb_src.glob("short_thumb_*.*")):
+                old.unlink(missing_ok=True)
+            for old_out in list(out.glob("short_thumbnail_*.*")):
+                old_out.unlink(missing_ok=True)
+
+        saved_count = 0
+        for idx, item in enumerate(files[:4], start=1):
+            fname = str(item.get("filename") or f"short_thumb_{idx:02d}.png")
+            ext = Path(fname).suffix.lower()
+            if ext not in {".png", ".jpg", ".jpeg", ".webp"}:
+                ext = ".png"
+            data_url = str(item.get("data_url") or "")
+            if "," in data_url:
+                data_url = data_url.split(",", 1)[1]
+            raw = base64.b64decode(data_url)
+            target = sthumb_src / f"short_thumb_{idx:02d}{ext}"
+            target.write_bytes(raw)
+            saved_count += 1
+
+        exported = process_short_thumbnails(src, out)
+        return {
+            "ok": True,
+            "uploaded": saved_count,
+            "exported": exported,
+            "short_thumbnails": exported,
+        }
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@app.post("/api/projects/{slug}/short-thumbnails/open-prompts")
+def api_open_short_thumb_prompts(slug: str) -> dict[str, Any]:
+    """Open src/short_thumb_prompts_<slug>.txt directly in the OS default text editor."""
+    import sys
+
+    pdir = orchestrator.project_dir(slug)
+    prompt_file = pdir / "src" / f"short_thumb_prompts_{slug}.txt"
+    if not prompt_file.exists():
+        raise HTTPException(status_code=404, detail="Chưa có file prompt Short 9:16. Hãy bấm 'Xuất Prompt Short (9:16)' trước.")
+    if sys.platform == "win32":
+        os.startfile(str(prompt_file))
+    return {"ok": True, "opened": str(prompt_file)}
+
+
+@app.post("/api/projects/{slug}/short-thumbnails/sync-downloads")
+def api_sync_short_thumbnails_from_downloads(slug: str) -> dict[str, Any]:
+    """Sync newest unique vertical 9:16 images from Downloads/<flow_folder>-short-thumb, remove watermarks, and export 1080x1920."""
+    import hashlib
+    import shutil
+    from backend.pipeline.step_build import process_short_thumbnails
+
+    try:
+        state = orchestrator.load_state(slug)
+        settings = load_settings()
+        pdir = orchestrator.project_dir(slug)
+        src = pdir / "src"
+        out = pdir / "out"
+        dl_root = Path(settings.get("flow_downloads_dir") or (Path.home() / "Downloads"))
+        folder_name = f"{state.flow_folder_name or slug}-short-thumb"
+        dl_dir = dl_root / folder_name
+        if not dl_dir.exists():
+            alt_dir = dl_root / f"{slug}-short-thumb"
+            if alt_dir.exists():
+                dl_dir = alt_dir
+            else:
+                raise FileNotFoundError(
+                    f"Không tìm thấy thư mục: {dl_dir}. Hãy tạo thư mục và tải ảnh dọc 9:16 vào đó trước."
+                )
+
+        raw_files = sorted(
+            [p for p in dl_dir.iterdir() if p.is_file() and p.suffix.lower() in {".png", ".jpg", ".jpeg", ".webp"}],
+            key=lambda p: p.stat().st_mtime,
+            reverse=True,
+        )
+        seen_hashes: set[str] = set()
+        unique_files: list[Path] = []
+        dup_skipped = 0
+        for f in raw_files:
+            h = hashlib.md5(f.read_bytes()).hexdigest()
+            if h in seen_hashes:
+                dup_skipped += 1
+                continue
+            seen_hashes.add(h)
+            unique_files.append(f)
+            if len(unique_files) == 4:
+                break
+        if not unique_files:
+            raise ValueError(f"Thư mục '{dl_dir.name}' chưa có file ảnh hợp lệ nào.")
+        unique_files.reverse()  # oldest -> newest so 01..04 match download order
+
+        sthumb_src = src / "short_thumbnails"
+        sthumb_clean = src / "short_thumbnails_clean"
+        if sthumb_clean.exists():
+            shutil.rmtree(sthumb_clean)
+        sthumb_src.mkdir(parents=True, exist_ok=True)
+        for old in list(sthumb_src.glob("short_thumb_*.*")):
+            old.unlink(missing_ok=True)
+        for old_out in list(out.glob("short_thumbnail_*.*")):
+            old_out.unlink(missing_ok=True)
+
+        for idx, f in enumerate(unique_files, start=1):
+            shutil.copy2(f, sthumb_src / f"short_thumb_{idx:02d}{f.suffix.lower()}")
+
+        exported = process_short_thumbnails(src, out)
+        return {
+            "ok": True,
+            "folder": str(dl_dir),
+            "folder_name": dl_dir.name,
+            "found": len(unique_files),
+            "duplicates_skipped": dup_skipped,
+            "exported": exported,
+            "short_thumbnails": exported,
+        }
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
 @app.post("/api/projects/{slug}/tiktok/generate")
 def api_generate_tiktok(slug: str) -> dict[str, Any]:
     try:
@@ -1095,13 +1316,26 @@ def api_upload_to_youtube(slug: str, req: YouTubeUploadRequest) -> dict[str, Any
                     if t and tl not in seen_t:
                         seen_t.add(tl)
                         merged_tags.append(t)
+                short_thumb_p = None
+                if req.short_thumbnail_filename == "__none__":
+                    short_thumb_p = None
+                elif req.short_thumbnail_filename:
+                    for base in (out, pdir / "src" / "short_thumbnails"):
+                        cand = base / req.short_thumbnail_filename
+                        if cand.is_file():
+                            short_thumb_p = cand
+                            break
+                else:
+                    sth = sorted([p for p in out.glob("short_thumbnail_*.*") if p.suffix.lower() in {".png", ".jpg", ".jpeg"}])
+                    if sth:
+                        short_thumb_p = sth[0]
                 return {
                     "kind": "short",
                     "video_path": vpath,
                     "title": str(sm.get("short_title") or f"{state.title[:58]} #shorts"),
                     "desc": str(sm.get("short_description") or state.title),
                     "tags": merged_tags,
-                    "thumb_path": None,
+                    "thumb_path": short_thumb_p,
                     "first_cmt": str(sm.get("pinned_comment") or "") if req.post_first_comment else None,
                     "srt_path": None,
                 }
@@ -1309,8 +1543,21 @@ VALID_PROJECT_STATUSES = {"not_started", "pending", "in_progress", "in_review", 
 @app.get("/api/categories")
 def api_get_categories() -> list[str]:
     s = load_settings()
-    cats = s.get("project_categories") or []
-    return [str(c).strip() for c in cats if str(c).strip()]
+    cats = [str(c).strip() for c in (s.get("project_categories") or []) if str(c).strip()]
+    seen = {c.lower() for c in cats}
+    changed = False
+    try:
+        for p in orchestrator.list_projects():
+            pcat = str(getattr(p, "category", "") or "").strip()
+            if pcat and pcat.lower() not in seen:
+                cats.append(pcat)
+                seen.add(pcat.lower())
+                changed = True
+    except Exception:
+        pass
+    if changed:
+        save_settings({"project_categories": cats})
+    return cats
 
 
 @app.post("/api/categories")
@@ -1531,7 +1778,7 @@ def api_serve_thumbnail(slug: str, filename: str) -> FileResponse:
     if "/" in filename or "\\" in filename or ".." in filename:
         raise HTTPException(status_code=400, detail="Invalid filename")
     pdir = orchestrator.project_dir(slug)
-    for base in (pdir / "out", pdir / "src" / "thumbnails"):
+    for base in (pdir / "out", pdir / "src" / "thumbnails", pdir / "src" / "short_thumbnails"):
         candidate = base / filename
         if candidate.is_file():
             return FileResponse(str(candidate))
