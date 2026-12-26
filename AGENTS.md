@@ -193,6 +193,10 @@ Managed by `backend/pipeline/orchestrator.py` (`PipelineOrchestrator`), persiste
     - `step_script.py` enforces BOTH Auto-Expand (`< floor_w`) AND Auto-Trim (`> ceil_w`) guards, logs prosody punctuation counts (`?`, `!`, `...`) in Gate 1, and uses a dedicated investigative documentary Pass 2 for `en_capital_chronicles`.
     - `step_voice.py` + `edge_tts_pro.py` auto-route per channel: **Daily Why (`vi_short_edutainment`)** → `vi-VN-NamMinhNeural` (`witty`, quoted dialogue `+5Hz`, shock keywords `-3Hz` + `0.32s` pause); **History Unpacked (`en_history_survival`)** → `en-US-AndrewNeural` (`witty`); **Capital Chronicles (`en_capital_chronicles`)** → `en-US-ChristopherNeural` (`documentary`, `-3Hz` gravity on dollar figures/years, `0.38s` reveal pauses).
     - `step_prompts.py` & all 2D master prompts (`everyday_education_vi_master_prompt.md`, `default_master_prompt.md`, `capital_chronicles_master_prompt.md`) enforce **35–45% host-free variety**, **6-angle camera rotation**, and **16 vivid comic expressions** to eliminate repetitive AI look.
+39. **Pre-Build Duplicate-Serial, Supplement Timestamp & Stale `image_clean` Guard (`step_build.py`, `#056`):**
+    - When `voice.mp3` is re-generated after initial Flow downloads, old slides (`#001`–`#113`) keep estimated timestamps while supplement slides (`#114`–`#133`) receive real shorter timestamps, triggering `Timestamp out of order` & `Non-increasing timestamp` lint failures; low-res `512×288` `.jpg` previews can also collide with `.webp`/`.mp4` on the same serial (`#042`, `#043`).
+    - `_sanitize_raw_image_folder()` in `backend/pipeline/step_build.py` now runs automatically before `clean_watermarks.py`: (1) deduplicates same-serial files preferring `.mp4` > `.webp`/`.png` > `.jpg`, (2) auto-reconciles all slide `[MMSS]` filenames to the active `image_prompts_*.txt` when counts match, and (3) purges stale files from `src/image_clean/`.
+    - Always check title duration honesty (e.g. `7m56s` voiceover → `"trong 8 phút"`, never `"trong 9 phút"`) and replace any `h2dev_flow` `+7` MD5 duplicate pairs before final render.
 
 ---
 

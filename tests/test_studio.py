@@ -1807,6 +1807,30 @@ def test_three_channel_voice_prosody_and_profiles():
     assert p_rev == "-4Hz" and pause_rev >= 0.38
 
 
+def test_sanitize_raw_image_folder_dedups_and_reconciles_timestamps(tmp_path: Path):
+    from backend.pipeline.step_build import _sanitize_raw_image_folder
+
+    raw_dir = tmp_path / "image"
+    clean_dir = tmp_path / "image_clean"
+    raw_dir.mkdir()
+    clean_dir.mkdir()
+
+    # Duplicate serial #001 (.jpg low-res vs .webp), out-of-order #002 timestamp, plus stale clean file
+    (raw_dir / "001-[0000]-scene.jpg").write_bytes(b"small")
+    (raw_dir / "001-[0000]-scene.webp").write_bytes(b"highres_webp_bytes")
+    (raw_dir / "002-[0015]-scene.webp").write_bytes(b"s2")
+    (raw_dir / "003-[0010]-supplement.webp").write_bytes(b"s3")
+    (clean_dir / "001-[0000]-stale_old.png").write_bytes(b"stale")
+
+    prompts = tmp_path / "image_prompts.txt"
+    prompts.write_text("[00:00] p1\n[00:05] p2\n[00:10] p3\n", encoding="utf-8")
+
+    _sanitize_raw_image_folder(raw_dir, prompts, clean_dir)
+    names = sorted(f.name for f in raw_dir.iterdir())
+    assert names == ["001-[0000]-scene.webp", "002-[0005]-scene.webp", "003-[0010]-supplement.webp"]
+    assert list(clean_dir.iterdir()) == []
+
+
 def test_sanitize_viral_title_and_normalize_hashtags() -> None:
     from backend.pipeline.step_audit_meta import (
         _normalize_hashtags,

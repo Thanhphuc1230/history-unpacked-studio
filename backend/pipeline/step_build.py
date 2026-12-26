@@ -389,6 +389,90 @@ def _resolve_host_pack(project_dir: Path, language: str, host_pack_name: str) ->
     return None
 
 
+def _sanitize_raw_image_folder(
+    raw_images_dir: Path,
+    prompts_path: Path | None,
+    clean_images_dir: Path,
+    log: Callable[[str], None] | None = None,
+) -> None:
+    """Prevent duplicate-serial preview .jpg clashes, supplement timestamp mismatches, and stale image_clean files."""
+    if not raw_images_dir.is_dir():
+        return
+    media_exts = {".mp4", ".mov", ".webm", ".mkv", ".webp", ".png", ".jpg", ".jpeg"}
+    rank_map = {".mp4": 3, ".mov": 3, ".webm": 3, ".mkv": 3, ".webp": 2, ".png": 2, ".jpg": 1, ".jpeg": 1}
+
+    # 1) Deduplicate identical sequence numbers (prefer video > webp/png > low-res jpg preview)
+    by_seq: dict[int, tuple[int, int, Path]] = {}
+    removed_dups = 0
+    for f in sorted(raw_images_dir.iterdir()):
+        if not f.is_file() or f.suffix.lower() not in media_exts:
+            continue
+        m = re.match(r"^(\d+)[_-]\[(\d{4})\]", f.name)
+        if not m:
+            continue
+        seq = int(m.group(1))
+        score = (rank_map.get(f.suffix.lower(), 0), f.stat().st_size)
+        prev = by_seq.get(seq)
+        if prev is None:
+            by_seq[seq] = (score[0], score[1], f)
+        elif score > (prev[0], prev[1]):
+            prev[2].unlink(missing_ok=True)
+            by_seq[seq] = (score[0], score[1], f)
+            removed_dups += 1
+        else:
+            f.unlink(missing_ok=True)
+            removed_dups += 1
+    if removed_dups and log:
+        log(f"[Stage 7] Auto-cleaned {removed_dups} duplicate-serial preview file(s) in src/image/.")
+
+    # 2) Auto-reconcile timestamps if images have non-increasing timestamps and count matches active prompts
+    if prompts_path and prompts_path.is_file() and by_seq:
+        p_ts: list[tuple[str, str]] = []
+        for ln in prompts_path.read_text(encoding="utf-8", errors="ignore").splitlines():
+            pm = re.match(r"^\[(\d{2}):(\d{2})\]", ln.strip())
+            if pm:
+                p_ts.append((pm.group(1), pm.group(2)))
+        seqs_sorted = sorted(by_seq.keys())
+        if len(seqs_sorted) == len(p_ts) and seqs_sorted == list(range(1, len(p_ts) + 1)):
+            # Check if any file timestamp is out-of-order or differs from active prompt timestamps
+            needs_sync = False
+            prev_s = -1
+            for seq in seqs_sorted:
+                f = by_seq[seq][2]
+                fm = re.match(r"^(\d+)[_-]\[(\d{2})(\d{2})\]", f.name)
+                cur_s = int(fm.group(2)) * 60 + int(fm.group(3)) if fm else -1
+                pm_mm, pm_ss = p_ts[seq - 1]
+                if cur_s <= prev_s or (fm and (fm.group(2), fm.group(3)) != (pm_mm, pm_ss)):
+                    needs_sync = True
+                    break
+                prev_s = cur_s
+            if needs_sync:
+                restamped = 0
+                for seq in seqs_sorted:
+                    f = by_seq[seq][2]
+                    pm_mm, pm_ss = p_ts[seq - 1]
+                    new_name = re.sub(r"^(\d+)[_-]\[\d{4}\]", f"{seq:03d}-[{pm_mm}{pm_ss}]", f.name)
+                    if new_name != f.name:
+                        target = f.parent / new_name
+                        if not target.exists():
+                            f.rename(target)
+                            by_seq[seq] = (by_seq[seq][0], by_seq[seq][1], target)
+                            restamped += 1
+                if restamped and log:
+                    log(f"[Stage 7] Auto-synced {restamped} slide filename timestamp(s) to match active image_prompts.")
+
+    # 3) Purge stale files in src/image_clean/ that no longer exist in src/image/
+    if clean_images_dir.is_dir():
+        active_stems = {f.stem for f in raw_images_dir.iterdir() if f.is_file()}
+        purged = 0
+        for cf in list(clean_images_dir.iterdir()):
+            if cf.is_file() and cf.stem not in active_stems:
+                cf.unlink(missing_ok=True)
+                purged += 1
+        if purged and log:
+            log(f"[Stage 7] Purged {purged} stale file(s) from src/image_clean/.")
+
+
 def run_build_pipeline(
     project_dir: Path,
     slug: str,
@@ -437,6 +521,8 @@ def run_build_pipeline(
     # 0. Process Thumbnails (also moves any stray [THUMBxx] / [STHUMBxx] out of src/image/ before lint/build)
     exported_thumbs = process_thumbnails(src_dir, out_dir, log=log)
     process_short_thumbnails(src_dir, out_dir, log=log)
+    # 0b. Auto-dedup duplicate serials, reconcile supplement timestamps, and purge stale image_clean
+    _sanitize_raw_image_folder(raw_images_dir, prompts_path, clean_images_dir, log=log)
 
     # 1. Clean Watermarks (in-process)
     _check_stop()
