@@ -6,6 +6,7 @@ import {
   Copy,
   Download,
   ExternalLink,
+  FileText,
   FolderOpen,
   Image as ImageIcon,
   Layers,
@@ -136,7 +137,16 @@ export const ProjectWorkbench: React.FC<Props> = ({
   const [ytMode, setYtMode] = useState<"private" | "schedule" | "unlisted" | "public">("schedule");
   const [ytScheduleLocal, setYtScheduleLocal] = useState(() => getDefaultYouTubeSchedule(true));
   const [ytThumb, setYtThumb] = useState("");
+  const [ytShortThumb, setYtShortThumb] = useState("");
   const [ytPostComment, setYtPostComment] = useState(true);
+  const [shortThumbBusy, setShortThumbBusy] = useState(false);
+  const [shortThumbMsg, setShortThumbMsg] = useState("");
+  const [shortThumbPath, setShortThumbPath] = useState("");
+  const [shortThumbTargetDir, setShortThumbTargetDir] = useState<"src" | "out">("src");
+  const [shortFolderCopied, setShortFolderCopied] = useState(false);
+  const [refreshNonce, setRefreshNonce] = useState(0);
+  const [refreshing, setRefreshing] = useState(false);
+  const shortThumbInputRef = useRef<HTMLInputElement | null>(null);
   const [ytUploading, setYtUploading] = useState(false);
   const [ytProgress, setYtProgress] = useState(0);
   const [ytProgressMsg, setYtProgressMsg] = useState("");
@@ -151,6 +161,19 @@ export const ProjectWorkbench: React.FC<Props> = ({
     short?: { url: string; studio_url: string; account_name?: string };
   } | null>(null);
   const [ytErr, setYtErr] = useState("");
+
+  useEffect(() => {
+    const onF5 = (e: KeyboardEvent) => {
+      if (e.key === "F5") {
+        setRefreshing(true);
+        setRefreshNonce(Date.now());
+        api.getImagesStatus(slug).then(setImgStatus).catch(() => {});
+        setTimeout(() => setRefreshing(false), 500);
+      }
+    };
+    window.addEventListener("keydown", onF5);
+    return () => window.removeEventListener("keydown", onF5);
+  }, [slug]);
 
   useEffect(() => {
     api
@@ -219,6 +242,7 @@ export const ProjectWorkbench: React.FC<Props> = ({
   }, [ytUploading, slug]);
   const [syncingFlow, setSyncingFlow] = useState(false);
   const [copiedFolder, setCopiedFolder] = useState(false);
+  const [copiedPromptPath, setCopiedPromptPath] = useState(false);
   const [motionNotice, setMotionNotice] = useState<string>("");
   const [copiedSuppFolder, setCopiedSuppFolder] = useState(false);
   const [showLogs, setShowLogs] = useState(true);
@@ -254,10 +278,14 @@ export const ProjectWorkbench: React.FC<Props> = ({
   }, [slug, artifacts?.srt_preview]);
 
   useEffect(() => {
-    setSuppFolder(`${liveState?.flow_folder_name || slug}-bosung`);
+    const folderBase =
+      liveState?.slug === slug && liveState?.flow_folder_name
+        ? liveState.flow_folder_name
+        : slug;
+    setSuppFolder(`${folderBase}-bosung`);
     setFlowActionMsg("");
     setConfirmDelete(false);
-  }, [slug]);
+  }, [slug, liveState?.slug, liveState?.flow_folder_name]);
 
   useEffect(() => {
     api.getImagesStatus(slug).then(setImgStatus).catch(() => setImgStatus(null));
@@ -443,7 +471,7 @@ export const ProjectWorkbench: React.FC<Props> = ({
     liveState.steps["script"]?.status === "passed" &&
     liveState.steps["voice"]?.status === "idle";
 
-  const cacheBust = encodeURIComponent(liveState.updated_at || "1");
+  const cacheBust = `${encodeURIComponent(liveState.updated_at || "1")}_${refreshNonce}`;
 
   return (
     <div className="flex flex-col h-full overflow-hidden">
@@ -569,13 +597,16 @@ export const ProjectWorkbench: React.FC<Props> = ({
           <button
             type="button"
             onClick={() => {
+              setRefreshing(true);
+              setRefreshNonce(Date.now());
               onRefresh();
               api.getImagesStatus(slug).then(setImgStatus).catch(() => {});
+              setTimeout(() => setRefreshing(false), 500);
             }}
-            title={lang === "vi" ? "Tải lại dữ liệu từ ổ đĩa (F5)" : "Reload project data from disk (F5)"}
+            title={lang === "vi" ? "Tải lại dữ liệu & ảnh mới từ ổ đĩa (F5)" : "Reload project data & images from disk (F5)"}
             className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border border-line dark:border-graphite-line text-xs font-medium text-ink dark:text-stone-200 hover:bg-stone-50 dark:hover:bg-stone-800"
           >
-            <RefreshCw className="w-3.5 h-3.5" />
+            <RefreshCw className={`w-3.5 h-3.5 ${refreshing ? "animate-spin text-accent" : ""}`} />
             {lang === "vi" ? "Làm mới (F5)" : "Refresh (F5)"}
           </button>
           <a
@@ -958,8 +989,58 @@ export const ProjectWorkbench: React.FC<Props> = ({
                   . {t.flowDesc4}
                 </p>
               </div>
+              {artifacts.flow_queue_path && (
+                <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-md border border-emerald-500/35 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 text-[11px]">
+                  <div className="min-w-0 flex-1 space-y-0.5">
+                    <div className="font-medium">
+                      {lang === "vi"
+                        ? `File prompt ảnh sẵn sàng (${artifacts.prompts_count || 0} prompts):`
+                        : `Image prompts file ready (${artifacts.prompts_count || 0} prompts):`}
+                    </div>
+                    <div className="font-mono text-[10px] break-all select-all opacity-90">
+                      {artifacts.flow_queue_path}
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        navigator.clipboard?.writeText(artifacts.flow_queue_path || "");
+                        setCopiedPromptPath(true);
+                        setTimeout(() => setCopiedPromptPath(false), 1600);
+                      }}
+                      className="inline-flex items-center gap-1 px-2 py-1 rounded border border-emerald-500/40 bg-emerald-500/10 hover:bg-emerald-500/20 text-[10px] font-medium"
+                    >
+                      {copiedPromptPath ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
+                      {copiedPromptPath
+                        ? lang === "vi"
+                          ? "Đã copy"
+                          : "Copied"
+                        : lang === "vi"
+                        ? "Copy path"
+                        : "Copy"}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => api.openFlowPrompts(slug).catch(() => {})}
+                      className="inline-flex items-center gap-1 px-2 py-1 rounded border border-emerald-500/40 bg-emerald-500/25 hover:bg-emerald-500/35 text-[10px] font-semibold"
+                    >
+                      <FileText className="w-3 h-3" />
+                      {lang === "vi" ? "Mở file prompt" : "Open file"}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => api.openFolder(slug, "src").catch(() => {})}
+                      className="inline-flex items-center gap-1 px-2 py-1 rounded border border-emerald-500/40 bg-emerald-500/15 hover:bg-emerald-500/25 text-[10px] font-medium"
+                    >
+                      <FolderOpen className="w-3 h-3" />
+                      {lang === "vi" ? "Mở thư mục src/" : "Open src/"}
+                    </button>
+                  </div>
+                </div>
+              )}
               <div className="flex flex-wrap items-center gap-2">
-                {flowProfiles.length > 0 && (
+                {flowProfiles.length > 0 && artifacts.scene_render_plan && artifacts.scene_render_plan.video_3d_count > 0 && (
                   <select
                     value={selectedFlowProfile}
                     onChange={(e) => setSelectedFlowProfile(e.target.value)}
@@ -1555,25 +1636,51 @@ export const ProjectWorkbench: React.FC<Props> = ({
                   </select>
                 </div>
 
-                <div className="space-y-1">
-                  <label className="text-[11px] text-muted">Thumbnail</label>
-                  <select
-                    value={ytThumb}
-                    onChange={(e) => setYtThumb(e.target.value)}
-                    disabled={ytTarget === "short"}
-                    className="w-full px-2.5 py-1.5 text-xs rounded border border-line dark:border-graphite-line bg-paper dark:bg-graphite disabled:opacity-40"
-                  >
-                    <option value="__none__">
-                      {lang === "vi" ? "Không gửi (Mặc định YouTube)" : "None (YouTube Default)"}
-                    </option>
-                    <option value="">{lang === "vi" ? "Tự động (#01)" : "Auto (#01)"}</option>
-                    {(artifacts.thumbnails || []).map((tname) => (
-                      <option key={tname} value={tname}>
-                        {tname}
+                {ytTarget !== "short" && (
+                  <div className="space-y-1">
+                    <label className="text-[11px] text-muted">
+                      {lang === "vi" ? "Thumbnail (16:9)" : "Thumbnail (16:9)"}
+                    </label>
+                    <select
+                      value={ytThumb}
+                      onChange={(e) => setYtThumb(e.target.value)}
+                      className="w-full px-2.5 py-1.5 text-xs rounded border border-line dark:border-graphite-line bg-paper dark:bg-graphite"
+                    >
+                      <option value="__none__">
+                        {lang === "vi" ? "Không gửi (Mặc định YouTube)" : "None (YouTube Default)"}
                       </option>
-                    ))}
-                  </select>
-                </div>
+                      <option value="">{lang === "vi" ? "Tự động (#01)" : "Auto (#01)"}</option>
+                      {(artifacts.thumbnails || []).map((tname) => (
+                        <option key={tname} value={tname}>
+                          {tname}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
+
+                {ytTarget !== "main" && (
+                  <div className="space-y-1">
+                    <label className="text-[11px] text-muted">
+                      {lang === "vi" ? "Thumbnail Short (9:16)" : "Short Thumbnail (9:16)"}
+                    </label>
+                    <select
+                      value={ytShortThumb}
+                      onChange={(e) => setYtShortThumb(e.target.value)}
+                      className="w-full px-2.5 py-1.5 text-xs rounded border border-line dark:border-graphite-line bg-paper dark:bg-graphite"
+                    >
+                      <option value="__none__">
+                        {lang === "vi" ? "Không gửi (Mặc định YouTube)" : "None (YouTube Default)"}
+                      </option>
+                      <option value="">{lang === "vi" ? "Tự động (#01)" : "Auto (#01)"}</option>
+                      {(artifacts.short_thumbnails || []).map((tname) => (
+                        <option key={tname} value={tname}>
+                          {tname}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
 
                 {ytMode === "schedule" && (
                   <div className="space-y-1 lg:col-span-2">
@@ -1639,6 +1746,7 @@ export const ProjectWorkbench: React.FC<Props> = ({
                           privacy_status: ytMode === "schedule" ? "private" : ytMode,
                           publish_at: publishAtIso,
                           thumbnail_filename: ytThumb || null,
+                          short_thumbnail_filename: ytShortThumb || null,
                           post_first_comment: ytPostComment,
                           public_stats_viewable: false,
                         });
@@ -1823,6 +1931,262 @@ export const ProjectWorkbench: React.FC<Props> = ({
                       : "4 Thumbnail variants ([THUMB01]–[THUMB04]) will appear here once synced from Google Flow (automatically separated from video scenes)."}
                   </div>
                 )}
+
+                <div className="pt-3 border-t border-line dark:border-graphite-line space-y-2.5">
+                  <div className="flex items-center justify-between gap-2 flex-wrap">
+                    <span className="text-xs font-semibold uppercase tracking-wider text-muted">
+                      {lang === "vi" ? "Short Thumbnails (9:16 · 1080×1920)" : "Short Thumbnails (9:16 · 1080×1920)"}
+                    </span>
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      <span className="font-mono text-[11px] text-muted mr-1">
+                        [STHUMB01]–[STHUMB04]
+                      </span>
+                      <button
+                        type="button"
+                        disabled={shortThumbBusy}
+                        onClick={async () => {
+                          setShortThumbBusy(true);
+                          setShortThumbMsg("");
+                          try {
+                            const res = await api.exportShortThumbPrompts(slug);
+                            const blob = new Blob([res.content + "\n"], { type: "text/plain;charset=utf-8" });
+                            const url = URL.createObjectURL(blob);
+                            const a = document.createElement("a");
+                            a.href = url;
+                            a.download = res.filename;
+                            a.click();
+                            URL.revokeObjectURL(url);
+                            setShortThumbPath(res.path);
+                            setShortThumbTargetDir("src");
+                            setShortThumbMsg(
+                              lang === "vi"
+                                ? `Đã xuất ${res.count} prompt dọc tại:`
+                                : `Exported ${res.count} vertical prompts to:`
+                            );
+                          } catch (e: any) {
+                            setShortThumbMsg(e.message || "Export failed");
+                          } finally {
+                            setShortThumbBusy(false);
+                          }
+                        }}
+                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded border border-line dark:border-graphite-line bg-paper dark:bg-graphite hover:border-accent text-[11px] font-medium text-ink dark:text-stone-200 disabled:opacity-40"
+                      >
+                        <Download className="w-3 h-3" />
+                        {lang === "vi" ? "Xuất Prompt Short (9:16)" : "Export Short Prompts"}
+                      </button>
+                      <input
+                        ref={shortThumbInputRef}
+                        type="file"
+                        accept="image/*"
+                        multiple
+                        className="hidden"
+                        onChange={async (e) => {
+                          const selected = Array.from(e.target.files || []);
+                          e.target.value = "";
+                          if (!selected.length) return;
+                          setShortThumbBusy(true);
+                          setShortThumbMsg("");
+                          try {
+                            const res = await api.uploadShortThumbnails(slug, selected);
+                            setShortThumbPath("");
+                            setShortThumbTargetDir("out");
+                            setShortThumbMsg(
+                              lang === "vi"
+                                ? `Đã bổ sung ${res.exported.length} Short Thumb (đã xoá watermark, 1080×1920) -> out/short_thumbnail_*.png`
+                                : `Added ${res.exported.length} Short Thumbnails (watermark cleaned, 1080×1920) -> out/short_thumbnail_*.png`
+                            );
+                            onRefresh();
+                          } catch (err: any) {
+                            setShortThumbMsg(err.message || "Upload failed");
+                          } finally {
+                            setShortThumbBusy(false);
+                          }
+                        }}
+                      />
+                      <button
+                        type="button"
+                        disabled={shortThumbBusy}
+                        onClick={() => shortThumbInputRef.current?.click()}
+                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded border border-accent/60 bg-accent/10 hover:bg-accent/20 text-[11px] font-medium text-accent disabled:opacity-40"
+                      >
+                        {shortThumbBusy ? <Loader2 className="w-3 h-3 animate-spin" /> : <Upload className="w-3 h-3" />}
+                        {lang === "vi" ? "Bổ sung Short Thumb" : "Add Short Thumbs"}
+                      </button>
+                      {artifacts.short_thumbnails && artifacts.short_thumbnails.length > 1 && (
+                        <button
+                          type="button"
+                          disabled={shortThumbBusy}
+                          onClick={async () => {
+                            setShortThumbBusy(true);
+                            try {
+                              await api.recommendShortThumbnail(slug);
+                              onRefresh();
+                            } catch (e: any) {
+                              setShortThumbMsg(e.message || "Recommend failed");
+                            } finally {
+                              setShortThumbBusy(false);
+                            }
+                          }}
+                          className="px-2 py-0.5 rounded border border-line dark:border-graphite-line bg-paper dark:bg-graphite hover:border-accent text-[11px] font-medium text-ink dark:text-stone-200 transition-colors disabled:opacity-40"
+                        >
+                          {lang === "vi" ? "★ Đề xuất Cover" : "★ Recommend"}
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2 text-[11px] text-muted bg-paper dark:bg-graphite border border-line dark:border-graphite-line rounded-md px-2.5 py-1.5">
+                    <span>{lang === "vi" ? "Thư mục Downloads ảnh dọc:" : "Downloads folder:"}</span>
+                    <code className="px-1.5 py-0.5 rounded bg-surface dark:bg-graphite-surface border border-line dark:border-graphite-line text-ink dark:text-stone-200 font-mono select-all">
+                      {`${liveState.flow_folder_name || slug}-short-thumb`}
+                    </code>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        navigator.clipboard?.writeText(`${liveState.flow_folder_name || slug}-short-thumb`);
+                        setShortFolderCopied(true);
+                        setTimeout(() => setShortFolderCopied(false), 1500);
+                      }}
+                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded border border-line dark:border-graphite-line hover:border-accent text-[10px] font-medium text-ink dark:text-stone-200"
+                    >
+                      {shortFolderCopied ? <Check className="w-3 h-3 text-emerald-500" /> : <Copy className="w-3 h-3" />}
+                      {shortFolderCopied ? (lang === "vi" ? "Đã copy" : "Copied") : (lang === "vi" ? "Copy tên folder" : "Copy folder")}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={shortThumbBusy}
+                      onClick={async () => {
+                        setShortThumbBusy(true);
+                        setShortThumbMsg("");
+                        setShortThumbPath("");
+                        try {
+                          const res = await api.syncShortThumbnailsFromDownloads(slug);
+                          setShortThumbTargetDir("out");
+                          setRefreshNonce(Date.now());
+                          const dupNote =
+                            res.duplicates_skipped > 0
+                              ? lang === "vi"
+                                ? ` (đã lọc ${res.duplicates_skipped} ảnh trùng)`
+                                : ` (skipped ${res.duplicates_skipped} dupes)`
+                              : "";
+                          setShortThumbMsg(
+                            lang === "vi"
+                              ? `Đã đồng bộ ${res.exported.length} ảnh dọc từ ${res.folder_name}${dupNote} — đã xoá watermark & xuất 1080×1920!`
+                              : `Synced ${res.exported.length} covers from ${res.folder_name}${dupNote} — watermark removed & exported 1080×1920!`
+                          );
+                          onRefresh();
+                        } catch (e: any) {
+                          setShortThumbMsg(e.message || "Sync failed");
+                        } finally {
+                          setShortThumbBusy(false);
+                        }
+                      }}
+                      className="ml-auto inline-flex items-center gap-1 px-2.5 py-0.5 rounded bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-medium disabled:opacity-40"
+                    >
+                      {shortThumbBusy ? <Loader2 className="w-3 h-3 animate-spin" /> : <RefreshCw className="w-3 h-3" />}
+                      {lang === "vi" ? "Đồng bộ từ Downloads" : "Sync Downloads"}
+                    </button>
+                  </div>
+                  {shortThumbMsg && (
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-emerald-700 dark:text-emerald-300 bg-emerald-500/10 border border-emerald-500/20 rounded px-2.5 py-2">
+                      <div className="min-w-0 flex-1 space-y-0.5">
+                        <div>{shortThumbMsg}</div>
+                        {shortThumbPath && (
+                          <div className="font-mono text-[10px] break-all select-all opacity-90">
+                            {shortThumbPath}
+                          </div>
+                        )}
+                      </div>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        {shortThumbPath && (
+                          <>
+                            <button
+                              type="button"
+                              onClick={() => navigator.clipboard?.writeText(shortThumbPath)}
+                              className="inline-flex items-center gap-1 px-2 py-1 rounded border border-emerald-500/40 bg-emerald-500/10 hover:bg-emerald-500/20 text-[10px] font-medium"
+                            >
+                              <Copy className="w-3 h-3" />
+                              {lang === "vi" ? "Copy path" : "Copy"}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => api.openShortThumbPrompts(slug).catch(() => {})}
+                              className="inline-flex items-center gap-1 px-2 py-1 rounded border border-emerald-500/40 bg-emerald-500/25 hover:bg-emerald-500/35 text-[10px] font-semibold"
+                            >
+                              <FileText className="w-3 h-3" />
+                              {lang === "vi" ? "Mở file prompt" : "Open file"}
+                            </button>
+                          </>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => api.openFolder(slug, shortThumbTargetDir).catch(() => {})}
+                          className="inline-flex items-center gap-1 px-2 py-1 rounded border border-emerald-500/40 bg-emerald-500/15 hover:bg-emerald-500/25 text-[10px] font-medium"
+                        >
+                          <FolderOpen className="w-3 h-3" />
+                          {lang === "vi" ? `Mở thư mục ${shortThumbTargetDir}/` : `Open ${shortThumbTargetDir}/`}
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                  {artifacts.short_thumbnails && artifacts.short_thumbnails.length > 0 ? (
+                    <>
+                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                        {artifacts.short_thumbnails.map((fname) => {
+                          const isRec = artifacts.short_metadata?.recommended_short_thumbnail === fname;
+                          return (
+                            <div
+                              key={fname}
+                              className={`rounded-md overflow-hidden bg-paper dark:bg-graphite border ${
+                                isRec
+                                  ? "border-accent ring-2 ring-accent/25"
+                                  : "border-line dark:border-graphite-line"
+                              }`}
+                            >
+                              <div className="relative">
+                                <img
+                                  src={`/api/projects/${slug}/thumbnails/${encodeURIComponent(fname)}?t=${cacheBust}`}
+                                  alt={fname}
+                                  className="w-full aspect-[9/16] object-cover"
+                                />
+                                {isRec && (
+                                  <span className="absolute top-1.5 left-1.5 px-1.5 py-0.5 rounded bg-accent text-white text-[9px] font-semibold shadow">
+                                    {lang === "vi" ? "★ Đề xuất CTR" : "★ Best CTR"}
+                                  </span>
+                                )}
+                              </div>
+                              <div className="px-2 py-1 flex items-center justify-between gap-1 text-[10px]">
+                                <span className={`font-mono truncate ${isRec ? "text-accent font-semibold" : "text-muted"}`}>
+                                  {fname}
+                                </span>
+                                <a
+                                  href={`/api/projects/${slug}/thumbnails/${encodeURIComponent(fname)}`}
+                                  download={`${slug}_${fname}`}
+                                  className="inline-flex items-center gap-0.5 font-medium text-ink dark:text-stone-200 hover:text-accent shrink-0"
+                                >
+                                  <Download className="w-3 h-3" />
+                                </a>
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                      {artifacts.short_metadata?.recommended_short_thumbnail_reason && (
+                        <div className="text-xs text-muted bg-paper dark:bg-graphite border border-line dark:border-graphite-line rounded-md px-3 py-2">
+                          <span className="font-semibold text-ink dark:text-stone-200">
+                            {lang === "vi" ? "Gợi ý chọn Cover Short: " : "Short Cover Pick: "}
+                          </span>
+                          {artifacts.short_metadata.recommended_short_thumbnail_reason}
+                        </div>
+                      )}
+                    </>
+                  ) : (
+                    <div className="p-3 rounded-md bg-paper dark:bg-graphite border border-dashed border-line dark:border-graphite-line text-center text-[11px] text-muted">
+                      {lang === "vi"
+                        ? "Chưa có Short Thumbnail dọc (9:16). Bấm 'Xuất Prompt Short (9:16)' để tải prompt tạo ảnh dọc trên Flow, sau đó bấm 'Bổ sung Short Thumb' để thêm vào và tự xoá watermark."
+                        : "No vertical 9:16 Short thumbnails yet. Click 'Export Short Prompts' to generate them on Flow, then 'Add Short Thumbs' to import & auto-clean watermarks."}
+                    </div>
+                  )}
+                </div>
               </div>
 
               {/* Promo Short Preview */}
@@ -2162,13 +2526,16 @@ export const ProjectWorkbench: React.FC<Props> = ({
                 )}
                 <CopyBox
                   label="YouTube Description (Hook + Chapters + Hashtags)"
-                  value={seo.description || ""}
-                  rows={8}
+                  value={(() => {
+                    const desc = (seo.description || "").trim();
+                    const missing = (seo.hashtags || []).filter(
+                      (h) => !desc.toLowerCase().includes(h.toLowerCase())
+                    );
+                    return missing.length > 0 ? `${desc}\n\n${missing.join(" ")}` : desc;
+                  })()}
+                  rows={9}
                 />
                 <CopyBox label="Viral SEO Tags (Comma-separated)" value={seo.tags || ""} mono rows={3} />
-                {seo.hashtags && seo.hashtags.length > 0 && (
-                  <CopyBox label="YouTube Hashtags (15–20)" value={seo.hashtags.join(" ")} mono rows={2} />
-                )}
                 <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-line dark:border-graphite-line">
                   <span className="text-xs font-semibold uppercase tracking-wider text-muted">
                     {lang === "vi" ? "Bình luận ghim (Video chính & Short)" : "Pinned Comments (Main & Short)"}

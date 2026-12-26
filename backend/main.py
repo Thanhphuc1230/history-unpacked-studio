@@ -1773,6 +1773,23 @@ def api_open_folder(slug: str, target: str = "out") -> dict[str, Any]:
     return {"opened": str(folder)}
 
 
+@app.post("/api/projects/{slug}/open-prompts")
+def api_open_flow_prompts(slug: str) -> dict[str, Any]:
+    """Open src/image_prompts_<slug>.txt directly in the OS default text editor."""
+    pdir = orchestrator.project_dir(slug)
+    src = pdir / "src"
+    prompt_file = src / f"image_prompts_{slug}.txt"
+    if not prompt_file.exists():
+        cands = sorted(src.glob("image_prompts*.txt"))
+        if cands:
+            prompt_file = cands[0]
+        else:
+            raise HTTPException(status_code=404, detail="Chưa có file image_prompts_*.txt (cần chạy xong Stage 5 trước).")
+    if sys.platform == "win32":
+        os.startfile(str(prompt_file))
+    return {"ok": True, "opened": str(prompt_file)}
+
+
 @app.get("/api/projects/{slug}/thumbnails/{filename}")
 def api_serve_thumbnail(slug: str, filename: str) -> FileResponse:
     if "/" in filename or "\\" in filename or ".." in filename:

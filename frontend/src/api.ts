@@ -220,6 +220,7 @@ export const api = {
       privacy_status: "private" | "unlisted" | "public";
       publish_at?: string | null;
       thumbnail_filename?: string | null;
+      short_thumbnail_filename?: string | null;
       post_first_comment?: boolean;
       public_stats_viewable?: boolean;
     }
@@ -378,6 +379,59 @@ export const api = {
       recommended_thumbnail: string;
       recommended_thumbnail_reason: string;
     }>(`/api/projects/${slug}/recommend-thumbnail`, { method: "POST" }),
+  recommendShortThumbnail: (slug: string) =>
+    req<{
+      recommended_short_thumbnail: string;
+      recommended_short_thumbnail_reason: string;
+    }>(`/api/projects/${slug}/recommend-short-thumbnail`, { method: "POST" }),
+  exportShortThumbPrompts: (slug: string) =>
+    req<{
+      ok: boolean;
+      path: string;
+      filename: string;
+      count: number;
+      content: string;
+    }>(`/api/projects/${slug}/short-thumbnails/export-prompts`, { method: "POST" }),
+  uploadShortThumbnails: async (slug: string, files: File[]) => {
+    const encoded = await Promise.all(
+      files.slice(0, 4).map(
+        (file) =>
+          new Promise<{ filename: string; data_url: string }>((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onload = () =>
+              resolve({ filename: file.name, data_url: String(reader.result || "") });
+            reader.onerror = () => reject(new Error("Failed to read file"));
+            reader.readAsDataURL(file);
+          })
+      )
+    );
+    return req<{
+      ok: boolean;
+      uploaded: number;
+      exported: string[];
+      short_thumbnails: string[];
+    }>(`/api/projects/${slug}/short-thumbnails/upload`, {
+      method: "POST",
+      body: JSON.stringify({ files: encoded, replace: true }),
+    });
+  },
+  openShortThumbPrompts: (slug: string) =>
+    req<{ ok: boolean; opened: string }>(
+      `/api/projects/${slug}/short-thumbnails/open-prompts`,
+      { method: "POST" }
+    ),
+  syncShortThumbnailsFromDownloads: (slug: string) =>
+    req<{
+      ok: boolean;
+      folder: string;
+      folder_name: string;
+      found: number;
+      duplicates_skipped: number;
+      exported: string[];
+      short_thumbnails: string[];
+    }>(`/api/projects/${slug}/short-thumbnails/sync-downloads`, {
+      method: "POST",
+    }),
   generateTiktokFull: (slug: string) =>
     req<{ tiktok_path: string; duration_sec: number; headline: string }>(
       `/api/projects/${slug}/tiktok/generate`,
@@ -432,6 +486,10 @@ export const api = {
     ),
   openFolder: (slug: string, target: "src" | "out" = "out") =>
     req<{ opened: string }>(`/api/projects/${slug}/open-folder?target=${target}`, {
+      method: "POST",
+    }),
+  openFlowPrompts: (slug: string) =>
+    req<{ ok: boolean; opened: string }>(`/api/projects/${encodeURIComponent(slug)}/open-prompts`, {
       method: "POST",
     }),
   previewVoice: async (payload: {
