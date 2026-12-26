@@ -676,26 +676,36 @@ SCRIPT CONTEXT:
         '(prefer **2–3 punchy words** like "COZY INSIDE?", "WHY AUTISM?", "NO ESCAPE?", "BAD IDEA?") — NEVER long sentences!'
     )
 
-    thumb_prompt = f"""Based on the CORE VIDEO TITLE and script below, write EXACTLY 4 distinct ultra-high-CTR "CLICK NGAY" YouTube Thumbnail options for Google Flow (Nano Banana 2.1) inspired by top viral explainer thumbnails (like Ink Explainer "COZY INSIDE?", Apefully "WHY AUTISM?", and top Vietnamese Stoicism/Psychology explainer thumbnails).
+    thumb_angles = (
+        """THE 4 REQUIRED ANGLES (CASE-STUDY FINANCE):
+- Line 1 MUST start with `[THUMB01] ` — Angle A (Iconic Collapse / Split Logo): Clean high-contrast 2D corporate visual + cracked/split iconic symbol + GIANT 2–3 word bold text.
+- Line 2 MUST start with `[THUMB02] ` — Angle B (Shocking Dollar Contrast): Visual comparison of the massive lost sum vs. tiny rejected price on a clean saturated backdrop + GIANT 2–3 word bold text.
+- Line 3 MUST start with `[THUMB03] ` — Angle C (Dramatic Inside Reveal): Clean cutaway/diagram reveal showing the hidden fatal flaw + GIANT 2–3 word bold text.
+- Line 4 MUST start with `[THUMB04] ` — Angle D (Unexpected Winner / Outcome): High-stakes visual twist showing the underdog crushing the giant + GIANT 2–3 word bold text."""
+        if no_recurring_host
+        else """THE 4 REQUIRED ANGLES (BRIGHT, CLEAN, HIGH-CTR MOBILE DESIGN):
+- Line 1 MUST start with `[THUMB01] ` — Angle A (Bold Split Contrast): Crisp left-vs-right flat solid color split (e.g., bright golden-yellow #FFD200 vs deep royal navy #14213D with a bold white lightning divider), HUGE close-up characters/icons filling 70% of the frame, 2–3 punchy words at top.
+- Line 2 MUST start with `[THUMB02] ` — Angle B (Huge Close-Up Reveal + Arrow): Vivid clean sky-blue (#38BDF8) or warm cream (#FFF7ED) backdrop, HUGE close-up focal object/cutaway + bold red curved arrow pointing to the twist, 2–3 punchy words.
+- Line 3 MUST start with `[THUMB03] ` — Angle C (Scale / Paradox Contrast): Dramatic big-vs-small visual contrast on a clean saturated solid backdrop (zero cluttered rooms!), 2–3 punchy words.
+- Line 4 MUST start with `[THUMB04] ` — Angle D (Relatable Shock Moment): Extreme close-up exaggerated comic reaction + 1 unmistakable oversized prop on a clean bright solid backdrop, 2–3 punchy words."""
+    )
+
+    thumb_prompt = f"""Based on the CORE VIDEO TITLE and script below, write EXACTLY 4 distinct ultra-high-CTR "CLICK NGAY" YouTube Thumbnail options for Google Flow (Nano Banana 2.1).
 
 VIRAL THUMBNAIL FORMULA (MUST FOLLOW ALL 6 RULES):
-1. **INSTANT TOPIC CLARITY WITHOUT READING THE TITLE (CRITICAL!):** A viewer scrolling YouTube MUST know the **EXACT topic** in 0.3 seconds just by looking at the thumbnail + its big text, WITHOUT needing to read the video title below! Never write vague reaction text like "CƯỜI TỈNH BƠ?" or "CHỈ 3 GIÂY?" alone — always anchor the scene & text directly to the core subject (e.g., include an unmistakable visual icon like an ancient Greek philosopher in toga / marble bust / book labeled with the topic, OR put the core topic keyword right in the giant headline!).
-2. **MASSIVE 2–4 WORD YELLOW TEXT AT TOP:** Strictly **2–4 SHORT ALL-CAPS WORDS** in **GIANT bold vivid yellow (#FFE600) comic hand-lettered text with a THICK solid black outline** (or crisp high-contrast banner), spanning 75–85% of the top width in clean open sky/upper space — NEVER covering any character's face!
-3. **FULL RICH 2D CARTOON ENVIRONMENT (NO BLANK WHITE VOID):** Always place the scene inside a **richly illustrated, colorful 2D cartoon environment** (e.g., vibrant split contrast, storm vs calm temple, ancient Greek Stoa pillars meeting modern office, or bold saturated yellow/navy backdrop) with crisp bold black hand-drawn outlines and cel-shaded flat/warm colors so the giant text POPS off a saturated backdrop!
-4. **ONE UNFORGETTABLE 0.3-SECOND ACTION / PARADOX:** Never draw a generic "character standing shocked". Draw ONE concrete, dramatic contrast/paradox scene that tells the whole story in 0.3 seconds.
-5. **MOBILE SAFE ZONE:** Keep the **bottom-right corner clean** (no text or tiny details there so YouTube's duration badge never covers it).
-6. **SINGLE CONTINUOUS SCENE:** Always one cohesive 16:9 illustration — NEVER a 2x2 grid or messy split panels. {'STRICT: NO recurring host, NO spiky red-haired narrator, NO glasses mascot — focus 100% on iconic brand logos, products, money, charts, or collapse imagery.' if no_recurring_host else 'Keep the narrator verbatim lock when the narrator appears; if a shot only shows animals/historical people/objects, omit the modern narrator lock.'}
+1. **INSTANT 0.3-SECOND CLARITY ON MOBILE:** A viewer scrolling on a tiny phone MUST grasp the exact visual contrast in 0.3 seconds. Make the main subject/face/prop **HUGE (70%+ of the frame)** — NEVER tiny distant stick figures!
+2. **CLEAN, BRIGHT, HIGH-CONTRAST SOLID BACKDROP (NO MUDDY CLUTTER!):** FORBIDDEN: dark grey studio foam rooms, cluttered messy furniture, muddy brown/grey walls. ALWAYS use **clean, vibrant, high-contrast flat solid colors** (golden-yellow `#FFD200`, royal navy `#14213D`, sky-blue `#38BDF8`, coral-red `#E0302B`, crisp cream `#FFF7ED`) so the silhouette and text POP instantly!
+3. **2–3 ULTRA-PUNCHY, NATURAL WORDS (NEVER CRUDE OR CLUTTERED):** Use strictly **2–3 short, natural, curiosity-driven ALL-CAPS words** with thick solid black outline (bright yellow `#FFE600` or pure white `#FFFFFF` with red/yellow accent). Vary text placement cleanly (top-center or top-right open space — NEVER covering any face!). Avoid crude or awkward phrasing.
+4. **ONE UNFORGETTABLE VISUAL CONTRAST:** Every thumbnail must show a clear visual paradox, before/after, or curved red arrow reveal.
+5. **MOBILE SAFE ZONE:** Keep the **bottom-right corner clean** (empty for YouTube's duration badge).
+6. **SINGLE CONTINUOUS SCENE:** Always one cohesive 16:9 illustration — NEVER a 2x2 grid. {'STRICT: NO recurring host, NO spiky red-haired narrator, NO glasses mascot — focus 100% on iconic brand logos, products, money, charts, or collapse imagery.' if no_recurring_host else 'Keep the narrator verbatim lock when the narrator appears; at least 1 of the 4 thumbnails can focus purely on the iconic object/paradox without the narrator.'}
 
-THE 4 REQUIRED ANGLES:
-- Line 1 MUST start with `[THUMB01] ` — Angle A (Iconic Collapse / Split Logo): Rich 2D illustrated corporate scene + cracked/split iconic symbol + GIANT 2–3 word yellow ALL-CAPS text across the top.
-- Line 2 MUST start with `[THUMB02] ` — Angle B (Shocking Dollar Contrast): Visual comparison of the massive lost sum vs. tiny rejected price in a vivid 2D scene + GIANT 2–3 word yellow ALL-CAPS text across the top.
-- Line 3 MUST start with `[THUMB03] ` — Angle C (Dramatic Inside Reveal): Boardroom/cutaway reveal showing the hidden fatal flaw or disruption moment + GIANT 2–3 word yellow ALL-CAPS text across the top.
-- Line 4 MUST start with `[THUMB04] ` — Angle D (Unexpected Winner / Outcome): High-stakes visual twist showing the underdog crushing the giant in a full-bleed 2D illustrated scene + GIANT 2–3 word yellow ALL-CAPS text across the top.
+{thumb_angles}
 
 MANDATORY TEMPLATE STRUCTURE FOR EVERY LINE:
-- Start with `[THUMB01]`..`[THUMB04] {STYLE_ANCHOR} full-bleed richly illustrated 2D cartoon YouTube thumbnail with a saturated upper backdrop and clean open space at top, ...`
+- Start with `[THUMB01]`..`[THUMB04] {STYLE_ANCHOR} ultra-clean high-contrast 2D YouTube thumbnail with a bold flat solid backdrop and clean open space for text, ...`
 {'' if no_recurring_host else '- Include the verbatim narrator lock when showing the modern narrator: `a minimalist whiteboard stick-figure doodle with a large circular pure chalk-white (#FFFFFF) paper head, small white C-shaped ears, blank white circle face without a nose, chunky spiky bright red hair swept upward, oversized round black-rimmed glasses with small vertical black oval pupils inside the lenses, wearing a plain flat white boxy short-sleeve t-shirt with thin black single-line ink stick arms`'}
-- Include `giant bold vivid yellow (#FFE600) ALL-CAPS {'Vietnamese ' if language == 'vi' else ''}hand-lettered text with a thick solid black outline spanning the top width reading "..."`
+- Include `giant bold {'Vietnamese ' if language == 'vi' else ''}ALL-CAPS hand-lettered text with a thick solid black outline reading "..."`
 - End every line with `{eff_lock}`{vi_thumb_rule}
 - Output ONLY the 4 lines, no markdown fences, no commentary.
 
