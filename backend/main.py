@@ -116,8 +116,10 @@ from backend.services.character_cast import (
     validate_3d_cast_ready,
 )
 from backend.services.youtube_uploader import (
+    YOUTUBE_LOCALIZATION_PRESETS,
     delete_youtube_channel,
     disconnect_youtube,
+    generate_youtube_localizations,
     get_youtube_status,
     save_youtube_channel,
     start_youtube_oauth_flow,
@@ -1391,6 +1393,24 @@ def api_upload_to_youtube(slug: str, req: YouTubeUploadRequest) -> dict[str, Any
                         job["progress"] = min(99 if idx_item + 1 < total_items else 100, _b + int(pct * _s / 100))
                         job["message"] = f"{_p}{msg}"
 
+                    loc_preset = (req.localization_preset or "none").strip().lower()
+                    localizations_map: dict[str, dict[str, str]] | None = None
+                    if loc_preset in YOUTUBE_LOCALIZATION_PRESETS:
+                        _on_prog(3, f"Đang dịch tiêu đề & mô tả đa ngôn ngữ ({loc_preset})...")
+                        cache_name = "short_localizations.json" if kind == "short" else "youtube_localizations.json"
+                        try:
+                            localizations_map = generate_youtube_localizations(
+                                title=item["title"],
+                                description=item["desc"],
+                                source_lang=lang_code,
+                                preset=loc_preset,
+                                settings=load_settings(),
+                                cache_path=out / cache_name,
+                            )
+                        except Exception as loc_exc:
+                            _on_prog(4, f"Bỏ qua dịch đa ngôn ngữ ({loc_exc}), tiếp tục upload...")
+                            localizations_map = None
+
                     res = upload_video_to_youtube(
                         video_path=item["video_path"],
                         title=item["title"],
@@ -1407,6 +1427,7 @@ def api_upload_to_youtube(slug: str, req: YouTubeUploadRequest) -> dict[str, Any
                         caption_path=item["srt_path"],
                         caption_language=lang_code,
                         public_stats_viewable=req.public_stats_viewable,
+                        localizations=localizations_map,
                         on_progress=_on_prog,
                     )
                     results_map[kind] = res
@@ -1438,10 +1459,12 @@ def api_upload_to_youtube(slug: str, req: YouTubeUploadRequest) -> dict[str, Any
                 job["progress"] = 100
                 job["result"] = primary_res
                 job["records"] = results_map
+                loc_cnt = len(primary_res.get("localized_languages") or [])
+                loc_suffix = f" (+{loc_cnt} ngôn ngữ)" if loc_cnt else ""
                 if len(results_map) == 2:
-                    job["message"] = f"Upload xong cả Gốc + Short: {results_map['main']['url']} & {results_map['short']['url']}"
+                    job["message"] = f"Upload xong cả Gốc + Short{loc_suffix}: {results_map['main']['url']} & {results_map['short']['url']}"
                 else:
-                    job["message"] = f"Upload hoàn tất: {primary_res['url']}"
+                    job["message"] = f"Upload hoàn tất{loc_suffix}: {primary_res['url']}"
             except Exception as exc:
                 job["status"] = "error"
                 job["message"] = str(exc)

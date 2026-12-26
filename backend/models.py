@@ -89,9 +89,17 @@ class CreateProjectRequest(BaseModel):
     tts_engine: str | None = None
     voice_name: str | None = None
     custom_script: str | None = None
+    speaker_voices: dict[str, str] | None = None
     pause_after_script: bool = False
     generate_tiktok: bool = False
     auto_run: bool = True
+
+
+class YouTubeRemixAnalyzeRequest(BaseModel):
+    youtube_url: str
+    variation_note: str = ""
+    target_language: str = "auto"
+    target_duration_min: int | None = None
 
 
 class RunPipelineRequest(BaseModel):
@@ -187,8 +195,10 @@ class YouTubeUploadRequest(BaseModel):
     privacy_status: str = "private"  # "private" | "unlisted" | "public"
     publish_at: str | None = None  # ISO-8601 UTC e.g. "2026-12-13T12:00:00Z"
     thumbnail_filename: str | None = None
+    short_thumbnail_filename: str | None = None
     post_first_comment: bool = True
     public_stats_viewable: bool = False
+    localization_preset: str = "none"  # "none" | "high_rpm" | "global_15"
 
 
 class OpenUrlRequest(BaseModel):

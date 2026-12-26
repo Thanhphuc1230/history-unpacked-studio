@@ -139,6 +139,7 @@ export const ProjectWorkbench: React.FC<Props> = ({
   const [ytThumb, setYtThumb] = useState("");
   const [ytShortThumb, setYtShortThumb] = useState("");
   const [ytPostComment, setYtPostComment] = useState(true);
+  const [ytLocalizationPreset, setYtLocalizationPreset] = useState<"none" | "high_rpm" | "global_15">("none");
   const [shortThumbBusy, setShortThumbBusy] = useState(false);
   const [shortThumbMsg, setShortThumbMsg] = useState("");
   const [shortThumbPath, setShortThumbPath] = useState("");
@@ -1803,6 +1804,31 @@ export const ProjectWorkbench: React.FC<Props> = ({
                   </div>
                 )}
 
+                <div className="space-y-1 lg:col-span-2">
+                  <label className="text-[11px] text-muted">
+                    {lang === "vi" ? "Đa ngôn ngữ (Tiêu đề & Mô tả)" : "Auto-Localization (Title & Desc)"}
+                  </label>
+                  <select
+                    value={ytLocalizationPreset}
+                    onChange={(e) => setYtLocalizationPreset(e.target.value as "none" | "high_rpm" | "global_15")}
+                    className="w-full px-2 py-1.5 text-xs rounded border border-line dark:border-graphite-line bg-paper dark:bg-graphite"
+                  >
+                    <option value="none">
+                      {lang === "vi" ? "Tắt (Chỉ ngôn ngữ gốc)" : "Off (Source language only)"}
+                    </option>
+                    <option value="high_rpm">
+                      {lang === "vi"
+                        ? "High RPM — 7 thị trường giàu (EN, DE, FR, ES, PT, JA, KO)"
+                        : "High RPM — 7 top markets (EN, DE, FR, ES, PT, JA, KO)"}
+                    </option>
+                    <option value="global_15">
+                      {lang === "vi"
+                        ? "Global 15 — 15 ngôn ngữ toàn cầu (kiểu @TOI-Histoire)"
+                        : "Global 15 — 15 global markets (@TOI-Histoire strategy)"}
+                    </option>
+                  </select>
+                </div>
+
                 <div className={`flex flex-wrap items-center justify-between gap-2 pb-0.5 ${ytMode === "schedule" ? "lg:col-span-4" : ""}`}>
                   <div className="flex items-center gap-3">
                     <label className="inline-flex items-center gap-1.5 text-xs text-ink dark:text-stone-200 cursor-pointer">
@@ -1847,6 +1873,7 @@ export const ProjectWorkbench: React.FC<Props> = ({
                           short_thumbnail_filename: ytShortThumb || null,
                           post_first_comment: ytPostComment,
                           public_stats_viewable: false,
+                          localization_preset: ytLocalizationPreset,
                         });
                         setYtProgress(st.progress || 5);
                         setYtProgressMsg(st.message || "");

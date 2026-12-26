@@ -223,6 +223,7 @@ export const api = {
       short_thumbnail_filename?: string | null;
       post_first_comment?: boolean;
       public_stats_viewable?: boolean;
+      localization_preset?: "none" | "high_rpm" | "global_15";
     }
   ) =>
     req<{

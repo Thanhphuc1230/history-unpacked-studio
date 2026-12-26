@@ -1904,3 +1904,93 @@ def test_sthumb_routing_and_newest_mtime_wins(tmp_path: Path) -> None:
     assert (thumb_dir / "thumbnail_01.png").read_bytes() == b"NEW_THUMB"
     assert (tmp_path / "src" / "short_thumbnails" / "short_thumb_01.png").read_bytes() == b"NEW_STHUMB"
     assert len(list(img_dir.iterdir())) == 1
+
+
+def test_youtube_multi_language_localizations(tmp_path: Path, monkeypatch) -> None:
+    from backend.services import youtube_uploader as yu
+
+    # 1) generate_youtube_localizations skips source_lang, trims fields, and caches JSON
+    calls = {"count": 0}
+
+    class _FakeRouter:
+        def __init__(self, _cfg):
+            pass
+
+        def generate_json(self, role, prompt, **_kwargs):
+            calls["count"] += 1
+            assert role == "seo_optimizer"
+            return {
+                "en": {"title": "Should be skipped because source is en", "description": "skip"},
+                "de": {"title": "Warum du immer müde bist", "description": "00:00 Intro\n#wissenschaft"},
+                "fr": {"title": "Pourquoi tu es toujours fatigué", "description": "00:00 Intro\n#science"},
+                "ja": {"title": "なぜいつも眠いのか", "description": "00:00 イントロ\n#科学"},
+            }
+
+    monkeypatch.setattr("backend.services.llm_router.LLMRouter", _FakeRouter)
+    cache_file = tmp_path / "youtube_localizations.json"
+    locs = yu.generate_youtube_localizations(
+        "Why You Are Always Tired",
+        "00:00 Intro\n#science",
+        source_lang="en",
+        preset="high_rpm",
+        settings={},
+        cache_path=cache_file,
+    )
+    assert "en" not in locs
+    assert set(locs.keys()) == {"de", "fr", "ja"}
+    assert cache_file.exists() and calls["count"] == 1
+
+    # Second call hits disk cache without calling LLM again
+    locs_cached = yu.generate_youtube_localizations(
+        "Why You Are Always Tired",
+        "00:00 Intro\n#science",
+        source_lang="en",
+        preset="high_rpm",
+        settings={},
+        cache_path=cache_file,
+    )
+    assert locs_cached == locs and calls["count"] == 1
+
+    # 2) upload_video_to_youtube attaches part=localizations & skips source_lang
+    video_file = tmp_path / "demo.mp4"
+    video_file.write_bytes(b"FAKE_MP4_BYTES")
+    captured: dict = {}
+
+    class _FakeResp:
+        def __init__(self, status_code=200, headers=None, payload=None, text=""):
+            self.status_code = status_code
+            self.headers = headers or {}
+            self._payload = payload or {}
+            self.text = text
+
+        def json(self):
+            return self._payload
+
+    def _fake_post(url, headers=None, json=None, content=None, timeout=None):
+        captured["url"] = url
+        captured["json"] = json
+        return _FakeResp(200, headers={"Location": "https://upload.example/session1"})
+
+    def _fake_put(url, headers=None, content=None, timeout=None):
+        return _FakeResp(200, payload={"id": "vid_loc_123"})
+
+    monkeypatch.setattr(
+        yu,
+        "_resolve_account",
+        lambda _aid: ({"id": "acc1", "name": "TestCh", "client_id": "cid", "client_secret": "csec"}, {"channel_title": "TestCh"}),
+    )
+    monkeypatch.setattr(yu, "_refresh_access_token", lambda *_a: "fake-token")
+    monkeypatch.setattr(yu.httpx, "post", _fake_post)
+    monkeypatch.setattr(yu.httpx, "put", _fake_put)
+
+    res = yu.upload_video_to_youtube(
+        video_path=video_file,
+        title="Why You Are Always Tired",
+        description="00:00 Intro",
+        default_language="en",
+        localizations={"en": {"title": "Dup", "description": "Dup"}, **locs},
+    )
+    assert "part=snippet,status,localizations" in captured["url"]
+    assert set(captured["json"]["localizations"].keys()) == {"de", "fr", "ja"}
+    assert res["video_id"] == "vid_loc_123"
+    assert res["localized_languages"] == ["de", "fr", "ja"]

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import html
 import http.server
 import json
@@ -35,6 +36,125 @@ YT_THUMB_URL = "https://www.googleapis.com/upload/youtube/v3/thumbnails/set"
 YT_CAPTIONS_URL = "https://www.googleapis.com/upload/youtube/v3/captions"
 YT_COMMENTS_URL = "https://www.googleapis.com/youtube/v3/commentThreads"
 YT_CHANNELS_URL = "https://www.googleapis.com/youtube/v3/channels"
+YT_VIDEOS_URL = "https://www.googleapis.com/youtube/v3/videos"
+
+YOUTUBE_LOCALIZATION_PRESETS: dict[str, list[str]] = {
+    "high_rpm": ["en", "de", "fr", "es", "pt", "ja", "ko"],
+    "global_15": ["en", "es", "pt", "fr", "de", "it", "vi", "id", "th", "ko", "hi", "ar", "tr", "ro", "fil"],
+}
+
+_LOCALIZATION_LANG_NAMES: dict[str, str] = {
+    "en": "English",
+    "es": "Spanish",
+    "pt": "Portuguese (Brazil)",
+    "fr": "French",
+    "de": "German",
+    "it": "Italian",
+    "vi": "Vietnamese",
+    "id": "Indonesian",
+    "th": "Thai",
+    "ko": "Korean",
+    "ja": "Japanese",
+    "hi": "Hindi",
+    "ar": "Arabic",
+    "tr": "Turkish",
+    "ro": "Romanian",
+    "fil": "Filipino (Tagalog)",
+}
+
+
+def generate_youtube_localizations(
+    title: str,
+    description: str,
+    *,
+    source_lang: str = "en",
+    preset: str = "high_rpm",
+    settings: dict[str, Any] | None = None,
+    cache_path: Path | None = None,
+) -> dict[str, dict[str, str]]:
+    """Translate YouTube title & description into target markets via LLMRouter in 1 JSON call."""
+    preset_key = (preset or "none").strip().lower()
+    if preset_key not in YOUTUBE_LOCALIZATION_PRESETS:
+        return {}
+
+    src = (source_lang or "en").strip().lower().split("-")[0]
+    target_langs = [code for code in YOUTUBE_LOCALIZATION_PRESETS[preset_key] if code != src]
+    if not target_langs:
+        return {}
+
+    clean_title = (title or "").strip()[:100]
+    clean_desc = (description or "").strip()[:5000]
+    if not clean_title:
+        return {}
+
+    cache_sig = hashlib.sha256(
+        f"{preset_key}|{src}|{clean_title}|{clean_desc}".encode("utf-8", errors="ignore")
+    ).hexdigest()[:16]
+
+    if cache_path and cache_path.exists():
+        try:
+            cached = json.loads(cache_path.read_text(encoding="utf-8"))
+            if isinstance(cached, dict) and cached.get("signature") == cache_sig:
+                locs = cached.get("localizations")
+                if isinstance(locs, dict) and locs:
+                    return locs
+        except Exception:
+            pass
+
+    from backend.services.llm_router import LLMRouter
+
+    cfg = settings if settings is not None else load_settings()
+    router = LLMRouter(cfg)
+    lang_spec = ", ".join(f'"{c}" ({_LOCALIZATION_LANG_NAMES.get(c, c)})' for c in target_langs)
+    prompt = (
+        "You are a viral YouTube localization editor.\n"
+        f"Translate the YouTube video TITLE and DESCRIPTION from `{src}` into these exact language codes:\n"
+        f"{lang_spec}\n\n"
+        "STRICT RULES:\n"
+        "1. Keep titles punchy, natural, and click-worthy for native speakers (max 95 characters each, NEVER exceed 100 chars).\n"
+        "2. Preserve all chapter timestamps (e.g. `00:00`, `02:15`) and line breaks in the description, translating only the text around them.\n"
+        "3. Translate/adapt hashtags naturally without spaces inside any hashtag. Use ZERO emojis.\n"
+        "4. Output ONLY a valid JSON object mapping each target language code to `{\"title\": \"...\", \"description\": \"...\"}`.\n\n"
+        f"SOURCE TITLE ({src}):\n{clean_title}\n\n"
+        f"SOURCE DESCRIPTION ({src}):\n{clean_desc}\n"
+    )
+    raw = router.generate_json(
+        "seo_optimizer",
+        prompt,
+        system_instruction="Return strict JSON mapping ISO language codes to {\"title\": string, \"description\": string}.",
+        temperature=0.35,
+    )
+    out: dict[str, dict[str, str]] = {}
+    if isinstance(raw, dict):
+        src_map = raw.get("localizations") if isinstance(raw.get("localizations"), dict) else raw
+        for code in target_langs:
+            entry = src_map.get(code)
+            if not isinstance(entry, dict):
+                continue
+            t_loc = str(entry.get("title") or "").strip()[:100]
+            d_loc = str(entry.get("description") or clean_desc).strip()[:5000]
+            if t_loc:
+                out[code] = {"title": t_loc, "description": d_loc}
+
+    if out and cache_path:
+        try:
+            cache_path.parent.mkdir(parents=True, exist_ok=True)
+            cache_path.write_text(
+                json.dumps(
+                    {
+                        "signature": cache_sig,
+                        "preset": preset_key,
+                        "source_lang": src,
+                        "localizations": out,
+                    },
+                    indent=2,
+                    ensure_ascii=False,
+                ),
+                encoding="utf-8",
+            )
+        except Exception:
+            pass
+    return out
 
 
 class YouTubeUploadError(RuntimeError):
@@ -483,6 +603,7 @@ def upload_video_to_youtube(
     caption_path: Path | None = None,
     caption_language: str | None = None,
     public_stats_viewable: bool = False,
+    localizations: dict[str, dict[str, str]] | None = None,
     on_progress: Callable[[int, str], None] | None = None,
 ) -> dict[str, Any]:
     """Resumable upload of MP4 to YouTube Data API v3 for a specific channel account."""
@@ -534,6 +655,24 @@ def upload_video_to_youtube(
         metadata["recordingDetails"] = rec_obj
         parts.append("recordingDetails")
 
+    clean_locs: dict[str, dict[str, str]] = {}
+    if localizations:
+        src_base = (default_language or "en").strip().lower().split("-")[0]
+        for code, val in localizations.items():
+            c_norm = str(code or "").strip().lower()
+            if not c_norm or c_norm == src_base or not isinstance(val, dict):
+                continue
+            loc_title = str(val.get("title") or "").strip()[:100]
+            loc_desc = str(val.get("description") or "").strip()[:5000]
+            if loc_title:
+                clean_locs[c_norm] = {"title": loc_title, "description": loc_desc}
+        if clean_locs:
+            if not snippet_obj.get("defaultLanguage"):
+                snippet_obj["defaultLanguage"] = src_base
+                snippet_obj["defaultAudioLanguage"] = src_base
+            metadata["localizations"] = clean_locs
+            parts.append("localizations")
+
     file_size = video_path.stat().st_size
     if on_progress:
         on_progress(5, f"Initializing upload to {account['name']}...")
@@ -576,6 +715,25 @@ def upload_video_to_youtube(
                 json=metadata,
                 timeout=30.0,
             )
+    if (
+        init_resp.status_code == 400
+        and "localizations" in parts
+        and any(k in init_resp.text.lower() for k in ("localization", "invalidlanguage", "defaultlanguage"))
+    ):
+        metadata.pop("localizations", None)
+        parts = [p for p in parts if p != "localizations"]
+        clean_locs = {}
+        init_resp = httpx.post(
+            f"{YT_UPLOAD_URL}?uploadType=resumable&part={','.join(parts)}",
+            headers={
+                "Authorization": f"Bearer {access_token}",
+                "Content-Type": "application/json; charset=UTF-8",
+                "X-Upload-Content-Length": str(file_size),
+                "X-Upload-Content-Type": "video/mp4",
+            },
+            json=metadata,
+            timeout=30.0,
+        )
     if init_resp.status_code >= 400:
         raise YouTubeUploadError(f"Upload init failed ({init_resp.status_code}): {init_resp.text[:300]}")
     upload_url = init_resp.headers.get("Location")
@@ -684,6 +842,64 @@ def upload_video_to_youtube(
         "account_id": account["id"],
         "account_name": account["name"],
         "channel_title": tok.get("channel_title") or "",
+        "localized_languages": sorted(clean_locs.keys()),
+    }
+
+
+def update_video_localizations(
+    video_id: str,
+    localizations: dict[str, dict[str, str]],
+    *,
+    default_language: str = "en",
+    account_id: str | None = None,
+) -> dict[str, Any]:
+    """Attach or update multi-language title/description localizations on an already-uploaded video."""
+    if not video_id or not localizations:
+        return {"video_id": video_id, "updated": False, "localized_languages": []}
+
+    account, _ = _resolve_account(account_id)
+    access_token = _refresh_access_token(account["client_id"], account["client_secret"], account["id"])
+    headers = {"Authorization": f"Bearer {access_token}", "Content-Type": "application/json; charset=UTF-8"}
+
+    get_resp = httpx.get(
+        f"{YT_VIDEOS_URL}?part=snippet,localizations&id={video_id}",
+        headers={"Authorization": f"Bearer {access_token}"},
+        timeout=30.0,
+    )
+    if get_resp.status_code >= 400:
+        raise YouTubeUploadError(f"Failed to fetch video snippet ({get_resp.status_code}): {get_resp.text[:300]}")
+    items = get_resp.json().get("items") or []
+    if not items:
+        raise YouTubeUploadError(f"Video not found on YouTube: {video_id}")
+
+    snippet = items[0].get("snippet") or {}
+    src_base = (default_language or snippet.get("defaultLanguage") or "en").strip().lower().split("-")[0]
+    snippet["defaultLanguage"] = src_base
+    if not snippet.get("defaultAudioLanguage"):
+        snippet["defaultAudioLanguage"] = src_base
+
+    clean_locs: dict[str, dict[str, str]] = {}
+    for code, val in localizations.items():
+        c_norm = str(code or "").strip().lower()
+        if not c_norm or c_norm == src_base or not isinstance(val, dict):
+            continue
+        loc_title = str(val.get("title") or "").strip()[:100]
+        loc_desc = str(val.get("description") or "").strip()[:5000]
+        if loc_title:
+            clean_locs[c_norm] = {"title": loc_title, "description": loc_desc}
+
+    put_resp = httpx.put(
+        f"{YT_VIDEOS_URL}?part=snippet,localizations",
+        headers=headers,
+        json={"id": video_id, "snippet": snippet, "localizations": clean_locs},
+        timeout=30.0,
+    )
+    if put_resp.status_code >= 400:
+        raise YouTubeUploadError(f"Failed to update localizations ({put_resp.status_code}): {put_resp.text[:300]}")
+    return {
+        "video_id": video_id,
+        "updated": True,
+        "localized_languages": sorted(clean_locs.keys()),
     }
 
 
