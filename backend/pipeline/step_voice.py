@@ -47,7 +47,7 @@ def generate_voiceover(
 
     engine = tts_engine_override or settings.get("tts_engine", "gemini_tts")
     prof_id = (channel_profile or "").strip().lower()
-    is_case_study = prof_id == "en_capital_chronicles"
+    is_case_study = prof_id in ("capital_chronicles", "en_capital_chronicles")
     narration_style = "documentary" if is_case_study else "witty"
     if language == "vi":
         default_edge_voice = "vi-VN-NamMinhNeural"

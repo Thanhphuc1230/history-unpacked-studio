@@ -166,7 +166,7 @@ TRỌNG TÂM PROFILE: Giải mã gọn gàng **1 hiện tượng/câu hỏi đ�
 Viết TOÀN BỘ kịch bản lời thoại bằng **100% văn nói tiếng Việt tự nhiên, dí dỏm, châm biếm thông minh và cực kỳ cuốn hút** (phong cách kể chuyện hoạt hình người que hài hước kiểu Vui Vẻ — TUYỆT ĐỐI KHÔNG viết kiểu văn bản báo chí, sách giáo khoa hay dịch từ tiếng Anh).
 
 QUY TẮC BẮT BUỘC:
-1. **Độ dài chuẩn nhịp nói nhanh (~185 từ/phút):** Viết trong khoảng **{lo_w}–{hi_w} từ** (không dưới {floor_w} từ, không vượt quá {ceil_w} từ). Cô đọng, dồn dập, không câu giờ lan man.
+1. **Độ dài chuẩn (>= 8:00 phút audio thực tế):** Viết trong khoảng **{lo_w}–{hi_w} từ** (không dưới {floor_w} từ, không vượt quá {ceil_w} từ) bằng dẫn chứng thật và **3–5 Open Loops tăng tiến** — không lặp ý, không bịa số liệu. **TUYỆT ĐỐI CẤM hardcode thời lượng** (KHÔNG viết *"trong 11 phút tới..."*, *"trong 6 phút..."*) trong lời thoại hay Hook.
 2. **Thuần lời thoại 100%:** KHÔNG tiêu đề mục, KHÔNG đánh số 1/2/3 đầu dòng, KHÔNG gạch đầu dòng, KHÔNG markdown (`**`, `*`, `#`), KHÔNG ngoặc vuông/ngoặc đơn ghi chú cảnh hay âm thanh. Chỉ có lời để người đọc cất tiếng nói.
 3. **Giọng kể có cá tính & văn nói đời thường:**
    - Xưng hô linh hoạt **"tôi"** (hoặc **"mình"**) với **"bạn"**, có thể tự cà khịa chính mình (*"tất cả những chiêu tôi vừa lượm được"*, *"nói ra hơi phũ nhưng mà đúng"*).
@@ -291,7 +291,7 @@ SELECTED VIDEO TITLE: {title}
 Write the COMPLETE narration script in **100% natural, witty, dry-humor spoken English** (viral stick-figure comedy explainer style like Casually Explained / OverSimplified — NEVER a stiff textbook essay or formal documentary).
 
 STRICT RULES:
-1. **Length (calibrated for brisk ~180 WPM delivery):** Write between **{lo_w} and {hi_w} words** (hard floor: {floor_w} words; hard ceiling: {ceil_w} words). Tight, punchy, zero filler.
+1. **Length (>= 8:00 min actual audio):** Write between **{lo_w} and {hi_w} words** (hard floor: {floor_w} words; hard ceiling: {ceil_w} words) using real evidence and **3–5 escalating Open Loops** — zero fluff or fabricated stats. **STRICTLY FORBIDDEN to hardcode duration** (NEVER write `"In the next 11 minutes..."` or any runtime promise in the narration or Hook). Keep sentences crisp (`< 20–22` words/sentence).
 2. **Pure spoken narration ONLY:** ZERO headings, ZERO numbered lists, ZERO bullet points, ZERO brackets, ZERO asterisks/italics (*...*), ZERO stage directions, ZERO title line.
 3. **Natural conversational voice with personality:** Use **"I"** and **"you"** naturally, dry self-deprecating humor, and ultra-short realistic mini-dialogues (exes, bosses, friends).
 4. **COLD OPEN (first 4 lines) — FORBIDDEN GENERIC INTROS:**
@@ -313,7 +313,7 @@ STRICT RULES:
         log(f"[Stage 2] Pass 1 complete ({draft_wc} words). Starting Pass 2/2: Comedy & Spoken-Rhythm Polish...")
 
     en_feedback_block = f"\n\nSTAGE 2.5 QA CRITIC FLAWS TO FIX:\n{polish_feedback}\nFix every issue above cleanly in this revision.\n" if polish_feedback else ""
-    if eff_profile == "en_capital_chronicles":
+    if eff_profile in ("capital_chronicles", "en_capital_chronicles"):
         pass2_prompt = f"""You are a senior YouTube documentary script doctor for a high-retention US finance & corporate case-study channel (MagnatesMedia / ColdFusion / Wall Street Millennial vibe).
 Your job is to turn the draft below into **razor-sharp, authoritative, suspenseful spoken-word American English** — keeping every financial figure, year, and executive fact accurate and crystal-clear.{en_feedback_block}
 

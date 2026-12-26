@@ -555,8 +555,8 @@ def test_channel_profiles_and_manual_chat_stripping():
     profiles = {p["id"]: p for p in get_channel_profiles()}
     assert "vi_short_edutainment" in profiles
     assert "en_history_survival" in profiles
-    assert profiles["vi_short_edutainment"]["min_words"] == 1850
-    assert profiles["en_history_survival"]["min_words"] == 1150
+    assert profiles["vi_short_edutainment"]["min_words"] == 1800
+    assert profiles["en_history_survival"]["min_words"] == 1600
     assert get_channel_profile(None, "vi")["id"] == "vi_short_edutainment"
 
     noisy = 'Rule 1\n> **Trả lời "next" để nhận 20 prompt tiếp theo.**\nNever skip a stage. Always wait for user input.\nRule 2'
@@ -1666,8 +1666,10 @@ def test_daily_why_ve_khoa_hoc_profile_and_short_modes():
     from backend.pipeline.step_shorts import _select_best_short_clip, _snap_end_to_sentence
 
     prof = CHANNEL_PROFILES["vi_short_edutainment"]
-    assert prof["min_words"] == 1850
-    assert prof["max_words"] == 2300
+    assert prof["min_words"] == 1800
+    assert prof["max_words"] == 2200
+    assert CHANNEL_PROFILES["en_history_survival"]["min_words"] == 1600
+    assert CHANNEL_PROFILES["capital_chronicles"]["min_words"] == 1600
     assert DEFAULT_SETTINGS["short_mode"] == "short_30s"
 
     srt = [
