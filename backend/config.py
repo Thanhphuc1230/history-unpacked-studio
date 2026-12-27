@@ -115,7 +115,8 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     "flow_url": "https://labs.google/fx/tools/flow",
     "flow_accounts": [],  # [{"browser": "chrome", "profile_dir": "Profile 3", "name": "...", "email": "...", "enabled": true}]
     # Expressive Voice Studio
-    "tts_engine": "gemini_tts",  # "gemini_tts" | "vieneu_tts" | "edge_tts_pro"
+    "tts_engine": "gemini_tts",  # "gemini_tts" | "vieneu_tts" | "edge_tts_pro" | "kokoro_tts"
+    "kokoro_tts_voice": "am_michael",
     "gemini_tts_model": "gemini-3.8-flash-tts",
     "gemini_tts_voice": "Charon",
     "gemini_tts_style": (

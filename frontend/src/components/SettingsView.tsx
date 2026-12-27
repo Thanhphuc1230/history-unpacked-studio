@@ -41,6 +41,16 @@ const VIENEU_VOICES = [
   { id: "tuong-vy", label: "Tưởng Vy (Nữ · Nam · Ngọt ngào, gần gũi)" },
   { id: "yen-nhi-hue", label: "Yến Nhi (Nữ · Miền Trung · Ấm áp)" },
 ];
+const KOKORO_VOICES = [
+  { id: "am_michael", label: "Michael (US Male · Broadcast Documentary)" },
+  { id: "am_adam", label: "Adam (US Male · Deep Authoritative)" },
+  { id: "am_fenrir", label: "Fenrir (US Male · Dramatic Storytelling)" },
+  { id: "am_echo", label: "Echo (US Male · Crisp Explainer)" },
+  { id: "bm_george", label: "George (UK Male · Classic History)" },
+  { id: "af_heart", label: "Heart (US Female · Expressive Warm)" },
+  { id: "af_bella", label: "Bella (US Female · Clear Storytelling)" },
+  { id: "bf_emma", label: "Emma (UK Female · Polished Documentary)" },
+];
 const EDGE_VOICES = [
   "vi-VN-NamMinhNeural",
   "vi-VN-NamMinhNeural@deep",
@@ -197,7 +207,9 @@ export const SettingsView: React.FC<Props> = ({ lang, settings, onSaved }) => {
             : "You wake up when your body is ready. No alarm, no schedule. For 99% of human history, this wasn't a hypothetical. Sounds peaceful, right? Here's the catch.",
         tts_engine: form.tts_engine,
         voice:
-          form.tts_engine === "vieneu_tts"
+          form.tts_engine === "kokoro_tts"
+            ? form.kokoro_tts_voice || "am_michael"
+            : form.tts_engine === "vieneu_tts"
             ? form.vieneu_tts_voice || "son-ky"
             : form.tts_engine === "gemini_tts"
             ? form.gemini_tts_voice
@@ -971,6 +983,7 @@ export const SettingsView: React.FC<Props> = ({ lang, settings, onSaved }) => {
               onChange={(e) => setForm({ ...form, tts_engine: e.target.value as any })}
               className="w-full px-3 py-2 text-xs rounded-md border border-line dark:border-graphite-line bg-paper dark:bg-graphite"
             >
+              <option value="kokoro_tts">Kokoro-82M Local CPU · Giọng Anh Broadcast (Miễn phí)</option>
               <option value="vieneu_tts">VieNeu v4 TTS · Giọng Việt Pro (Mất phí API)</option>
               <option value="edge_tts_pro">Dynamic Edge-TTS Pro · 5 Nam 5 Nữ (Miễn phí)</option>
               <option value="gemini_tts">Gemini Expressive TTS (Mất phí API)</option>
@@ -978,7 +991,19 @@ export const SettingsView: React.FC<Props> = ({ lang, settings, onSaved }) => {
           </div>
           <div className="space-y-1">
             <label className="text-xs font-medium">{t.voiceLabel}</label>
-            {form.tts_engine === "vieneu_tts" ? (
+            {form.tts_engine === "kokoro_tts" ? (
+              <select
+                value={form.kokoro_tts_voice || "am_michael"}
+                onChange={(e) => setForm({ ...form, kokoro_tts_voice: e.target.value })}
+                className="w-full px-3 py-2 text-xs rounded-md border border-line dark:border-graphite-line bg-paper dark:bg-graphite"
+              >
+                {KOKORO_VOICES.map((v) => (
+                  <option key={v.id} value={v.id}>
+                    {v.label}
+                  </option>
+                ))}
+              </select>
+            ) : form.tts_engine === "vieneu_tts" ? (
               <select
                 value={form.vieneu_tts_voice || "son-ky"}
                 onChange={(e) => setForm({ ...form, vieneu_tts_voice: e.target.value })}

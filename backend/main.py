@@ -135,6 +135,7 @@ from backend.providers.channel_memory import (
 )
 from backend.providers.edge_tts_pro import synthesize_dynamic_edge_tts
 from backend.providers.gemini_client import GeminiClient
+from backend.providers.kokoro_tts import DEFAULT_KOKORO_VOICE, synthesize_kokoro_tts
 from backend.providers.vieneu_tts import DEFAULT_VIENEU_VOICE, synthesize_vieneu_tts
 from backend.providers.h2dev_bridge import (
     analyze_missing_images,
@@ -1989,7 +1990,13 @@ def api_preview_voice(req: PreviewVoiceRequest) -> FileResponse:
     )
     out_file = Path(tempfile.gettempdir()) / "hu_studio_voice_preview.mp3"
     try:
-        if engine == "vieneu_tts":
+        if engine == "kokoro_tts":
+            synthesize_kokoro_tts(
+                sample_text,
+                out_file,
+                voice=req.voice or settings.get("kokoro_tts_voice", DEFAULT_KOKORO_VOICE),
+            )
+        elif engine == "vieneu_tts":
             synthesize_vieneu_tts(
                 sample_text,
                 out_file,

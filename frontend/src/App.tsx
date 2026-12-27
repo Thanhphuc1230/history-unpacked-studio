@@ -776,6 +776,7 @@ export default function App() {
             defaultTtsEngine={settings?.tts_engine || "gemini_tts"}
             defaultGeminiVoice={settings?.gemini_tts_voice || "Charon"}
             defaultVieneuVoice={settings?.vieneu_tts_voice || "son-ky"}
+            defaultKokoroVoice={settings?.kokoro_tts_voice || "am_michael"}
             defaultEdgeVoice={settings?.edge_tts_voice || "en-US-AndrewMultilingualNeural"}
             hasVieneuKey={Boolean(settings?.vieneu_api_key)}
             hasApiKey={Boolean(

@@ -1,5 +1,5 @@
 # -*- mode: python ; coding: utf-8 -*-
-from PyInstaller.utils.hooks import collect_data_files
+from PyInstaller.utils.hooks import collect_data_files, collect_dynamic_libs
 
 extra_datas = [
     ('frontend/dist', 'frontend_dist'),
@@ -13,14 +13,30 @@ extra_datas = [
 ]
 extra_datas += collect_data_files('faster_whisper')
 extra_datas += collect_data_files('certifi')
+extra_datas += collect_data_files('espeakng_loader')
+extra_datas += collect_data_files('kokoro_onnx')
+extra_datas += collect_data_files('language_tags') if False else []
+
+extra_binaries = []
+extra_binaries += collect_dynamic_libs('espeakng_loader')
 
 
 a = Analysis(
     ['launcher.py'],
     pathex=[],
-    binaries=[],
+    binaries=extra_binaries,
     datas=extra_datas,
-    hiddenimports=['uvicorn.logging', 'uvicorn.loops.auto', 'uvicorn.protocols.http.auto', 'uvicorn.protocols.websockets.auto', 'uvicorn.lifespan.on'],
+    hiddenimports=[
+        'uvicorn.logging',
+        'uvicorn.loops.auto',
+        'uvicorn.protocols.http.auto',
+        'uvicorn.protocols.websockets.auto',
+        'uvicorn.lifespan.on',
+        'kokoro_onnx',
+        'espeakng_loader',
+        'phonemizer',
+        'soundfile',
+    ],
     hookspath=[],
     hooksconfig={},
     runtime_hooks=[],

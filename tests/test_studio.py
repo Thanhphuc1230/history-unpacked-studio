@@ -1994,3 +1994,52 @@ def test_youtube_multi_language_localizations(tmp_path: Path, monkeypatch) -> No
     assert set(captured["json"]["localizations"].keys()) == {"de", "fr", "ja"}
     assert res["video_id"] == "vid_loc_123"
     assert res["localized_languages"] == ["de", "fr", "ja"]
+
+
+def test_kokoro_tts_synthesis_and_vi_fallback(tmp_path: Path, monkeypatch) -> None:
+    import json
+    import numpy as np
+    from backend.providers import kokoro_tts
+    from backend.pipeline import step_voice
+
+    class _FakeKokoro:
+        def create(self, text, voice="am_michael", speed=1.0, lang="en-us", trim=True):
+            assert voice == "am_michael" and lang == "en-us"
+            sr = 24000
+            t = np.linspace(0, 0.5, int(sr * 0.5), endpoint=False, dtype=np.float32)
+            return (0.2 * np.sin(2 * np.pi * 220 * t)).astype(np.float32), sr
+
+    monkeypatch.setattr(kokoro_tts, "_get_kokoro_engine", lambda on_progress=None: _FakeKokoro())
+
+    out_mp3 = tmp_path / "voice_kokoro.mp3"
+    kokoro_tts.synthesize_kokoro_tts(
+        "In 2000, Blockbuster rejected Netflix. Ten years later, Blockbuster went bankrupt.",
+        out_mp3,
+        voice="am_michael",
+    )
+    assert out_mp3.is_file() and out_mp3.stat().st_size > 500
+    sidecar = out_mp3.with_suffix(".edge_timings.json")
+    assert sidecar.is_file()
+    data = json.loads(sidecar.read_text(encoding="utf-8"))
+    assert data["engine"] == "kokoro_tts"
+    assert len(data["words"]) >= 10
+
+    # Vietnamese project with kokoro_tts must gracefully fall back to edge_tts_pro
+    called = {"edge": False}
+
+    def _fake_edge(script_text, output_mp3, **_kwargs):
+        called["edge"] = True
+        output_mp3.write_bytes(out_mp3.read_bytes())
+
+    monkeypatch.setattr(step_voice, "synthesize_dynamic_edge_tts", _fake_edge)
+    script_vi = tmp_path / "script_vi.txt"
+    script_vi.write_text("Xin chào các bạn đến với Daily Why.", encoding="utf-8")
+    out_vi = tmp_path / "voice_vi.mp3"
+    res_vi = step_voice.generate_voiceover(
+        script_vi,
+        out_vi,
+        {"tts_engine": "kokoro_tts"},
+        language="vi",
+    )
+    assert called["edge"] is True
+    assert "vi-fallback" in res_vi["engine"]

@@ -9,6 +9,7 @@ from typing import Any, Callable
 from backend.config import get_gemini_api_keys
 from backend.providers.edge_tts_pro import synthesize_dynamic_edge_tts
 from backend.providers.gemini_client import GeminiClient
+from backend.providers.kokoro_tts import DEFAULT_KOKORO_VOICE, synthesize_kokoro_tts
 from backend.providers.vieneu_tts import DEFAULT_VIENEU_VOICE, synthesize_vieneu_tts
 
 
@@ -63,7 +64,34 @@ def generate_voiceover(
         if log:
             log(f"[Stage 3] {msg}")
 
-    if engine == "vieneu_tts":
+    if engine == "kokoro_tts":
+        if language == "vi":
+            voice = voice_override if (voice_override and voice_override.startswith("vi-")) else default_edge_voice
+            if log:
+                log(
+                    f"[Stage 3] Kokoro-82M chỉ hỗ trợ tiếng Anh — tự động chuyển sang Dynamic Edge-TTS Pro ({voice}) cho kịch bản tiếng Việt."
+                )
+            engine = "edge_tts_pro (vi-fallback)"
+            synthesize_dynamic_edge_tts(
+                script_text,
+                output_mp3,
+                voice=voice,
+                narration_style=narration_style,
+                speaker_voices=speaker_voices,
+                on_progress=_prog,
+            )
+        else:
+            voice = voice_override or settings.get("kokoro_tts_voice", DEFAULT_KOKORO_VOICE)
+            if log:
+                log(f"[Stage 3] Generating broadcast English voice locally on CPU with Kokoro-82M ({voice}, style={narration_style})...")
+            synthesize_kokoro_tts(
+                script_text,
+                output_mp3,
+                voice=voice,
+                narration_style=narration_style,
+                on_progress=_prog,
+            )
+    elif engine == "vieneu_tts":
         api_key = settings.get("vieneu_api_key", "")
         voice = voice_override or settings.get("vieneu_tts_voice", DEFAULT_VIENEU_VOICE)
         emotion = settings.get("vieneu_tts_emotion", "storytelling")

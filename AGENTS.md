@@ -200,12 +200,16 @@ Managed by `backend/pipeline/orchestrator.py` (`PipelineOrchestrator`), persiste
     - When `voice.mp3` is re-generated after initial Flow downloads, old slides (`#001`–`#113`) keep estimated timestamps while supplement slides (`#114`–`#133`) receive real shorter timestamps, triggering `Timestamp out of order` & `Non-increasing timestamp` lint failures; low-res `512×288` `.jpg` previews can also collide with `.webp`/`.mp4` on the same serial (`#042`, `#043`).
     - `_sanitize_raw_image_folder()` in `backend/pipeline/step_build.py` now runs automatically before `clean_watermarks.py`: (1) deduplicates same-serial files preferring `.mp4` > `.webp`/`.png` > `.jpg`, (2) auto-reconciles all slide `[MMSS]` filenames to the active `image_prompts_*.txt` when counts match, and (3) purges stale files from `src/image_clean/`.
     - Always check title duration honesty (e.g. `7m56s` voiceover → `"trong 8 phút"`, never `"trong 9 phút"`) and replace any `h2dev_flow` `+7` MD5 duplicate pairs before final render.
+40. **YouTube Auto-Localization, Kokoro-82M Local CPU TTS & Remotion Agent Skills (`f9a3366`+):**
+    - **YouTube Multi-Language Auto-Localization (`youtube_uploader.py`):** Upload UI supports `localization_preset` (`"none"`, `"high_rpm"` 7 rich markets, `"global_15"` 15 markets `@TOI-Histoire` strategy). `generate_youtube_localizations()` translates title (`<=100` chars) & description (preserving `00:00` chapters & `#hashtags`, 0 emojis) in 1 JSON call via `LLMRouter`, caches to `out/youtube_localizations.json`, and attaches `part=snippet,status,localizations` with automatic 400 fallback so uploads never fail.
+    - **Kokoro-82M Local CPU Broadcast English TTS (`backend/providers/kokoro_tts.py`, `tts_engine="kokoro_tts"`):** Runs `kokoro-onnx` (`kokoro-v1.0.int8.onnx` ~88MB + `voices-v1.0.bin` ~27MB auto-cached in `%APPDATA%\HistoryUnpackedStudio\kokoro_models\`) locally on CPU with 8 curated EN voices (`am_michael` default, `am_adam`, `am_fenrir`, `am_echo`, `bm_george`, `af_heart`, `af_bella`, `bf_emma`), writes `<output>.edge_timings.json` for **0.05s Zero-Whisper Stage 4 Align**, and auto-falls back to `edge_tts_pro` (`vi-VN-NamMinhNeural`) if selected on a Vietnamese project.
+    - **Remotion Motion Graphics Agent Skills (`C:\Users\Dell\.gemini\config\skills\remotion-*`):** Official `remotion-best-practices`, `remotion-create`, `remotion-captions`, and `remotion-render` skills are installed globally for generating programmatic React motion graphics (kinetic typography, animated charts, timelines, Shorts overlays) on CPU without After Effects.
 
 ---
 
 ## 6. Standard Dev, Test & Build Commands (PowerShell)
 ```powershell
-# 1. Run full unit test suite (58 tests)
+# 1. Run full unit test suite (61 tests)
 cd D:\youtube-claude\History-Unpacked\studio-app
 .\.venv\Scripts\python.exe -m pytest tests/test_studio.py -q
 

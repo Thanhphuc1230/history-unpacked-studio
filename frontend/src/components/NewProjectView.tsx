@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
-import { ArrowRight, FileText, Loader2, Play, RefreshCw, Sparkles, Upload, Volume2 } from "lucide-react";
+import { ArrowRight, FileText, Loader2, Play, RefreshCw, Sparkles, Upload, Volume2, Youtube } from "lucide-react";
 import { api } from "../api";
 import { dict, type Lang } from "../i18n";
 import type { PromptProfile, TopicIdea } from "../types";
@@ -13,6 +13,17 @@ const GEMINI_VOICES = [
   { id: "Aoede", label: "👩 Aoede (Nữ · Ấm áp truyền cảm · Mất phí API)" },
   { id: "Leda", label: "👩 Leda (Nữ · Kể chuyện nhẹ nhàng · Mất phí API)" },
   { id: "Zephyr", label: "👩 Zephyr (Nữ · Tươi sáng thân thiện · Mất phí API)" },
+];
+
+const KOKORO_VOICES_EN = [
+  { id: "am_michael", label: "⭐ Michael (US Male · Broadcast Documentary · Miễn phí CPU)" },
+  { id: "am_adam", label: "👨 Adam (US Male · Deep Authoritative · Miễn phí CPU)" },
+  { id: "am_fenrir", label: "👨 Fenrir (US Male · Dramatic Storytelling · Miễn phí CPU)" },
+  { id: "am_echo", label: "👨 Echo (US Male · Crisp Explainer · Miễn phí CPU)" },
+  { id: "bm_george", label: "👨 George (UK Male · Classic History · Miễn phí CPU)" },
+  { id: "af_heart", label: "⭐ Heart (US Female · Expressive Warm · Miễn phí CPU)" },
+  { id: "af_bella", label: "👩 Bella (US Female · Clear Storytelling · Miễn phí CPU)" },
+  { id: "bf_emma", label: "👩 Emma (UK Female · Polished Documentary · Miễn phí CPU)" },
 ];
 
 const EDGE_VOICES_EN = [
@@ -62,6 +73,7 @@ interface Props {
   defaultTtsEngine?: string;
   defaultGeminiVoice?: string;
   defaultVieneuVoice?: string;
+  defaultKokoroVoice?: string;
   defaultEdgeVoice?: string;
   hasVieneuKey?: boolean;
   onCreated: (slug: string) => void;
@@ -76,6 +88,7 @@ export const NewProjectView: React.FC<Props> = ({
   defaultTtsEngine = "gemini_tts",
   defaultGeminiVoice = "Charon",
   defaultVieneuVoice = "son-ky",
+  defaultKokoroVoice = "am_michael",
   defaultEdgeVoice = "en-US-AndrewMultilingualNeural",
   hasVieneuKey = false,
   onCreated,
@@ -99,7 +112,9 @@ export const NewProjectView: React.FC<Props> = ({
   const [videoLang, setVideoLang] = useState<"en" | "vi">(initialVideoLang);
   const [ttsEngine, setTtsEngine] = useState<string>(initialEngine);
   const [voiceName, setVoiceName] = useState<string>(
-    initialEngine === "vieneu_tts"
+    initialEngine === "kokoro_tts"
+      ? defaultKokoroVoice
+      : initialEngine === "vieneu_tts"
       ? defaultVieneuVoice
       : initialEngine === "gemini_tts"
       ? defaultGeminiVoice
@@ -113,11 +128,25 @@ export const NewProjectView: React.FC<Props> = ({
   const [ideas, setIdeas] = useState<TopicIdea[]>([]);
   const [loadingIdeas, setLoadingIdeas] = useState(false);
   const [customTitle, setCustomTitle] = useState("");
-  const [scriptMode, setScriptMode] = useState<"ai" | "import">("ai");
+  const [scriptMode, setScriptMode] = useState<"ai" | "import" | "youtube">("ai");
   const [pauseAfterScript, setPauseAfterScript] = useState(false);
   const [generateTiktok, setGenerateTiktok] = useState(false);
   const [customScript, setCustomScript] = useState("");
   const [importedFileName, setImportedFileName] = useState("");
+  const [ytUrl, setYtUrl] = useState("");
+  const [ytVariationNote, setYtVariationNote] = useState("");
+  const [ytTargetLang, setYtTargetLang] = useState<"auto" | "vi" | "en">("auto");
+  const [ytDurationMin, setYtDurationMin] = useState<string>("");
+  const [ytAnalyzing, setYtAnalyzing] = useState(false);
+  const [ytRemixResult, setYtRemixResult] = useState<{
+    source_summary: string;
+    voice_mode: "single" | "multi";
+    voice_tone: string;
+    speaker_voices: Record<string, string>;
+    speakers: Array<{ name: string; role: string; gender: string; style: string; voice_id: string }>;
+    visual_dna: string;
+    scene_notes: string[];
+  } | null>(null);
   const scriptFileInputRef = useRef<HTMLInputElement | null>(null);
   const promptFileInputRef = useRef<HTMLInputElement | null>(null);
   const [promptImportMsg, setPromptImportMsg] = useState("");
@@ -160,11 +189,18 @@ export const NewProjectView: React.FC<Props> = ({
       setVoiceName(defaultVieneuVoice || "son-ky");
       return;
     }
+    if (nextLang === "vi" && engine === "kokoro_tts") {
+      setTtsEngine("edge_tts_pro");
+      setVoiceName("vi-VN-NamMinhNeural");
+      return;
+    }
     if (nextLang === "en" && engine === "vieneu_tts") {
-      const enEngine = defaultTtsEngine === "vieneu_tts" ? "edge_tts_pro" : defaultTtsEngine;
+      const enEngine = defaultTtsEngine === "vieneu_tts" ? "kokoro_tts" : defaultTtsEngine;
       setTtsEngine(enEngine);
       setVoiceName(
-        enEngine === "gemini_tts"
+        enEngine === "kokoro_tts"
+          ? defaultKokoroVoice || "am_michael"
+          : enEngine === "gemini_tts"
           ? defaultGeminiVoice || "Charon"
           : defaultEdgeVoice || "en-US-AndrewMultilingualNeural"
       );
@@ -177,7 +213,9 @@ export const NewProjectView: React.FC<Props> = ({
 
   const handleEngineSwitch = (nextEngine: string) => {
     setTtsEngine(nextEngine);
-    if (nextEngine === "vieneu_tts") {
+    if (nextEngine === "kokoro_tts") {
+      setVoiceName(defaultKokoroVoice || "am_michael");
+    } else if (nextEngine === "vieneu_tts") {
       setVoiceName(defaultVieneuVoice || "son-ky");
     } else if (nextEngine === "gemini_tts") {
       setVoiceName(defaultGeminiVoice || "Charon");
@@ -332,11 +370,53 @@ export const NewProjectView: React.FC<Props> = ({
     }
   };
 
+  const handleAnalyzeYouTube = async () => {
+    if (!ytUrl.trim()) {
+      setError(lang === "vi" ? "Vui lòng dán link video YouTube!" : "Please paste a YouTube video URL!");
+      return;
+    }
+    setError("");
+    setYtAnalyzing(true);
+    try {
+      const parsedDur = Number.parseInt(ytDurationMin, 10);
+      const res = await api.analyzeYouTubeRemix({
+        youtube_url: ytUrl.trim(),
+        variation_note: ytVariationNote.trim(),
+        target_language: ytTargetLang,
+        target_duration_min: Number.isFinite(parsedDur) && parsedDur > 0 ? parsedDur : undefined,
+      });
+      setCustomTitle(res.recommended_title);
+      setCustomScript(res.remixed_script);
+      setVideoLang(res.target_language);
+      setChannelProfile(res.channel_profile);
+      setVisualStyle(res.visual_style);
+      setTtsEngine(res.tts_engine);
+      setVoiceName(res.narrator_voice);
+      setYtRemixResult({
+        source_summary: res.source_summary,
+        voice_mode: res.voice_mode,
+        voice_tone: res.voice_tone,
+        speaker_voices: res.speaker_voices || {},
+        speakers: res.speakers || [],
+        visual_dna: res.visual_dna,
+        scene_notes: res.scene_notes || [],
+      });
+    } catch (e: any) {
+      setError(e.message || "Failed to analyze YouTube video");
+    } finally {
+      setYtAnalyzing(false);
+    }
+  };
+
   const handleLaunch = async (title: string, slug?: string) => {
     if (!title.trim()) return;
-    if (scriptMode === "import" && !customScript.trim()) {
+    if ((scriptMode === "import" || scriptMode === "youtube") && !customScript.trim()) {
       setError(
-        lang === "vi"
+        scriptMode === "youtube"
+          ? lang === "vi"
+            ? "Vui lòng bấm 'Phân tích & Biến tấu' để tạo kịch bản từ link YouTube trước khi chạy!"
+            : "Please click 'Analyze & Remix' to generate the script from the YouTube link first!"
+          : lang === "vi"
           ? "Vui lòng dán nội dung kịch bản hoặc chọn file .txt trước khi chạy!"
           : "Please paste your script or upload a .txt file before launching!"
       );
@@ -345,17 +425,26 @@ export const NewProjectView: React.FC<Props> = ({
     setError("");
     setLaunching(true);
     try {
+      const effectiveMasterPrompt =
+        scriptMode === "youtube" && ytRemixResult?.visual_dna
+          ? `${promptText}\n\n[REFERENCE VISUAL DNA FROM YOUTUBE REMIX]\n${ytRemixResult.visual_dna}`.trim()
+          : promptText;
+      const speakerVoices =
+        scriptMode === "youtube" && ytRemixResult && Object.keys(ytRemixResult.speaker_voices).length > 0
+          ? ytRemixResult.speaker_voices
+          : undefined;
       const state = await api.createProject({
         title: title.trim(),
         slug,
         master_prompt_id: selectedProfileId,
-        master_prompt_text: promptText,
+        master_prompt_text: effectiveMasterPrompt,
         channel_profile: channelProfile,
         visual_style: visualStyle,
         language: videoLang,
         tts_engine: ttsEngine,
         voice_name: voiceName,
-        custom_script: scriptMode === "import" ? customScript.trim() : undefined,
+        custom_script: scriptMode === "import" || scriptMode === "youtube" ? customScript.trim() : undefined,
+        speaker_voices: speakerVoices,
         pause_after_script: scriptMode === "ai" ? pauseAfterScript : false,
         generate_tiktok: generateTiktok,
         auto_run: true,
@@ -368,7 +457,9 @@ export const NewProjectView: React.FC<Props> = ({
   };
 
   const voiceOptions =
-    ttsEngine === "vieneu_tts"
+    ttsEngine === "kokoro_tts"
+      ? KOKORO_VOICES_EN
+      : ttsEngine === "vieneu_tts"
       ? VIENEU_VOICES_VI
       : ttsEngine === "gemini_tts"
       ? GEMINI_VOICES
@@ -805,6 +896,7 @@ export const NewProjectView: React.FC<Props> = ({
               onChange={(e) => handleEngineSwitch(e.target.value)}
               className="w-full px-2.5 py-2 text-xs rounded-md border border-line dark:border-graphite-line bg-paper dark:bg-graphite text-ink dark:text-stone-100"
             >
+              <option value="kokoro_tts">Kokoro-82M Local CPU · Giọng Anh Broadcast (Miễn phí 100%)</option>
               <option value="vieneu_tts">VieNeu v4 TTS · 5 Nam 5 Nữ Việt (Mất phí API)</option>
               <option value="edge_tts_pro">Dynamic Edge-TTS Pro · 5 Nam 5 Nữ (Miễn phí)</option>
               <option value="gemini_tts">Gemini 3.8 Flash TTS (Mất phí API)</option>
@@ -932,7 +1024,7 @@ export const NewProjectView: React.FC<Props> = ({
             <div className="text-xs font-semibold uppercase tracking-wider text-muted">
               {lang === "vi" ? "3. Nguồn Kịch bản (Stage 2)" : "3. Script Source (Stage 2)"}
             </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
               <button
                 type="button"
                 onClick={() => setScriptMode("ai")}
@@ -971,8 +1063,30 @@ export const NewProjectView: React.FC<Props> = ({
                   </div>
                   <p className="text-[11px] text-muted mt-0.5">
                     {lang === "vi"
-                      ? "Dán trực tiếp hoặc tải file .txt — bỏ qua AI viết, chạy thẳng Stage 3 Voice"
-                      : "Paste text or upload .txt — skips AI script, jumps straight to Stage 3 Voice"}
+                      ? "Dán trực tiếp hoặc tải file .txt — chạy thẳng Stage 3 Voice"
+                      : "Paste text or upload .txt — jumps straight to Stage 3 Voice"}
+                  </p>
+                </div>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setScriptMode("youtube")}
+                className={`flex items-start gap-2.5 p-3 rounded-lg border text-left transition-colors ${
+                  scriptMode === "youtube"
+                    ? "border-accent bg-accent/5 dark:bg-accent/15 ring-1 ring-accent"
+                    : "border-line dark:border-graphite-line hover:bg-stone-50 dark:hover:bg-stone-800/40"
+                }`}
+              >
+                <Youtube className="w-4 h-4 text-red-500 shrink-0 mt-0.5" />
+                <div>
+                  <div className="text-xs font-semibold text-ink dark:text-stone-100">
+                    {lang === "vi" ? "Option 3: Remix từ Link YouTube" : "Option 3: Remix YouTube Link"}
+                  </div>
+                  <p className="text-[11px] text-muted mt-0.5">
+                    {lang === "vi"
+                      ? "Xem video gốc, biến tấu kịch bản, tự chọn 1 hoặc nhiều giọng & DNA hình ảnh"
+                      : "Watches video, remixes script, auto-picks voices & visual prompt DNA"}
                   </p>
                 </div>
               </button>
@@ -1057,6 +1171,109 @@ export const NewProjectView: React.FC<Props> = ({
                 />
               </div>
             )}
+
+            {scriptMode === "youtube" && (
+              <div className="p-3 rounded-lg border border-line dark:border-graphite-line bg-paper dark:bg-graphite space-y-3">
+                <div className="grid grid-cols-1 md:grid-cols-12 gap-2">
+                  <input
+                    type="text"
+                    value={ytUrl}
+                    onChange={(e) => setYtUrl(e.target.value)}
+                    placeholder={
+                      lang === "vi"
+                        ? "Dán link YouTube công khai (vd: https://www.youtube.com/watch?v=...)..."
+                        : "Paste public YouTube URL (e.g. https://www.youtube.com/watch?v=...)..."
+                    }
+                    className="md:col-span-6 px-2.5 py-1.5 text-xs rounded border border-line dark:border-graphite-line bg-surface dark:bg-graphite-surface text-ink dark:text-stone-100 focus:outline-none focus:ring-2 focus:ring-ink/20"
+                  />
+                  <select
+                    value={ytTargetLang}
+                    onChange={(e) => setYtTargetLang(e.target.value as "auto" | "vi" | "en")}
+                    className="md:col-span-2 px-2 py-1.5 text-xs rounded border border-line dark:border-graphite-line bg-surface dark:bg-graphite-surface text-ink dark:text-stone-100"
+                  >
+                    <option value="auto">{lang === "vi" ? "Ngôn ngữ: Theo video" : "Lang: Auto"}</option>
+                    <option value="vi">{lang === "vi" ? "Xuất Tiếng Việt" : "Output VI"}</option>
+                    <option value="en">{lang === "vi" ? "Xuất Tiếng Anh" : "Output EN"}</option>
+                  </select>
+                  <input
+                    type="number"
+                    min={1}
+                    max={30}
+                    value={ytDurationMin}
+                    onChange={(e) => setYtDurationMin(e.target.value)}
+                    placeholder={lang === "vi" ? "Phút (tự động)" : "Min (auto)"}
+                    className="md:col-span-2 px-2 py-1.5 text-xs rounded border border-line dark:border-graphite-line bg-surface dark:bg-graphite-surface text-ink dark:text-stone-100"
+                  />
+                  <button
+                    type="button"
+                    disabled={ytAnalyzing || !ytUrl.trim()}
+                    onClick={handleAnalyzeYouTube}
+                    className="md:col-span-2 inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded bg-red-600 hover:bg-red-700 text-white text-xs font-medium disabled:opacity-40"
+                  >
+                    {ytAnalyzing ? (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    ) : (
+                      <Youtube className="w-3.5 h-3.5" />
+                    )}
+                    <span>{ytAnalyzing ? (lang === "vi" ? "Đang xem..." : "Analyzing...") : lang === "vi" ? "Phân tích" : "Remix"}</span>
+                  </button>
+                </div>
+
+                <input
+                  type="text"
+                  value={ytVariationNote}
+                  onChange={(e) => setYtVariationNote(e.target.value)}
+                  placeholder={
+                    lang === "vi"
+                      ? "Ghi chú biến tấu (tuỳ chọn, vd: Đổi bối cảnh sang Việt Nam / Hài hước hơn / Giữ nguyên cấu trúc nhưng đổi chủ đề sang...)..."
+                      : "Optional variation note (e.g. Adapt examples to modern office / More comedic tone)..."
+                  }
+                  className="w-full px-2.5 py-1.5 text-xs rounded border border-line dark:border-graphite-line bg-surface dark:bg-graphite-surface text-ink dark:text-stone-100"
+                />
+
+                {ytRemixResult && (
+                  <div className="space-y-2 pt-1 border-t border-line dark:border-graphite-line">
+                    <div className="text-[11px] text-muted">
+                      <span className="font-semibold text-ink dark:text-stone-200">
+                        {lang === "vi" ? "Video gốc:" : "Source:"}{" "}
+                      </span>
+                      {ytRemixResult.source_summary}
+                    </div>
+                    <div className="flex flex-wrap gap-1.5 text-[11px]">
+                      <span className="px-2 py-0.5 rounded bg-accent/10 text-accent font-medium">
+                        {ytRemixResult.voice_mode === "multi"
+                          ? lang === "vi"
+                            ? `Nhiều giọng (${ytRemixResult.speakers.length} nhân vật)`
+                            : `Multi-voice (${ytRemixResult.speakers.length} speakers)`
+                          : lang === "vi"
+                          ? `1 giọng kể (${ytRemixResult.voice_tone})`
+                          : `Single narrator (${ytRemixResult.voice_tone})`}
+                      </span>
+                      {ytRemixResult.speakers.map((sp) => (
+                        <span
+                          key={sp.name}
+                          className="px-2 py-0.5 rounded bg-stone-200/70 dark:bg-stone-700/70 text-ink dark:text-stone-200"
+                        >
+                          {sp.name}: {sp.voice_id}
+                        </span>
+                      ))}
+                    </div>
+                    {ytRemixResult.visual_dna && (
+                      <div className="text-[11px] text-muted bg-surface dark:bg-graphite-surface p-2 rounded border border-line dark:border-graphite-line">
+                        <span className="font-semibold text-ink dark:text-stone-200">Visual DNA: </span>
+                        {ytRemixResult.visual_dna}
+                      </div>
+                    )}
+                    <textarea
+                      value={customScript}
+                      onChange={(e) => setCustomScript(e.target.value)}
+                      rows={7}
+                      className="w-full p-2.5 text-xs leading-relaxed rounded-md border border-line dark:border-graphite-line bg-surface dark:bg-graphite-surface text-ink dark:text-stone-100 focus:outline-none focus:ring-2 focus:ring-ink/20"
+                    />
+                  </div>
+                )}
+              </div>
+            )}
           </div>
 
           <div className="flex items-center gap-2">
@@ -1073,7 +1290,11 @@ export const NewProjectView: React.FC<Props> = ({
               className="flex-1 px-3 py-2 text-sm rounded-md border border-line dark:border-graphite-line bg-paper dark:bg-graphite text-ink dark:text-stone-100 focus:outline-none focus:ring-2 focus:ring-ink/20"
             />
             <button
-              disabled={!customTitle.trim() || launching || (scriptMode === "import" && !customScript.trim())}
+              disabled={
+                !customTitle.trim() ||
+                launching ||
+                ((scriptMode === "import" || scriptMode === "youtube") && !customScript.trim())
+              }
               onClick={() => handleLaunch(customTitle)}
               className="shrink-0 whitespace-nowrap inline-flex items-center gap-1.5 px-4 py-2 rounded-md bg-ink dark:bg-stone-100 text-white dark:text-ink text-sm font-medium hover:opacity-90 disabled:opacity-40"
             >
@@ -1081,10 +1302,10 @@ export const NewProjectView: React.FC<Props> = ({
                 <Loader2 className="w-4 h-4 animate-spin" />
               ) : (
                 <>
-                  {scriptMode === "import"
+                  {scriptMode === "import" || scriptMode === "youtube"
                     ? lang === "vi"
-                      ? "Chạy từ Stage 3 (Voice)"
-                      : "Start from Stage 3 (Voice)"
+                      ? "Chạy từ Stage 2.5 → Render"
+                      : "Run QA → Voice → Render"
                     : t.startPipeline}
                   <ArrowRight className="w-4 h-4" />
                 </>

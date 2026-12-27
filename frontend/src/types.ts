@@ -132,6 +132,7 @@ export interface ProjectArtifacts {
   } | null;
   image_count: number;
   thumbnails?: string[];
+  short_thumbnails?: string[];
   has_voice: boolean;
   has_video: boolean;
   has_srt: boolean;
@@ -210,6 +211,8 @@ export interface ProjectArtifacts {
     short_title: string;
     short_description: string;
     pinned_comment?: string;
+    recommended_short_thumbnail?: string;
+    recommended_short_thumbnail_reason?: string;
     reason: string;
   } | null;
   tiktok_metadata?: {
@@ -349,7 +352,8 @@ export interface StudioSettings {
   project_categories?: string[];
   flow_url?: string;
   flow_accounts?: FlowAccountProfile[];
-  tts_engine: "gemini_tts" | "vieneu_tts" | "edge_tts_pro";
+  tts_engine: "gemini_tts" | "vieneu_tts" | "edge_tts_pro" | "kokoro_tts";
+  kokoro_tts_voice?: string;
   gemini_tts_model: string;
   gemini_tts_voice: string;
   gemini_tts_style: string;
