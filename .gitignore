@@ -14,6 +14,8 @@ dist/
 # Node / Frontend build
 frontend/node_modules/
 frontend/dist/
+remotion-studio/node_modules/
+remotion-studio/out/
 
 # Local runtime secrets, settings & generated video projects
 data/studio_settings.json
