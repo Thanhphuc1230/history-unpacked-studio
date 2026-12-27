@@ -2043,3 +2043,51 @@ def test_kokoro_tts_synthesis_and_vi_fallback(tmp_path: Path, monkeypatch) -> No
     )
     assert called["edge"] is True
     assert "vi-fallback" in res_vi["engine"]
+
+
+def test_audience_simulator_200_viewers_and_anti_ai_gate(tmp_path: Path) -> None:
+    from backend.services.audience_simulator import (
+        compute_deterministic_audience_signals,
+        save_audience_report,
+        simulate_200_viewers,
+    )
+
+    # 1) Exclamation spam (>50% '!') + hands-on 3D static Rubik must trigger Anti-AI flags
+    spam_script = "\n".join(
+        [
+            "Khoan đã! Đừng vứt khối Rubik vội!",
+            "Sai bét rồi! Bạn đang xoay mặt sai cách!",
+            "Quá xịn! Chỉ cần 5 công thức cực dễ!",
+            "Đơn giản vậy thôi! Vào bước 1 ngay nào!",
+        ]
+    )
+    sig_bad = compute_deterministic_audience_signals(
+        "Giải Rubik 3x3 trong 9 phút!",
+        spam_script,
+        language="vi",
+        duration_sec=476.0,
+        has_motion_clips=False,
+    )
+    assert sig_bad["exclamation_ratio"] > 0.5
+    assert sig_bad["is_hands_on_3d_static"] is True
+    assert sig_bad["deterministic_anti_ai_score"] <= 13
+    assert len(sig_bad["flags"]) >= 2
+
+    # 2) Clean natural script passes deterministic 200-viewer fallback cleanly
+    clean_script = (
+        "Why do you remember an embarrassing sentence from five years ago right when you turn off the lights? "
+        "Your brain isn't broken. It is running a survival loop from 50,000 years ago. "
+        "Here is the three-step mechanism that shuts it down in 60 seconds."
+    )
+    rep = simulate_200_viewers(
+        "Why Your Brain Replays Embarrassing Memories at 2 AM",
+        clean_script,
+        language="en",
+        router=None,
+    )
+    assert rep["total_viewers"] == 200
+    assert len(rep["cohorts"]) == 4
+    assert sum(c["sample_size"] for c in rep["cohorts"]) == 200
+    assert rep["anti_ai_score"] >= 20
+    out_file = save_audience_report(tmp_path, rep)
+    assert out_file.is_file()

@@ -9,6 +9,7 @@ from typing import Any, Callable
 
 from backend.config import get_channel_profile
 from backend.providers.channel_memory import add_learned_rule
+from backend.services.audience_simulator import save_audience_report, simulate_200_viewers
 from backend.services.llm_router import LLMRouter, LLMRouterError
 
 
@@ -250,13 +251,27 @@ def run_script_qa_gate(
                     if log:
                         log(f"[Stage 2.5] Mistral Clarity fallback used ({exc})")
 
+    # 200-Viewer YouTube Focus Group Gate (Age 10-30) — checks CTR, retention, and Anti-AI feel
+    audience_200 = simulate_200_viewers(
+        title,
+        script_text,
+        language=language,
+        router=router,
+    )
+    save_audience_report(out_dir, audience_200)
+    if log:
+        log(
+            f"[Stage 2.5] 200-Viewer Focus Group (10-30): {audience_200['overall_score']}/100 | "
+            f"CTR Click Intent: {audience_200['click_intent_pct']}% | Anti-AI: {audience_200['anti_ai_score']}/25"
+        )
+
     total_score = (
         groq_res["hook_score"]
         + groq_res["spoken_rhythm_score"]
         + mistral_res["clarity_score"]
         + mistral_res["structure_pacing_score"]
     )
-    passed = total_score >= 80
+    passed = total_score >= 80 and bool(audience_200.get("passed", True))
 
     new_rules_learned: list[str] = []
     if (not passed or extract_rule) and groq_res["script_flaws"]:
@@ -293,6 +308,7 @@ def run_script_qa_gate(
         "new_rules_learned": new_rules_learned,
         "critic_provider": groq_res["provider"],
         "clarity_provider": mistral_res["provider"],
+        "audience_200": audience_200,
     }
 
     (out_dir / "script_qa.json").write_text(

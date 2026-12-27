@@ -204,12 +204,16 @@ Managed by `backend/pipeline/orchestrator.py` (`PipelineOrchestrator`), persiste
     - **YouTube Multi-Language Auto-Localization (`youtube_uploader.py`):** Upload UI supports `localization_preset` (`"none"`, `"high_rpm"` 7 rich markets, `"global_15"` 15 markets `@TOI-Histoire` strategy). `generate_youtube_localizations()` translates title (`<=100` chars) & description (preserving `00:00` chapters & `#hashtags`, 0 emojis) in 1 JSON call via `LLMRouter`, caches to `out/youtube_localizations.json`, and attaches `part=snippet,status,localizations` with automatic 400 fallback so uploads never fail.
     - **Kokoro-82M Local CPU Broadcast English TTS (`backend/providers/kokoro_tts.py`, `tts_engine="kokoro_tts"`):** Runs `kokoro-onnx` (`kokoro-v1.0.int8.onnx` ~88MB + `voices-v1.0.bin` ~27MB auto-cached in `%APPDATA%\HistoryUnpackedStudio\kokoro_models\`) locally on CPU with 8 curated EN voices (`am_michael` default, `am_adam`, `am_fenrir`, `am_echo`, `bm_george`, `af_heart`, `af_bella`, `bf_emma`), writes `<output>.edge_timings.json` for **0.05s Zero-Whisper Stage 4 Align**, and auto-falls back to `edge_tts_pro` (`vi-VN-NamMinhNeural`) if selected on a Vietnamese project.
     - **Remotion Motion Graphics Studio & Agent Skills (`remotion-studio/`, `C:\Users\Dell\.gemini\config\skills\remotion-*`):** Official `remotion-best-practices`, `remotion-create`, `remotion-captions`, and `remotion-render` skills are installed globally, paired with the local `remotion-studio/` workspace containing 2 parameterized 1080p templates: `DailyWhyFormulaCard` (sketchbook 4-step visual/Rubik motion) and `CapitalChroniclesChart` (dark documentary animated bar chart + count-up metric). Render any clip via `npx remotion render <CompId> out/<clip>.mp4 --props=<json> --is-production=false` and drop directly into `projects/<slug>/src/image/<NNN>-[<MMSS>]-motion.mp4` (`build_video.py` natively supports `.mp4` slide clips).
+41. **200-Viewer YouTube Focus Group Gate (Age 10–30) & Anti-AI Exclamation Cap (`backend/services/audience_simulator.py`, `step_script_qa.py`):**
+    - Every Stage 2.5 Script QA run now automatically executes `simulate_200_viewers()` across 4 cohorts (50 viewers each: `10–14`, `15–18`, `19–24`, `25–30`) and saves `out/audience_200_report.json`. Pass criteria: `overall_score >= 82/100` AND `click_intent_pct >= 68%`.
+    - **Strict Anti-AI Exclamation Cap:** Keep `!` endings at **`<= 25–30%`** of sentences (never `> 45%`, which caused `#056`'s `59.5%` exclamation ratio and robotic TTS cadence). Use natural periods `.`, curiosity questions `?`, and comedic pauses `...` so TTS sounds human.
+    - **Title + Thumbnail Complementarity & Format Fit:** Thumbnail text must complement (not repeat) the title, match actual video duration (`7:56` = `8 phút`, never `9 phút`), and avoid 100% static AI slides on 3D hands-on tutorials (insert Remotion motion clips for formula/chart/timeline beats).
 
 ---
 
 ## 6. Standard Dev, Test & Build Commands (PowerShell)
 ```powershell
-# 1. Run full unit test suite (61 tests)
+# 1. Run full unit test suite (62 tests)
 cd D:\youtube-claude\History-Unpacked\studio-app
 .\.venv\Scripts\python.exe -m pytest tests/test_studio.py -q
 
