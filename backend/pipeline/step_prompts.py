@@ -11,7 +11,7 @@ from typing import Any, Callable
 from backend.providers.ai_cache import ai_cache
 from backend.providers.ai_router import AITextClient
 from backend.providers.channel_memory import build_compact_memory_context
-from backend.providers.h2dev_bridge import export_h2dev_flow_queue
+from backend.providers.image_flow_bridge import export_image_flow_queue
 from backend.providers.token_optimizer import distill_master_prompt
 
 STYLE_ANCHOR_3D = (
@@ -417,7 +417,7 @@ TIMESTAMPS TO ILLUSTRATE:
     all_lines = all_prompts + thumb_prompts
 
     out_prompts_path.parent.mkdir(parents=True, exist_ok=True)
-    # Single unified 16:9 file: [MM:SS] scenes + trailing [THUMB01]..[THUMB04] (ignored by build_video, separated by h2dev_bridge)
+    # Single unified 16:9 file: [MM:SS] scenes + trailing [THUMB01]..[THUMB04] (ignored by build_video, separated by image_flow_bridge)
     out_prompts_path.write_text("\n".join(all_lines) + "\n", encoding="utf-8")
 
     # Separate 9:16 vertical Short thumbnail prompt file (NEVER mixed into 16:9 image_prompts_*.txt!)
@@ -676,19 +676,24 @@ SCRIPT CONTEXT:
         '(prefer **2–3 punchy words** like "COZY INSIDE?", "WHY AUTISM?", "NO ESCAPE?", "BAD IDEA?") — NEVER long sentences!'
     )
 
-    thumb_angles = (
-        """THE 4 REQUIRED ANGLES (CASE-STUDY FINANCE):
+    if no_recurring_host:
+        thumb_angles = """THE 4 REQUIRED ANGLES (CASE-STUDY FINANCE):
 - Line 1 MUST start with `[THUMB01] ` — Angle A (Iconic Collapse / Split Logo): Clean high-contrast 2D corporate visual + cracked/split iconic symbol + GIANT 2–3 word bold text.
 - Line 2 MUST start with `[THUMB02] ` — Angle B (Shocking Dollar Contrast): Visual comparison of the massive lost sum vs. tiny rejected price on a clean saturated backdrop + GIANT 2–3 word bold text.
 - Line 3 MUST start with `[THUMB03] ` — Angle C (Dramatic Inside Reveal): Clean cutaway/diagram reveal showing the hidden fatal flaw + GIANT 2–3 word bold text.
 - Line 4 MUST start with `[THUMB04] ` — Angle D (Unexpected Winner / Outcome): High-stakes visual twist showing the underdog crushing the giant + GIANT 2–3 word bold text."""
-        if no_recurring_host
-        else """THE 4 REQUIRED ANGLES (BRIGHT, CLEAN, HIGH-CTR MOBILE DESIGN):
+    elif language == "vi":
+        thumb_angles = """THE 4 REQUIRED ANGLES (PROVEN @VeKhoaHoc × @animvn × DAILY WHY HIGH-CTR FORMULAS):
+- Line 1 MUST start with `[THUMB01] ` — Angle A (@VeKhoaHoc Pure-White Showdown / Visual Metaphor): PURE CLEAN WHITE background (#FFFFFF) that pops dramatically on YouTube Dark Mode! GIANT bold rounded sans-serif Vietnamese ALL-CAPS text across the top with generous top margin (RED #E0302B and BLACK #111111, or RED vs NAVY BLUE #14213D for a VS clash). Below: an unmistakable 1-second hand-drawn 2D visual metaphor (e.g., two personified concepts facing off with a yellow lightning bolt between them, OR one supreme symbol on a throne while rivals bow below). Empty bottom-right corner.
+- Line 2 MUST start with `[THUMB02] ` — Angle B (@VeKhoaHoc Editorial Left-Text / Right-Visual): PURE CLEAN WHITE background (#FFFFFF) with subtle light-gray repeating formula/pattern watermark behind. Left side: 2–3 stacked lines of GIANT bold Vietnamese ALL-CAPS text (BLACK + RED with thick black outline highlighting the shocking number or extreme question). Right side: HUGE vibrant close-up 2D hand-drawn object/hands/brain cutaway with a curved bright-yellow arrow pointing to the key twist. Empty bottom-right corner.
+- Line 3 MUST start with `[THUMB03] ` — Angle C (@animvn Minimalist Dark Before -> After): Ultra-clean DEEP MATTE BLACK background (#0B0D12), two crisp glowing/high-contrast flat 2D visual states (BEFORE on left -> AFTER on right) connected by a bold golden-yellow arrow in the center, and GIANT clean WHITE + GOLDEN-ORANGE (#F59E0B) Vietnamese ALL-CAPS text at the bottom/top emphasizing 1 shocking number or keyword. Empty bottom-right corner.
+- Line 4 MUST start with `[THUMB04] ` — Angle D (Daily Why Mascot Close-Up Reaction): Clean vibrant flat solid backdrop (golden-yellow #FFD200 or sky-blue #38BDF8), HUGE close-up of the recurring spiky red-haired white-head glasses mascot with an extreme shocked/mind-blown expression + 1 oversized iconic prop filling 70% of the frame, 2–4 punchy Vietnamese ALL-CAPS words with generous top margin. Empty bottom-right corner."""
+    else:
+        thumb_angles = """THE 4 REQUIRED ANGLES (BRIGHT, CLEAN, HIGH-CTR MOBILE DESIGN):
 - Line 1 MUST start with `[THUMB01] ` — Angle A (Bold Split Contrast): Crisp left-vs-right flat solid color split (e.g., bright golden-yellow #FFD200 vs deep royal navy #14213D with a bold white lightning divider), HUGE close-up characters/icons filling 70% of the frame, 2–3 punchy words at top.
 - Line 2 MUST start with `[THUMB02] ` — Angle B (Huge Close-Up Reveal + Arrow): Vivid clean sky-blue (#38BDF8) or warm cream (#FFF7ED) backdrop, HUGE close-up focal object/cutaway + bold red curved arrow pointing to the twist, 2–3 punchy words.
 - Line 3 MUST start with `[THUMB03] ` — Angle C (Scale / Paradox Contrast): Dramatic big-vs-small visual contrast on a clean saturated solid backdrop (zero cluttered rooms!), 2–3 punchy words.
 - Line 4 MUST start with `[THUMB04] ` — Angle D (Relatable Shock Moment): Extreme close-up exaggerated comic reaction + 1 unmistakable oversized prop on a clean bright solid backdrop, 2–3 punchy words."""
-    )
 
     thumb_prompt = f"""Based on the CORE VIDEO TITLE and script below, write EXACTLY 4 distinct ultra-high-CTR "CLICK NGAY" YouTube Thumbnail options for Google Flow (Nano Banana 2.1).
 

@@ -93,9 +93,9 @@ def _classify_vi_prosody(sentence: str, idx: int, *, is_punchline: bool = False)
         # Dry / deadpan sarcastic reveal
         return ("+5%", "-5Hz", 0.34)
 
-    # Questions: clear inquisitive / teasing upward pitch lift + rhetorical pause
+    # Questions: clear inquisitive / teasing upward pitch lift + rhetorical pause (lets paradox sink in like @VeKhoaHoc)
     if s.endswith("?"):
-        return ("+10%", "+7Hz", 0.36)
+        return ("+10%", "+6Hz", 0.40)
 
     # Exclamations / energetic callouts
     if s.endswith("!"):
