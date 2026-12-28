@@ -27,6 +27,7 @@ const KOKORO_VOICES_EN = [
 ];
 
 const EDGE_VOICES_EN = [
+  { id: "en-US-ChristopherNeural", label: "⭐ Christopher (US Male · Documentary · Chronicles of Empires)" },
   { id: "en-US-AndrewMultilingualNeural", label: "⭐ Andrew Multilingual (US Male · Đề xuất · Miễn phí)" },
   { id: "en-US-BrianMultilingualNeural", label: "👨 Brian Multilingual (US Male · Documentary · Miễn phí)" },
   { id: "en-GB-RyanNeural", label: "👨 Ryan (UK Male · Classic · Miễn phí)" },
@@ -232,6 +233,14 @@ export const NewProjectView: React.FC<Props> = ({
     setSelectedProfileId(id);
     const found = profiles.find((p) => p.id === id);
     if (found) handlePromptTextChange(found.content);
+    if (id === "capital_chronicles_default") {
+      // Strict Single-Voice Brand Lock for Chronicles of Empires / Capital Chronicles
+      setChannelProfile("capital_chronicles");
+      setVisualStyle("2d_doodle");
+      setVideoLang("en");
+      setTtsEngine("edge_tts_pro");
+      setVoiceName("en-US-ChristopherNeural");
+    }
   };
 
   const handleQuickChannelProfile = (

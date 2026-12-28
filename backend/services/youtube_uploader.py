@@ -94,10 +94,22 @@ def generate_youtube_localizations(
     if cache_path and cache_path.exists():
         try:
             cached = json.loads(cache_path.read_text(encoding="utf-8"))
-            if isinstance(cached, dict) and cached.get("signature") == cache_sig:
-                locs = cached.get("localizations")
-                if isinstance(locs, dict) and locs:
-                    return locs
+            if isinstance(cached, dict):
+                if cached.get("signature") == cache_sig:
+                    locs = cached.get("localizations")
+                    if isinstance(locs, dict) and locs:
+                        return locs
+                # Also accept pre-generated flat {lang_code: {"title": ..., "description": ...}} files
+                flat_locs = {
+                    k.strip().lower(): {
+                        "title": str(v.get("title") or "").strip()[:100],
+                        "description": str(v.get("description") or clean_desc).strip()[:5000],
+                    }
+                    for k, v in cached.items()
+                    if isinstance(v, dict) and str(v.get("title") or "").strip() and k.strip().lower() != src
+                }
+                if flat_locs:
+                    return flat_locs
         except Exception:
             pass
 

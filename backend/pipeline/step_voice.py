@@ -60,7 +60,11 @@ def generate_voiceover(
     elif language == "vi":
         default_edge_voice = "vi-VN-NamMinhNeural"
     elif is_case_study:
+        # Strict Single-Voice Brand Lock for Chronicles of Empires / Capital Chronicles
         default_edge_voice = "en-US-ChristopherNeural"
+        if engine in ("edge_tts_pro", "", None) or not tts_engine_override:
+            engine = "edge_tts_pro"
+            voice_override = "en-US-ChristopherNeural"
     else:
         default_edge_voice = settings.get("edge_tts_voice", "en-US-AndrewNeural")
 
