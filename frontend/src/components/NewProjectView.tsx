@@ -184,17 +184,13 @@ export const NewProjectView: React.FC<Props> = ({
 
   const applyLanguageSwitch = (nextLang: "en" | "vi", engine = ttsEngine) => {
     setVideoLang(nextLang);
-    if (nextLang === "vi" && hasVieneuKey) {
-      setTtsEngine("vieneu_tts");
-      setVoiceName(defaultVieneuVoice || "son-ky");
-      return;
-    }
-    if (nextLang === "vi" && engine === "kokoro_tts") {
+    if (nextLang === "vi") {
+      // Single-Voice Brand Lock for Daily Why (VI): always default to 1 consistent signature voice
       setTtsEngine("edge_tts_pro");
       setVoiceName("vi-VN-NamMinhNeural");
       return;
     }
-    if (nextLang === "en" && engine === "vieneu_tts") {
+    if (engine === "vieneu_tts") {
       const enEngine = defaultTtsEngine === "vieneu_tts" ? "kokoro_tts" : defaultTtsEngine;
       setTtsEngine(enEngine);
       setVoiceName(
@@ -207,7 +203,7 @@ export const NewProjectView: React.FC<Props> = ({
       return;
     }
     if (engine === "edge_tts_pro") {
-      setVoiceName(nextLang === "vi" ? "vi-VN-NamMinhNeural" : "en-US-AndrewMultilingualNeural");
+      setVoiceName("en-US-AndrewMultilingualNeural");
     }
   };
 

@@ -49,8 +49,15 @@ def generate_voiceover(
     engine = tts_engine_override or settings.get("tts_engine", "gemini_tts")
     prof_id = (channel_profile or "").strip().lower()
     is_case_study = prof_id in ("capital_chronicles", "en_capital_chronicles")
+    is_daily_why = prof_id == "vi_short_edutainment"
     narration_style = "documentary" if is_case_study else "witty"
-    if language == "vi":
+    if is_daily_why:
+        # Strict Single-Voice Brand Lock for Daily Why channel (consistency across all episodes)
+        default_edge_voice = "vi-VN-NamMinhNeural"
+        if engine in ("edge_tts_pro", "", None) or not tts_engine_override:
+            engine = "edge_tts_pro"
+            voice_override = "vi-VN-NamMinhNeural"
+    elif language == "vi":
         default_edge_voice = "vi-VN-NamMinhNeural"
     elif is_case_study:
         default_edge_voice = "en-US-ChristopherNeural"
