@@ -645,6 +645,13 @@ def generate_promo_short(
                 str(short_video),
             ]
         proc = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace")
+        if proc.returncode != 0 and "h264_qsv" in enc_args:
+            if log:
+                log("[Stage 8] h264_qsv failed mid-render — auto-falling back to libx264...")
+            fallback_enc = ["-c:v", "libx264", "-preset", "fast", "-crf", "20"]
+            idx_v = cmd.index("-c:v")
+            cmd_fb = cmd[:idx_v] + fallback_enc + cmd[idx_v + len(enc_args):]
+            proc = subprocess.run(cmd_fb, capture_output=True, text=True, encoding="utf-8", errors="replace")
         if proc.returncode != 0:
             raise RuntimeError(f"FFmpeg Short render failed:\n{proc.stderr[-600:]}")
 
