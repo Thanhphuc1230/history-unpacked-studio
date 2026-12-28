@@ -1,5 +1,21 @@
 import React, { useCallback, useEffect, useState } from "react";
-import { BookOpen, FileSpreadsheet, Film, Monitor, Moon, Plus, RefreshCw, Settings, SlidersHorizontal, Sun } from "lucide-react";
+import {
+  BookOpen,
+  ChevronDown,
+  ChevronRight,
+  FileSpreadsheet,
+  Film,
+  Folder,
+  FolderOpen,
+  Monitor,
+  Moon,
+  Plus,
+  RefreshCw,
+  Settings,
+  SlidersHorizontal,
+  Star,
+  Sun,
+} from "lucide-react";
 import { api, connectWs } from "./api";
 import { NewProjectView } from "./components/NewProjectView";
 import { OnboardingModal } from "./components/OnboardingModal";
@@ -76,6 +92,31 @@ export default function App() {
     }
     return "updated_desc";
   });
+  const [pinnedSlugs, setPinnedSlugs] = useState<string[]>(() => {
+    try {
+      const raw = JSON.parse(localStorage.getItem("studio_sidebar_filters_v1") || "{}");
+      return Array.isArray(raw.pinnedSlugs) ? raw.pinnedSlugs : [];
+    } catch {
+      return [];
+    }
+  });
+  const [groupByCategory, setGroupByCategory] = useState<boolean>(() => {
+    try {
+      const raw = JSON.parse(localStorage.getItem("studio_sidebar_filters_v1") || "{}");
+      return typeof raw.groupByCategory === "boolean" ? raw.groupByCategory : true;
+    } catch {
+      return true;
+    }
+  });
+  const [collapsedGroups, setCollapsedGroups] = useState<Record<string, boolean>>(() => {
+    try {
+      const raw = JSON.parse(localStorage.getItem("studio_sidebar_filters_v1") || "{}");
+      return raw.collapsedGroups && typeof raw.collapsedGroups === "object" ? raw.collapsedGroups : {};
+    } catch {
+      return {};
+    }
+  });
+  const [expandedGroups, setExpandedGroups] = useState<Record<string, boolean>>({});
 
   useEffect(() => {
     try {
@@ -87,12 +128,30 @@ export default function App() {
           checklist: selectedChecklist,
           categories: selectedCategories,
           sortBy,
+          pinnedSlugs,
+          groupByCategory,
+          collapsedGroups,
         })
       );
     } catch {
       // ignore storage errors
     }
-  }, [selectedStatuses, selectedLanguages, selectedChecklist, selectedCategories, sortBy]);
+  }, [
+    selectedStatuses,
+    selectedLanguages,
+    selectedChecklist,
+    selectedCategories,
+    sortBy,
+    pinnedSlugs,
+    groupByCategory,
+    collapsedGroups,
+  ]);
+
+  const togglePin = useCallback((slug: string) => {
+    setPinnedSlugs((prev) =>
+      prev.includes(slug) ? prev.filter((s) => s !== slug) : [slug, ...prev]
+    );
+  }, []);
   const [showFilterPopup, setShowFilterPopup] = useState(false);
   const [sidebarWidth, setSidebarWidth] = useState<number>(() => {
     try {
@@ -419,6 +478,26 @@ export default function App() {
             </select>
             <button
               type="button"
+              onClick={() => setGroupByCategory((v) => !v)}
+              title={
+                lang === "vi"
+                  ? groupByCategory
+                    ? "Đang nhóm theo thư mục (bấm để xem danh sách phẳng)"
+                    : "Bật nhóm dự án theo thư mục"
+                  : groupByCategory
+                  ? "Grouped by folder (click for flat list)"
+                  : "Group projects by folder"
+              }
+              className={`shrink-0 p-1.5 rounded border transition-colors ${
+                groupByCategory
+                  ? "border-accent/60 bg-accent/15 text-accent"
+                  : "border-line dark:border-graphite-line bg-paper dark:bg-graphite text-muted hover:text-ink dark:hover:text-white"
+              }`}
+            >
+              <Folder className="w-3.5 h-3.5" />
+            </button>
+            <button
+              type="button"
               onClick={() => setShowFilterPopup((v) => !v)}
               title={lang === "vi" ? "Lọc theo danh mục, trạng thái & checklist" : "Filter by category, status & checklist"}
               className={`shrink-0 relative p-1.5 rounded border transition-colors ${
@@ -637,8 +716,9 @@ export default function App() {
         </div>
 
         <div className="flex-1 overflow-y-auto px-2 space-y-0.5">
-          {projects
-            .filter((p) => {
+          {(() => {
+            const list = projects
+              .filter((p) => {
               if (
                 selectedStatuses.length > 0 &&
                 !selectedStatuses.includes(p.project_status as ProjectStatusKey)
@@ -676,6 +756,9 @@ export default function App() {
               );
             })
             .sort((a, b) => {
+              const aPin = pinnedSlugs.includes(a.slug) ? 1 : 0;
+              const bPin = pinnedSlugs.includes(b.slug) ? 1 : 0;
+              if (aPin !== bPin) return bPin - aPin;
               if (sortBy === "stt_asc") {
                 return (a.number ?? 999999) - (b.number ?? 999999);
               }
@@ -686,20 +769,31 @@ export default function App() {
                 return a.title.localeCompare(b.title, "vi", { sensitivity: "base" });
               }
               return (b.updated_at || "").localeCompare(a.updated_at || "");
-            })
-            .map((p, idx) => {
+            });
+
+            const renderProjectRow = (p: ProjectSummary, idx: number, compactGroup = false) => {
               const active = view === "project" && activeSlug === p.slug;
+              const isPinned = pinnedSlugs.includes(p.slug);
               const sttLabel =
                 p.number_label || `#${String(projects.length - idx).padStart(3, "0")}`;
               return (
-                <button
+                <div
                   key={p.slug}
+                  role="button"
+                  tabIndex={0}
                   title={p.title}
                   onClick={() => {
                     setActiveSlug(p.slug);
                     setView("project");
                   }}
-                  className={`w-full text-left px-2.5 py-2 rounded-md transition-colors ${
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" || e.key === " ") {
+                      e.preventDefault();
+                      setActiveSlug(p.slug);
+                      setView("project");
+                    }
+                  }}
+                  className={`group w-full text-left px-2.5 py-2 rounded-md transition-colors cursor-pointer ${
                     active
                       ? "bg-stone-100 dark:bg-stone-800 text-ink dark:text-white"
                       : "hover:bg-stone-50 dark:hover:bg-stone-800/50 text-stone-700 dark:text-stone-300"
@@ -707,6 +801,29 @@ export default function App() {
                 >
                   <div className="flex items-center justify-between gap-1.5">
                     <div className="flex items-center gap-1.5 min-w-0">
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          togglePin(p.slug);
+                        }}
+                        title={
+                          isPinned
+                            ? lang === "vi"
+                              ? "Bỏ ghim dự án"
+                              : "Unpin project"
+                            : lang === "vi"
+                            ? "Ghim dự án lên đầu"
+                            : "Pin project to top"
+                        }
+                        className={`shrink-0 p-0.5 rounded transition-opacity ${
+                          isPinned
+                            ? "text-amber-500 opacity-100"
+                            : "text-muted opacity-40 hover:opacity-100 hover:text-amber-500"
+                        }`}
+                      >
+                        <Star className={`w-3 h-3 ${isPinned ? "fill-amber-400" : ""}`} />
+                      </button>
                       <span className="shrink-0 font-mono text-[10px] font-semibold px-1 py-0.5 rounded bg-stone-200/80 dark:bg-stone-700/80 text-ink dark:text-stone-200">
                         {sttLabel}
                       </span>
@@ -729,9 +846,9 @@ export default function App() {
                       {p.is_running ? "RUN" : `${p.passed_steps}/${p.total_steps}`}
                     </span>
                   </div>
-                  <div className="flex items-center justify-between gap-2 mt-1">
+                  <div className="flex items-center justify-between gap-2 mt-1 pl-4">
                     <div className="flex items-center gap-1.5 min-w-0">
-                      {p.category && (
+                      {!compactGroup && p.category && (
                         <span className="shrink-0 px-1.5 py-0.2 rounded bg-violet-100 text-violet-800 dark:bg-violet-950/60 dark:text-violet-300 text-[9px] font-medium truncate max-w-[90px]">
                           {p.category}
                         </span>
@@ -740,9 +857,122 @@ export default function App() {
                     </div>
                     <StatusPill status={p.project_status} lang={lang} compact />
                   </div>
-                </button>
+                </div>
               );
-            })}
+            };
+
+            if (!groupByCategory) {
+              return list.map((p, idx) => renderProjectRow(p, idx, false));
+            }
+
+            const pinnedItems = list.filter((p) => pinnedSlugs.includes(p.slug));
+            const unpinnedItems = list.filter((p) => !pinnedSlugs.includes(p.slug));
+            const groupMap = new Map<string, ProjectSummary[]>();
+            for (const p of unpinnedItems) {
+              const gName = (p.category || "").trim() || (lang === "vi" ? "Chưa phân loại" : "Uncategorized");
+              const arr = groupMap.get(gName) || [];
+              arr.push(p);
+              groupMap.set(gName, arr);
+            }
+            const groupEntries = Array.from(groupMap.entries());
+            const GROUP_LIMIT = 7;
+
+            return (
+              <div className="space-y-1.5">
+                {pinnedItems.length > 0 && (
+                  <div className="space-y-0.5">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setCollapsedGroups((prev) => ({
+                          ...prev,
+                          __pinned__: !prev.__pinned__,
+                        }))
+                      }
+                      className="w-full flex items-center justify-between gap-1.5 px-2 py-1 rounded text-[11px] font-semibold text-amber-600 dark:text-amber-400 hover:bg-stone-50 dark:hover:bg-stone-800/40"
+                    >
+                      <span className="flex items-center gap-1.5 min-w-0">
+                        <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-400 shrink-0" />
+                        <span className="truncate">{lang === "vi" ? "Đã ghim" : "Pinned"}</span>
+                        <span className="text-[10px] font-mono opacity-75">({pinnedItems.length})</span>
+                      </span>
+                      {collapsedGroups.__pinned__ ? (
+                        <ChevronRight className="w-3.5 h-3.5 shrink-0 opacity-70" />
+                      ) : (
+                        <ChevronDown className="w-3.5 h-3.5 shrink-0 opacity-70" />
+                      )}
+                    </button>
+                    {!collapsedGroups.__pinned__ && (
+                      <div className="pl-1.5 space-y-0.5 border-l border-amber-400/30 ml-2.5">
+                        {pinnedItems.map((p, idx) => renderProjectRow(p, idx, false))}
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {groupEntries.map(([gName, items]) => {
+                  const isCollapsed = Boolean(collapsedGroups[gName]);
+                  const isExpanded = Boolean(expandedGroups[gName]);
+                  const visibleItems = isExpanded ? items : items.slice(0, GROUP_LIMIT);
+                  const hiddenCount = Math.max(0, items.length - GROUP_LIMIT);
+                  return (
+                    <div key={gName} className="space-y-0.5">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setCollapsedGroups((prev) => ({
+                            ...prev,
+                            [gName]: !prev[gName],
+                          }))
+                        }
+                        className="w-full flex items-center justify-between gap-1.5 px-2 py-1 rounded text-[11px] font-medium text-muted hover:text-ink dark:hover:text-stone-100 hover:bg-stone-50 dark:hover:bg-stone-800/40"
+                      >
+                        <span className="flex items-center gap-1.5 min-w-0">
+                          {isCollapsed ? (
+                            <Folder className="w-3.5 h-3.5 shrink-0 text-stone-400" />
+                          ) : (
+                            <FolderOpen className="w-3.5 h-3.5 shrink-0 text-stone-400" />
+                          )}
+                          <span className="truncate">{gName}</span>
+                          <span className="text-[10px] font-mono opacity-65">({items.length})</span>
+                        </span>
+                        {isCollapsed ? (
+                          <ChevronRight className="w-3.5 h-3.5 shrink-0 opacity-60" />
+                        ) : (
+                          <ChevronDown className="w-3.5 h-3.5 shrink-0 opacity-60" />
+                        )}
+                      </button>
+                      {!isCollapsed && (
+                        <div className="pl-1.5 space-y-0.5 border-l border-line/70 dark:border-graphite-line/70 ml-2.5">
+                          {visibleItems.map((p, idx) => renderProjectRow(p, idx, true))}
+                          {hiddenCount > 0 && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setExpandedGroups((prev) => ({
+                                  ...prev,
+                                  [gName]: !prev[gName],
+                                }))
+                              }
+                              className="w-full text-left px-2.5 py-1 rounded text-[11px] font-medium text-muted hover:text-accent hover:bg-stone-50 dark:hover:bg-stone-800/40 transition-colors"
+                            >
+                              {isExpanded
+                                ? lang === "vi"
+                                  ? "Thu gọn"
+                                  : "Show less"
+                                : lang === "vi"
+                                ? `Xem thêm ${hiddenCount} dự án`
+                                : `Show ${hiddenCount} More`}
+                            </button>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            );
+          })()}
         </div>
 
         <div className="p-2 border-t border-line dark:border-graphite-line space-y-0.5">

@@ -206,6 +206,11 @@ class AITextClient:
                         if "thinking" in err_s.lower() and "thinking_config" in cfg_try:
                             cfg_kwargs.pop("thinking_config", None)
                             continue
+                        err_low = err_s.lower()
+                        if "api_key_invalid" in err_low or "api key not valid" in err_low:
+                            gemini_key_pool.mark_rate_limited(key, cooldown_sec=3600.0)
+                            if len(keys_order) > 1:
+                                break
                         if is_rate_limit_error(err_s):
                             gemini_key_pool.mark_rate_limited(key, cooldown_sec=65.0)
                             if len(keys_order) > 1:

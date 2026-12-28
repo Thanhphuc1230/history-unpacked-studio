@@ -111,10 +111,28 @@ def inpaint_box(arr: np.ndarray, y0: int, y1: int, x0: int, x1: int) -> None:
 
 
 def scale_mask(alpha_ref: np.ndarray, w: int, h: int) -> tuple[int, int, int, int, np.ndarray]:
-    """Scale the reference star alpha mask to match an image of size (w, h)."""
+    """Scale the reference star alpha mask to match an image of size (w, h).
+
+    Gemini places a square 4-pointed star anchored to the bottom-right corner
+    (~160px from right and bottom edges on ~1344/1376px long-edge renders, both
+    landscape 16:9 and portrait 9:16). Using independent sx/sy on portrait images
+    would squash the mask into an oval at the wrong offset.
+    """
     mh, mw = alpha_ref.shape
     if (w, h) == (REF_W, REF_H):
         return STAR_X0, STAR_Y0, mw, mh, alpha_ref
+    if h > w:
+        # Portrait image (e.g. 756x1344): scale uniformly by long edge, anchor to bottom-right
+        s = max(w, h) / max(REF_W, REF_H)
+        tw = max(1, int(round(mw * s)))
+        th = max(1, int(round(mh * s)))
+        br_dx = int(round((REF_W - STAR_X0) * s))
+        br_dy = int(round((REF_H - STAR_Y0) * s))
+        x0 = max(0, w - br_dx)
+        y0 = max(0, h - br_dy)
+        yy = np.linspace(0, mh - 1, th).astype(int)
+        xx = np.linspace(0, mw - 1, tw).astype(int)
+        return x0, y0, tw, th, alpha_ref[np.ix_(yy, xx)]
     sx, sy = w / REF_W, h / REF_H
     x0 = int(round(STAR_X0 * sx))
     y0 = int(round(STAR_Y0 * sy))
@@ -159,6 +177,19 @@ def process_image(
                 roi = arr[sy0 : sy0 + sth, sx0 : sx0 + stw]
                 a3 = alpha[:, :, None]
                 arr[sy0 : sy0 + sth, sx0 : sx0 + stw] = np.clip((roi - 255.0 * a3) / (1.0 - a3), 0.0, 255.0)
+                # If surrounding border is smooth (flat/solid corner) or ghost star remains, cleanly inpaint the star box
+                pad = 4
+                by0, by1 = max(0, sy0 + 2), min(h, sy0 + sth - 2)
+                bx0, bx1 = max(0, sx0 + 2), min(w, sx0 + stw - 2)
+                if by0 >= pad and bx0 >= pad and by1 + pad <= h and bx1 + pad <= w:
+                    border_px = np.concatenate([
+                        luma[by0 - pad : by0, bx0:bx1].ravel(),
+                        luma[by1 : by1 + pad, bx0:bx1].ravel(),
+                        luma[by0:by1, bx0 - pad : bx0].ravel(),
+                        luma[by0:by1, bx1 : bx1 + pad].ravel(),
+                    ])
+                    if float(border_px.std()) < 16.0:
+                        inpaint_box(arr, by0, by1, bx0, bx1)
 
     sx_r, sy_r = w / REF_W, h / REF_H
     ax0 = int(round(AI_X0 * sx_r))

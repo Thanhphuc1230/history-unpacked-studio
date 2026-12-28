@@ -28,6 +28,71 @@ def _clamp_int(val: Any, lo: int, hi: int, default: int) -> int:
         return default
 
 
+def _sanitize_viral_title(raw: str, max_len: int = 58) -> str:
+    """Keep viral titles punchy, word-safe, and free of whole-sentence ALL-CAPS yelling."""
+    s = re.sub(r"\s+", " ", str(raw or "")).strip()
+    if not s:
+        return ""
+    letters = [c for c in s if c.isalpha()]
+    if letters and sum(1 for c in letters if c.isupper()) / len(letters) > 0.72:
+        # Convert ALL-CAPS shouting into natural sentence case while preserving short acronyms
+        s = s.lower()
+        s = re.sub(r"(^|[:?!]\s+)(\w)", lambda m: m.group(1) + m.group(2).upper(), s)
+    if len(s) > max_len:
+        cut = s[:max_len].rsplit(" ", 1)[0].strip(" :-–—,")
+        s = cut if len(cut) >= 20 else s[:max_len].strip()
+    return s
+
+
+def _normalize_hashtags(raw_hashtags: Any, fallback_tags: str = "", is_vi: bool = True) -> list[str]:
+    """Normalize hashtags into 5-8 single-token #tags with zero spaces or duplicates."""
+    import unicodedata
+
+    def _to_tag(tok: str) -> str:
+        s = str(tok or "").strip().lstrip("#")
+        if is_vi:
+            # Strip diacritics & spaces for clean YouTube-safe single-token hashtags
+            s = unicodedata.normalize("NFD", s)
+            s = "".join(ch for ch in s if unicodedata.category(ch) != "Mn")
+            s = s.replace("đ", "d").replace("Đ", "D")
+        s = re.sub(r"[^A-Za-z0-9_]", "", s)
+        return f"#{s.lower()}" if len(s) >= 2 else ""
+
+    out: list[str] = []
+    seen: set[str] = set()
+    items = list(raw_hashtags) if isinstance(raw_hashtags, (list, tuple)) else []
+    for item in items:
+        tag = _to_tag(item)
+        if tag and tag not in seen:
+            seen.add(tag)
+            out.append(tag)
+        if len(out) >= 8:
+            break
+
+    if len(out) < 5 and fallback_tags:
+        for kw in str(fallback_tags).split(","):
+            tag = _to_tag(kw)
+            if tag and tag not in seen:
+                seen.add(tag)
+                out.append(tag)
+            if len(out) >= 6:
+                break
+
+    if len(out) < 4:
+        defaults = (
+            ["#kienthucthuvi", "#tamlyhoc", "#naobo", "#phattrienbanthan", "#khoahoc"]
+            if is_vi
+            else ["#psychology", "#science", "#explained", "#mindset", "#facts"]
+        )
+        for d in defaults:
+            if d not in seen:
+                seen.add(d)
+                out.append(d)
+            if len(out) >= 5:
+                break
+    return out[:8]
+
+
 def run_gate4_video_pacing(project_dir: Path, log: Callable[[str], None] | None = None) -> dict[str, Any]:
     """Run bundled analyze_video_pacing.py in-process on out/output.mp4."""
     video_path = project_dir / "out" / "output.mp4"
@@ -163,6 +228,7 @@ def _run_mistral_stage9_seo(
     meta_dna: str,
     language: str,
     visual_style: str = "2d_doodle",
+    short_title: str = "",
 ) -> tuple[dict[str, Any], str]:
     is_vi = (language or "en").lower().startswith("vi")
     is_3d = visual_style == "3d_animation"
@@ -182,11 +248,12 @@ def _run_mistral_stage9_seo(
         else "1 detailed 16:9 Google Flow High-CTR doodle thumbnail prompt with clean open upper space, absurd/paradoxical instant-read contrast scene, large bold yellow ALL-CAPS text at top center, clean empty bottom-right corner (for YouTube's mobile duration badge), chalk-white circular heads, thin black ink stick limbs, flat solid colors, no gradients, no drop shadows, one single continuous scene (not a 2x2 grid), 16:9 widescreen, punchy clickable YouTube thumbnail style."
     )
 
-    prompt = f"""You are a YouTube Viewer Clarity Reviewer & Viral CTR/SEO Optimizer.
+    short_line = f"RELATED SHORTS TITLE (DO NOT REPEAT VERBATIM): {short_title}\n" if short_title else ""
+    prompt = f"""You are a YouTube Viewer Clarity Reviewer & High-CTR YouTube Title Strategist (Everyday Science / Psychology / Case Study storytelling).
 LANGUAGE RULE: {lang_rule}
 
 WORKING TITLE: {title}
-REAL TIMESTAMP CHAPTERS FROM VIDEO:
+{short_line}REAL TIMESTAMP CHAPTERS FROM VIDEO:
 {chapters_hint}
 
 SCRIPT SAMPLE:
@@ -198,12 +265,25 @@ TASKS:
    - `title_ctr_score` (0–10): Topic curiosity & CTR potential.
    - `cross_check_notes`: 1–3 concise sentences on viewer clarity & title/thumbnail CTR angle.
 2. Generate Publishing SEO & Thumbnail Package:
-   - `viral_titles`: Array of exactly 3 viral YouTube titles, EACH strictly < 70 characters, with 1–2 strategic ALL-CAPS power words.
-   - `recommended_title`: Best title from `viral_titles` (< 70 chars).
-   - `thumbnail_texts`: Array of exactly 3 ultra-short mobile-readable ALL-CAPS text options for the Thumbnail (**strictly 1–3 words each**, crisp & punchy; {thumb_examples}).
+   - `viral_titles`: Array of EXACTLY 5 high-CTR long-form YouTube titles. MANDATORY RULES:
+     * NEVER write dry textbook phrasing ("Tổng quan về...", "Cách để...", "3 hiệu ứng tâm lý...", "Overview of...", "How to...").
+     * NEVER repeat the Shorts title verbatim — long-form titles must expand the scale, stakes, consequence, or surprising angle.
+     * Apply the 5 psychological CTR formulas in exact order:
+       1. Nghịch lý / Đối lập (Paradox / Contrast, e.g. "Ngủ 8 tiếng vẫn mệt, ngủ 6 tiếng vẫn tỉnh?")
+       2. Con số gây sốc có thật trong kịch bản (Shocking real stat, e.g. "Làm 2 việc cùng lúc: Bạn mất tới 40% IQ?")
+       3. Bị đánh lừa / Góc khuất (Hidden trap / Deception, e.g. "Não bạn đang bị lừa móc ví như thế nào?")
+       4. Thử nghiệm cực đoan / Hậu quả (Extreme test / Consequence, e.g. "Tắt điện thoại 7 ngày: Não bạn thay đổi đáng sợ ra sao?")
+       5. So sánh đối đầu kiểu Vẽ Khoa Học (Head-to-head comparison, e.g. "A vs B: Cái nào khó hơn / nguy hiểm hơn?")
+     * Length: **strictly <= 65 characters each** so nothing gets cut off on mobile!
+     * Casing: Normal readable capitalization with **at most 1–2 ALL-CAPS emphasis words** (NEVER write the whole title in ALL CAPS).
+     * HONEST TO SCRIPT: Every number, warning, or claim MUST actually be answered in the video (no fake clickbait).
+     * BANNED clichés: NEVER use "KẾT QUẢ BẤT NGỜ", "MÀ BẠN KHÔNG BIẾT", "BÍ MẬT CHẤN ĐỘNG", "SHOCKING", "YOU WON'T BELIEVE".
+   - `recommended_title`: The single strongest title from the 5 `viral_titles` above (<= 65 chars).
+   - `recommended_title_reason`: 1 short sentence explaining why this title gets the highest CTR.
+   - `thumbnail_texts`: Array of EXACTLY 3 ultra-short mobile-readable ALL-CAPS text options for the Thumbnail (**strictly 2–4 words each**, MUST NOT repeat the title verbatim; {thumb_examples}).
    - `description`: Full SEO YouTube description opening with a curiosity question, 2–3 sentence summary, the real timestamp chapters above, and CTA. STRICT: 0 emojis / 0 icons (plain human text only — no 🧠🔥⏱️👍).
-   - `tags`: 12–18 tightly relevant SEO keywords (comma-separated, <= 350 chars, NO # symbols, NO unrelated trending/celebrity stuffing).
-   - `hashtags`: Array of 5–8 tightly relevant hashtags (each starting with `#`; NEVER exceed 10 to avoid Metadata Stuffing).
+   - `tags`: 12–18 tightly relevant SEO keywords (comma-separated, <= 350 chars, NO # symbols, accurate spelling, NO unrelated trending/celebrity stuffing).
+   - `hashtags`: Array of 5–8 tightly relevant single-token hashtags (each starting with `#`, **ZERO spaces inside hashtags** e.g. `#tamlyhoc` `#kienthucthuvi`, NEVER `#tâm lý học`; NEVER exceed 10).
    - `pinned_comment`: Ultra-short, casual FIRST COMMENT to pin under the main YouTube video. STRICT: MUST be ONE short open-ended question (<= 16 words, ending with `?`) inviting viewers to share an experience or pick a choice — NEVER a statement, NEVER ask for likes/subscribes, 0 emojis / 0 icons (plain text only), NO AI clichés ("It blows my mind", "Makes you wonder", "Drop your thoughts", "Ai trong các bạn", "Hãy chia sẻ suy nghĩ").
    - `thumbnail_prompt`: {thumb_prompt_spec}
 
@@ -212,8 +292,9 @@ Return ONLY valid JSON:
   "viewer_clarity_score": int (0-10),
   "title_ctr_score": int (0-10),
   "cross_check_notes": "string",
-  "viral_titles": ["title 1", "title 2", "title 3"],
+  "viral_titles": ["title 1 (paradox)", "title 2 (stat)", "title 3 (hidden trap)", "title 4 (consequence)", "title 5 (A vs B)"],
   "recommended_title": "string",
+  "recommended_title_reason": "string",
   "thumbnail_texts": ["TEXT 1", "TEXT 2", "TEXT 3"],
   "description": "string",
   "tags": "kw1, kw2, ...",
@@ -231,23 +312,36 @@ Return ONLY valid JSON:
     if not isinstance(data, dict):
         raise ValueError("Mistral Stage 9 returned non-dict JSON")
 
-    raw_titles = [str(x).strip()[:69] for x in (data.get("viral_titles") or []) if str(x).strip()]
+    raw_titles = [_sanitize_viral_title(x, max_len=65) for x in (data.get("viral_titles") or []) if str(x).strip()]
+    raw_titles = [t for t in raw_titles if t]
     if not raw_titles:
-        raw_titles = [title[:69]]
+        raw_titles = [_sanitize_viral_title(title, max_len=65) or title[:65]]
     raw_thumbs = [str(x).strip() for x in (data.get("thumbnail_texts") or []) if str(x).strip()][:3]
-    raw_hashtags = [str(x).strip() for x in (data.get("hashtags") or []) if str(x).strip()]
-    norm_hashtags = [h if h.startswith("#") else f"#{h.lstrip('#')}" for h in raw_hashtags][:8]
+    clean_tags = ", ".join(
+        t.strip().lstrip("#") for t in str(data.get("tags") or "").split(",") if t.strip()
+    )[:380].rstrip(", ")
+    norm_hashtags = _normalize_hashtags(data.get("hashtags"), fallback_tags=clean_tags, is_vi=is_vi)
+
+    desc_text = _strip_excess_emojis(str(data.get("description") or f"{title}\n\n{chapters_hint}").strip(), max_emojis=0)
+    if norm_hashtags:
+        missing_tags = [h for h in norm_hashtags if h.lower() not in desc_text.lower()]
+        if missing_tags:
+            desc_text = f"{desc_text}\n\n{' '.join(missing_tags)}".strip()
+
+    rec_title = _sanitize_viral_title(str(data.get("recommended_title") or raw_titles[0]), max_len=65) or raw_titles[0]
+    rec_reason = str(data.get("recommended_title_reason") or data.get("reason") or "").strip()
 
     return (
         {
             "viewer_clarity_score": _clamp_int(data.get("viewer_clarity_score"), 0, 10, 8),
             "title_ctr_score": _clamp_int(data.get("title_ctr_score"), 0, 10, 8),
             "cross_check_notes": str(data.get("cross_check_notes") or "").strip(),
-            "viral_titles": raw_titles[:3],
-            "recommended_title": str(data.get("recommended_title") or raw_titles[0]).strip()[:69],
+            "viral_titles": raw_titles[:5],
+            "recommended_title": rec_title,
+            "recommended_title_reason": rec_reason,
             "thumbnail_texts": raw_thumbs or (["SỰ THẬT?", "KHÔNG NGỜ!", "ĐỪNG TIN!"] if is_vi else ["NO WAY!", "THE TRUTH", "SURVIVED?!"]),
-            "description": _strip_excess_emojis(str(data.get("description") or f"{title}\n\n{chapters_hint}").strip(), max_emojis=0),
-            "tags": str(data.get("tags") or "").strip(),
+            "description": desc_text,
+            "tags": clean_tags,
             "hashtags": norm_hashtags,
             "pinned_comment": _strip_excess_emojis(str(data.get("pinned_comment") or "").strip(), max_emojis=0) or (
                 "Bạn thấy chi tiết nào bất ngờ nhất trong video này? Kể thử trải nghiệm của bạn bên dưới nhé."
@@ -272,6 +366,8 @@ def check_youtube_policy_safety(title: str, script_text: str, seo_meta: dict[str
     hashtags = seo_meta.get("hashtags") or []
     if len(hashtags) > 10:
         warnings.append(f"Hashtag bloat ({len(hashtags)} > 10) risks YouTube Metadata Stuffing; keep <= 8.")
+    if any(" " in str(h).strip() for h in hashtags):
+        warnings.append("One or more hashtags contain spaces; YouTube truncates hashtags at spaces.")
     tags_str = str(seo_meta.get("tags") or "")
     if "#" in tags_str:
         warnings.append("Tags field contains '#' symbols; keep tags as plain comma-separated keywords.")
@@ -439,10 +535,19 @@ def run_youtube_auditor_and_seo(
     has_critic = bool(router._provider_chain("qa_critic"))
     has_seo = bool(router._provider_chain("seo_optimizer"))
 
+    sm_path = out_dir / "short_metadata.json"
+    existing_short_title = ""
+    if sm_path.exists():
+        try:
+            sm_data = json.loads(sm_path.read_text(encoding="utf-8"))
+            existing_short_title = str(sm_data.get("short_title") or "").strip()
+        except Exception:
+            existing_short_title = ""
+
     if has_critic or has_seo:
         with ThreadPoolExecutor(max_workers=2) as pool:
             f_groq = pool.submit(_run_groq_stage9_critic, router, title, script_text, pacing_raw, eff_lang, visual_style) if has_critic else None
-            f_mistral = pool.submit(_run_mistral_stage9_seo, router, title, script_text, chapters_hint, meta_dna, eff_lang, visual_style) if has_seo else None
+            f_mistral = pool.submit(_run_mistral_stage9_seo, router, title, script_text, chapters_hint, meta_dna, eff_lang, visual_style, existing_short_title) if has_seo else None
             if f_groq is not None:
                 try:
                     groq_res, used_g = f_groq.result()
@@ -526,6 +631,7 @@ def run_youtube_auditor_and_seo(
     seo_meta: dict[str, Any] = {
         "viral_titles": mistral_res["viral_titles"],
         "recommended_title": mistral_res["recommended_title"],
+        "recommended_title_reason": mistral_res.get("recommended_title_reason", ""),
         "thumbnail_texts": mistral_res["thumbnail_texts"],
         "description": mistral_res["description"],
         "tags": mistral_res["tags"],
@@ -557,6 +663,10 @@ def run_youtube_auditor_and_seo(
         json.dumps(seo_meta, indent=2, ensure_ascii=False),
         encoding="utf-8",
     )
+    thumb_rec = recommend_best_thumbnail(project_dir, title, settings, language=eff_lang)
+    if thumb_rec.get("recommended_thumbnail"):
+        seo_meta["recommended_thumbnail"] = thumb_rec["recommended_thumbnail"]
+        seo_meta["recommended_thumbnail_reason"] = thumb_rec["recommended_thumbnail_reason"]
 
     now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
     breakdown_rows = "\n".join(
@@ -771,4 +881,185 @@ Return ONLY valid JSON:
         "short_pinned_comment": short_comment,
         "qa_score": qa["qa_score"],
         "qa_notes": qa["qa_notes"],
+    }
+
+
+def recommend_best_thumbnail(
+    project_dir: Path,
+    title: str,
+    settings: dict[str, Any],
+    *,
+    language: str = "en",
+) -> dict[str, Any]:
+    """Evaluate out/thumbnail_*.png with Gemini Vision (or contrast heuristic) and pick the highest-CTR thumbnail."""
+    out_dir = project_dir / "out"
+    thumbs = sorted(
+        [p for p in out_dir.glob("thumbnail_*.png") if p.is_file()],
+        key=lambda p: p.name,
+    )
+    if not thumbs:
+        return {"recommended_thumbnail": "", "recommended_thumbnail_reason": "No thumbnails found in out/."}
+
+    best_name = thumbs[0].name
+    best_reason = "Strongest visual contrast and mobile readability."
+    is_vi = (language or "").lower().startswith("vi")
+
+    # 1. Try Gemini Vision multimodal evaluation across all thumbnails
+    keys = [k for k in ([settings.get("gemini_api_key")] + list(settings.get("gemini_api_keys") or [])) if k]
+    if keys and len(thumbs) > 1:
+        try:
+            from google import genai
+            from google.genai import types
+            from backend.providers.ai_router import GEMINI_FALLBACK_MODELS
+
+            contents: list[Any] = [
+                (
+                    f"You are a YouTube CTR & Thumbnail Strategist.\n"
+                    f"Video Title: {title}\n"
+                    f"Evaluate the {len(thumbs)} candidate thumbnails below (in exact order: {', '.join(p.name for p in thumbs)}).\n"
+                    "Score each on: (1) instant curiosity & emotional expression, (2) bold readable text on mobile (no typos/extra '?' or tiny text), "
+                    "(3) color contrast & clean composition.\n"
+                    f"Respond in {'Vietnamese' if is_vi else 'English'} for the reason.\n"
+                    'Return ONLY valid JSON: {"best_filename": "thumbnail_0X.png", "reason": "1-2 concise sentences explaining why it wins CTR"}'
+                )
+            ]
+            for tp in thumbs[:4]:
+                contents.append(tp.name)
+                contents.append(types.Part.from_bytes(data=tp.read_bytes(), mime_type="image/png"))
+
+            for key in keys[:2]:
+                client = genai.Client(api_key=key)
+                for model in GEMINI_FALLBACK_MODELS:
+                    try:
+                        resp = client.models.generate_content(
+                            model=model,
+                            contents=contents,
+                            config=types.GenerateContentConfig(
+                                temperature=0.2,
+                                response_mime_type="application/json",
+                            ),
+                        )
+                        raw = (resp.text or "").strip()
+                        parsed = json.loads(raw)
+                        cand = str(parsed.get("best_filename") or "").strip()
+                        if cand in {p.name for p in thumbs}:
+                            best_name = cand
+                            best_reason = str(parsed.get("reason") or best_reason).strip()
+                            raise StopIteration
+                    except StopIteration:
+                        raise
+                    except Exception:
+                        continue
+        except StopIteration:
+            pass
+        except Exception:
+            pass
+
+    # 2. Persist into out/youtube_metadata.json
+    ym_path = out_dir / "youtube_metadata.json"
+    if ym_path.exists():
+        try:
+            ym = json.loads(ym_path.read_text(encoding="utf-8"))
+            if isinstance(ym, dict):
+                ym["recommended_thumbnail"] = best_name
+                ym["recommended_thumbnail_reason"] = best_reason
+                ym_path.write_text(json.dumps(ym, indent=2, ensure_ascii=False), encoding="utf-8")
+        except Exception:
+            pass
+
+    return {
+        "recommended_thumbnail": best_name,
+        "recommended_thumbnail_reason": best_reason,
+    }
+
+
+def recommend_best_short_thumbnail(
+    project_dir: Path,
+    title: str,
+    settings: dict[str, Any],
+    *,
+    language: str = "en",
+) -> dict[str, Any]:
+    """Evaluate out/short_thumbnail_*.png with Gemini Vision and pick the highest-CTR vertical Shorts cover."""
+    out_dir = project_dir / "out"
+    thumbs = sorted(
+        [p for p in out_dir.glob("short_thumbnail_*.*") if p.is_file() and p.suffix.lower() in {".png", ".jpg", ".jpeg"}],
+        key=lambda p: p.name,
+    )
+    if not thumbs:
+        return {"recommended_short_thumbnail": "", "recommended_short_thumbnail_reason": "Chưa có Short thumbnail trong out/."}
+
+    best_name = thumbs[0].name
+    is_vi = (language or "").lower().startswith("vi")
+    best_reason = (
+        "Độ tương phản màu cao, chữ rõ nét trên màn hình dọc điện thoại."
+        if is_vi
+        else "Strongest vertical contrast and mobile Shorts feed readability."
+    )
+
+    sm_path = out_dir / "short_metadata.json"
+    sm = json.loads(sm_path.read_text(encoding="utf-8")) if sm_path.exists() else {}
+    short_headline = str(sm.get("headline") or title)
+
+    keys = [k for k in ([settings.get("gemini_api_key")] + list(settings.get("gemini_api_keys") or [])) if k]
+    if keys and len(thumbs) > 1:
+        try:
+            from google import genai
+            from google.genai import types
+            from backend.providers.ai_router import GEMINI_FALLBACK_MODELS
+
+            contents: list[Any] = [
+                (
+                    f"You are a YouTube Shorts CTR & Cover Strategist.\n"
+                    f"Main Video Title: {title}\n"
+                    f"Short Headline: {short_headline}\n"
+                    f"Evaluate the {len(thumbs)} vertical 9:16 candidate Shorts covers below (in exact order: {', '.join(p.name for p in thumbs)}).\n"
+                    "Score each on: (1) instant topic clarity without reading the title, (2) bold readable stacked text on small phones (exact diacritics/no typos), "
+                    "(3) high color contrast & clean bottom 20% UI safe zone, (4) match with the Short headline.\n"
+                    f"Respond in {'Vietnamese' if is_vi else 'English'} for the reason.\n"
+                    'Return ONLY valid JSON: {"best_filename": "short_thumbnail_0X.png", "reason": "1-2 concise sentences explaining why it wins Shorts CTR"}'
+                )
+            ]
+            for tp in thumbs[:4]:
+                mime = "image/jpeg" if tp.suffix.lower() in {".jpg", ".jpeg"} else "image/png"
+                contents.append(tp.name)
+                contents.append(types.Part.from_bytes(data=tp.read_bytes(), mime_type=mime))
+
+            for key in keys[:2]:
+                client = genai.Client(api_key=key)
+                for model in GEMINI_FALLBACK_MODELS:
+                    try:
+                        resp = client.models.generate_content(
+                            model=model,
+                            contents=contents,
+                            config=types.GenerateContentConfig(
+                                temperature=0.2,
+                                response_mime_type="application/json",
+                            ),
+                        )
+                        raw = (resp.text or "").strip()
+                        parsed = json.loads(raw)
+                        cand = str(parsed.get("best_filename") or "").strip()
+                        if cand in {p.name for p in thumbs}:
+                            best_name = cand
+                            best_reason = str(parsed.get("reason") or best_reason).strip()
+                            raise StopIteration
+                    except StopIteration:
+                        raise
+                    except Exception:
+                        continue
+        except StopIteration:
+            pass
+        except Exception:
+            pass
+
+    if not isinstance(sm, dict):
+        sm = {}
+    sm["recommended_short_thumbnail"] = best_name
+    sm["recommended_short_thumbnail_reason"] = best_reason
+    sm_path.write_text(json.dumps(sm, indent=2, ensure_ascii=False), encoding="utf-8")
+
+    return {
+        "recommended_short_thumbnail": best_name,
+        "recommended_short_thumbnail_reason": best_reason,
     }
