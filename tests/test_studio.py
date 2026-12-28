@@ -12,7 +12,7 @@ from backend.pipeline.step_prompts import _normalize_prompt_line
 from backend.pipeline.step_shorts import _build_short_ass, _parse_srt
 from backend.pipeline.step_topics import slugify_topic
 from backend.providers.edge_tts_pro import _classify_sentence_prosody
-from backend.providers.h2dev_bridge import export_h2dev_flow_queue, import_flow_images
+from backend.providers.image_flow_bridge import export_image_flow_queue, import_flow_images
 
 client = TestClient(app)
 
@@ -93,14 +93,14 @@ def test_force_alignment_and_srt():
     assert aligned[1][0] > aligned[0][0]
 
 
-def test_h2dev_flow_bridge_and_auto_rename(tmp_path: Path):
+def test_image_flow_bridge_and_auto_rename(tmp_path: Path):
     prompts_txt = tmp_path / "image_prompts_test.txt"
     prompts_txt.write_text(
         "[00:00] Hand-drawn 2D doodle scene one.\n\n[00:05] Hand-drawn 2D doodle scene two.\n",
         encoding="utf-8",
     )
     queue_txt = tmp_path / "flow_queue_test.txt"
-    count = export_h2dev_flow_queue(prompts_txt, queue_txt)
+    count = export_image_flow_queue(prompts_txt, queue_txt)
     assert count == 2
     assert len(queue_txt.read_text(encoding="utf-8").splitlines()) == 2
 
@@ -257,7 +257,7 @@ def test_clean_narration_italics_and_split_sleepy_beats():
 def test_thumbnail_separation_and_resize(tmp_path: Path):
     from PIL import Image
     from backend.pipeline.step_build import process_thumbnails
-    from backend.providers.h2dev_bridge import import_flow_images, parse_thumbnail_prompts
+    from backend.providers.image_flow_bridge import import_flow_images, parse_thumbnail_prompts
 
     prompts_txt = tmp_path / "image_prompts_demo.txt"
     prompts_txt.write_text(
@@ -399,7 +399,7 @@ def test_parallel_stage8_and_stage9_execution(tmp_path: Path, monkeypatch):
 
 def test_missing_images_export_and_supplement_merge(tmp_path: Path):
     from PIL import Image
-    from backend.providers.h2dev_bridge import (
+    from backend.providers.image_flow_bridge import (
         analyze_missing_images,
         export_missing_prompts,
         merge_supplement_folder,
@@ -1873,7 +1873,7 @@ def test_sanitize_viral_title_and_normalize_hashtags() -> None:
 
 def test_sthumb_routing_and_newest_mtime_wins(tmp_path: Path) -> None:
     import os
-    from backend.providers.h2dev_bridge import import_flow_images
+    from backend.providers.image_flow_bridge import import_flow_images
 
     dl = tmp_path / "dl"
     dl.mkdir()

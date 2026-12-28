@@ -17,8 +17,8 @@ try {
     & "$RepoRoot\.venv\Scripts\python.exe" -m pytest tests/test_studio.py -q
     if ($LASTEXITCODE -ne 0) { throw "Pytest failed ($LASTEXITCODE)" }
 
-    Write-Host "[3/4] h2dev_flow Chrome extension syntax check (node --check)..." -ForegroundColor Cyan
-    $ExtDir = "D:\youtube-claude\h2dev_flow"
+    Write-Host "[3/4] image_flow Chrome extension syntax check (node --check)..." -ForegroundColor Cyan
+    $ExtDir = "D:\youtube-claude\image_flow"
     foreach ($f in @("background.js", "sidepanel.js", "content.js")) {
         $p = Join-Path $ExtDir $f
         if (Test-Path $p) {

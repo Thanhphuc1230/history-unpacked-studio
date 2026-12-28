@@ -21,7 +21,7 @@ from typing import Any
 import requests
 
 from ..config import load_settings
-from .h2dev_bridge import analyze_missing_images, parse_prompt_file, parse_thumbnail_prompts
+from .image_flow_bridge import analyze_missing_images, parse_prompt_file, parse_thumbnail_prompts
 
 CF_FLUX_MODEL = "@cf/black-forest-labs/flux-1-schnell"
 _JOBS: dict[str, dict[str, Any]] = {}

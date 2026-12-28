@@ -489,7 +489,7 @@ export const api = {
     req<{ opened: string }>(`/api/projects/${slug}/open-folder?target=${target}`, {
       method: "POST",
     }),
-  openFlowPrompts: (slug: string, kind: "prompts" | "script" | "hook_video" = "prompts") =>
+  openFlowPrompts: (slug: string, kind: "prompts" | "script" | "hook_video" | "missing" = "prompts") =>
     req<{ ok: boolean; opened: string }>(
       `/api/projects/${encodeURIComponent(slug)}/open-prompts?kind=${kind}`,
       { method: "POST" }

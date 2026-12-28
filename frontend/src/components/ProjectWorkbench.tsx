@@ -947,7 +947,7 @@ export const ProjectWorkbench: React.FC<Props> = ({
           />
         )}
 
-        {/* Google Flow (h2dev_flow) Live Sync Card */}
+        {/* Google Flow (image_flow) Live Sync Card */}
         {(selectedStep === "images" || selectedStep === "prompts") && (
           <div className="bg-surface dark:bg-graphite-surface border border-orange-300 dark:border-orange-800/80 rounded-lg p-4 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-4">
@@ -970,7 +970,7 @@ export const ProjectWorkbench: React.FC<Props> = ({
                 <p className="text-xs text-muted leading-relaxed">
                   {t.flowDesc1}{" "}
                   <span className="font-mono text-ink dark:text-stone-200 select-all">image_prompts_{slug}.txt</span>{" "}
-                  {t.flowDesc2} <span className="font-semibold">h2dev_flow</span> {t.flowDesc3}{" "}
+                  {t.flowDesc2} <span className="font-semibold">image_flow</span> {t.flowDesc3}{" "}
                   <button
                     type="button"
                     onClick={() => {
@@ -1028,11 +1028,11 @@ export const ProjectWorkbench: React.FC<Props> = ({
                         <span className="font-semibold text-ink dark:text-stone-200">2. Tạo Ảnh (Google Flow / App):</span>{" "}
                         {lang === "vi" ? (
                           <>
-                            Chọn tỉ lệ <b className="text-ink dark:text-stone-100">{liveState.visual_style === "3d_animation" ? "9:16" : "16:9"}</b> · nạp file prompt vào <b>h2dev_flow</b> (hoặc bấm <i>Tạo ảnh trong App</i>).
+                            Chọn tỉ lệ <b className="text-ink dark:text-stone-100">{liveState.visual_style === "3d_animation" ? "9:16" : "16:9"}</b> · nạp file prompt vào <b>image_flow</b> (hoặc bấm <i>Tạo ảnh trong App</i>).
                           </>
                         ) : (
                           <>
-                            Aspect <b className="text-ink dark:text-stone-100">{liveState.visual_style === "3d_animation" ? "9:16" : "16:9"}</b> · load prompts into <b>h2dev_flow</b>.
+                            Aspect <b className="text-ink dark:text-stone-100">{liveState.visual_style === "3d_animation" ? "9:16" : "16:9"}</b> · load prompts into <b>image_flow</b>.
                           </>
                         )}
                       </div>
@@ -1420,6 +1420,26 @@ export const ProjectWorkbench: React.FC<Props> = ({
                         >
                           <Layers className="w-3 h-3" />
                           {lang === "vi" ? "Gộp bổ sung" : "Merge"}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            try {
+                              await api.openFlowPrompts(slug, "missing");
+                            } catch (e: any) {
+                              setFlowActionMsg(
+                                e.message ||
+                                  (lang === "vi"
+                                    ? "Chưa có file prompts_bosung. Hãy bấm 'Xuất file Prompt thiếu' trước!"
+                                    : "Missing prompts file not found. Click 'Export Missing Prompts' first!")
+                              );
+                            }
+                          }}
+                          title={lang === "vi" ? "Mở file prompts_bosung_<slug>.txt" : "Open prompts_bosung_<slug>.txt"}
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-amber-500/50 bg-amber-500/10 text-amber-800 dark:text-amber-200 text-[11px] font-medium hover:bg-amber-500/20"
+                        >
+                          <FileText className="w-3 h-3" />
+                          {lang === "vi" ? "Mở file prompt thiếu" : "Open missing file"}
                         </button>
                       </div>
                     </>

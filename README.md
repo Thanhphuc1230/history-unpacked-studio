@@ -9,7 +9,7 @@
 **Studio Render Video AI** là phần mềm desktop Windows độc lập (All-in-One) giúp tự động hóa trọn bộ quy trình sản xuất video YouTube giáo dục hoạt hình doodle 2D theo **9 giai đoạn kiểu GitHub Actions** — hỗ trợ cả **Tiếng Anh (EN)** và **Tiếng Việt (VI)** riêng cho từng dự án.
 
 > **Extension đồng hành bắt buộc cho Giai đoạn 6 (Tạo & tải ảnh hàng loạt trên Google Flow):**  
-> 👉 **[Bulk Image for Google Flow (h2dev_flow)](https://github.com/Thanhphuc1230/Bulk-image-for-google-flow)** *(tự động tải sẵn vào thư mục `extension\` khi chạy `setup_and_run.bat`)*
+> 👉 **[Bulk Image for Google Flow (image_flow)](https://github.com/Thanhphuc1230/Bulk-image-for-google-flow)** *(tự động tải sẵn vào thư mục `extension\` khi chạy `setup_and_run.bat`)*
 
 ---
 

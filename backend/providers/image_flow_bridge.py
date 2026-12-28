@@ -1,4 +1,4 @@
-"""Bridge for h2dev_flow Chrome Extension (Google Flow + Nano Banana 2.1)."""
+"""Bridge for image_flow Chrome Extension (Google Flow + Nano Banana 2.1)."""
 
 from __future__ import annotations
 
@@ -13,6 +13,8 @@ VALID_PREFIX_RE = re.compile(r"^(\d+)[_-]\[(\d{2})(\d{2})\]")
 PROMPT_LINE_RE = re.compile(r"^\[(\d{2}):(\d{2})\]\s*(.+)$")
 THUMB_TAG_RE = re.compile(r"\[THUMB(\d{2})\]", re.IGNORECASE)
 THUMB_LINE_RE = re.compile(r"^\[THUMB(\d{2})\]\s*(.+)$", re.IGNORECASE)
+STHUMB_TAG_RE = re.compile(r"\[STHUMB(\d{2})\]", re.IGNORECASE)
+STHUMB_LINE_RE = re.compile(r"^\[STHUMB(\d{2})\]\s*(.+)$", re.IGNORECASE)
 
 
 def parse_prompt_file(prompts_path: Path) -> list[tuple[str, str, str]]:
@@ -45,8 +47,8 @@ def parse_thumbnail_prompts(prompts_path: Path) -> list[tuple[str, str]]:
     return thumbs
 
 
-def export_h2dev_flow_queue(prompts_path: Path, out_queue_path: Path) -> int:
-    """Write a clean 1-line-per-prompt file ready to load into h2dev_flow extension.
+def export_image_flow_queue(prompts_path: Path, out_queue_path: Path) -> int:
+    """Write a clean 1-line-per-prompt file ready to load into image_flow extension.
 
     Includes all `[MM:SS]` scene prompts followed by `[THUMB01]` / `[THUMB02]` thumbnail prompts.
     """
@@ -78,6 +80,7 @@ def import_flow_images(
     """
     dest_image_dir.mkdir(parents=True, exist_ok=True)
     thumb_dir = dest_thumb_dir or (dest_image_dir.parent / "thumbnails")
+    short_thumb_dir = dest_image_dir.parent / "short_thumbnails"
     prompt_entries = parse_prompt_file(prompts_path) if prompts_path and prompts_path.exists() else []
     thumb_entries = parse_thumbnail_prompts(prompts_path) if prompts_path and prompts_path.exists() else []
     src_files = scan_flow_folder(source_dir)
@@ -85,13 +88,32 @@ def import_flow_images(
     copied = 0
     renamed = 0
     thumbnails_copied = 0
+    short_thumbs_copied = 0
+    thumb_written_mtime: dict[Path, float] = {}
     for src in src_files:
+        # 0. Check explicit [STHUMB01]..[STHUMB04] vertical Short thumbnail tag
+        stm = STHUMB_TAG_RE.search(src.name)
+        if stm:
+            short_thumb_dir.mkdir(parents=True, exist_ok=True)
+            out_sthumb = short_thumb_dir / f"short_thumb_{stm.group(1)}{src.suffix.lower()}"
+            src_mtime = src.stat().st_mtime
+            if out_sthumb in thumb_written_mtime and src_mtime < thumb_written_mtime[out_sthumb]:
+                continue
+            shutil.copy2(src, out_sthumb)
+            thumb_written_mtime[out_sthumb] = src_mtime
+            short_thumbs_copied += 1
+            continue
+
         # 1. Check explicit [THUMB01] / [THUMB02] tag in filename
         tm = THUMB_TAG_RE.search(src.name)
         if tm:
             thumb_dir.mkdir(parents=True, exist_ok=True)
             out_thumb = thumb_dir / f"thumbnail_{tm.group(1)}{src.suffix.lower()}"
+            src_mtime = src.stat().st_mtime
+            if out_thumb in thumb_written_mtime and src_mtime < thumb_written_mtime[out_thumb]:
+                continue
             shutil.copy2(src, out_thumb)
+            thumb_written_mtime[out_thumb] = src_mtime
             thumbnails_copied += 1
             continue
 
@@ -124,6 +146,7 @@ def import_flow_images(
         "copied": copied,
         "renamed": renamed,
         "thumbnails": thumbnails_copied,
+        "short_thumbnails": short_thumbs_copied,
     }
 
 
@@ -205,7 +228,7 @@ def export_missing_prompts(
     out_path: Path,
     thumb_dir: Path | None = None,
 ) -> dict[str, object]:
-    """Write ONLY the missing prompt lines into out_path for 1-click h2dev_flow recovery."""
+    """Write ONLY the missing prompt lines into out_path for 1-click image_flow recovery."""
     scenes = parse_prompt_file(prompts_path)
     thumbs = parse_thumbnail_prompts(prompts_path)
     all_lines = [e[2] for e in scenes] + [t[1] for t in thumbs]

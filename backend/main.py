@@ -137,7 +137,7 @@ from backend.providers.edge_tts_pro import synthesize_dynamic_edge_tts
 from backend.providers.gemini_client import GeminiClient
 from backend.providers.kokoro_tts import DEFAULT_KOKORO_VOICE, synthesize_kokoro_tts
 from backend.providers.vieneu_tts import DEFAULT_VIENEU_VOICE, synthesize_vieneu_tts
-from backend.providers.h2dev_bridge import (
+from backend.providers.image_flow_bridge import (
     analyze_missing_images,
     export_missing_prompts,
     import_flow_images,
@@ -271,7 +271,7 @@ def api_flow_get_logs(tail: int = 80) -> dict[str, Any]:
 def api_flow_extension_version() -> dict[str, Any]:
     global _last_extension_ping_ts
     _last_extension_ping_ts = time.time()
-    ext_dir = Path(r"D:\youtube-claude\h2dev_flow")
+    ext_dir = Path(r"D:\youtube-claude\image_flow")
     latest_mtime = 0
     if ext_dir.is_dir():
         for fname in ("manifest.json", "background.js", "content.js", "sidepanel.js", "sidepanel.html"):
@@ -414,7 +414,7 @@ def api_project_flow_start_auto(slug: str, req: FlowStartAutoRequest | None = No
         if not plan_file.exists():
             raise HTTPException(status_code=400, detail="Chưa có file scene_render_plan.json (chạy Stage 5 cho 3D trước).")
         plan_data = json.loads(plan_file.read_text(encoding="utf-8"))
-        # Map each scene serial -> clean keyframe image so h2dev_flow attaches the exact Chinese 3D MetaHuman face
+        # Map each scene serial -> clean keyframe image so image_flow attaches the exact Chinese 3D MetaHuman face
         kf_by_seq: dict[int, Path] = {}
         for kf_dir in (pdir / "src" / "image_clean", pdir / "src" / "image"):
             if kf_dir.is_dir():
@@ -547,9 +547,9 @@ def api_project_flow_start_auto(slug: str, req: FlowStartAutoRequest | None = No
         "target_url_substr": (req.target_url_substr or "").strip() if req else "",
         "status": "pending",
         "message": (
-            f"Đã đẩy {len(pending_prompts)} prompts sang Google Flow đang mở -> chờ h2dev_flow nhận..."
+            f"Đã đẩy {len(pending_prompts)} prompts sang Google Flow đang mở -> chờ image_flow nhận..."
             if skip_open
-            else f"Đã mở {chosen_prof.get('name') or chosen_prof.get('profile_dir')} -> chờ h2dev_flow nhận {len(pending_prompts)} prompts..."
+            else f"Đã mở {chosen_prof.get('name') or chosen_prof.get('profile_dir')} -> chờ image_flow nhận {len(pending_prompts)} prompts..."
         ),
     }
 
@@ -1809,6 +1809,8 @@ def api_open_flow_prompts(slug: str, kind: str = "prompts") -> dict[str, Any]:
             target = cands[0] if cands else target
     elif kind == "hook_video":
         target = src / f"hook_video_prompts_{slug}.txt"
+    elif kind == "missing":
+        target = src / f"prompts_bosung_{slug}.txt"
     else:
         target = src / f"image_prompts_{slug}.txt"
         if not target.exists():

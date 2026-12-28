@@ -31,7 +31,7 @@ export const dict = {
     // Project Workbench
     openOut: "Mở thư mục out/",
     stopPipeline: "Dừng Pipeline",
-    flowTitle: "Cầu nối Google Flow · Nano Banana 2.1 (h2dev_flow)",
+    flowTitle: "Cầu nối Google Flow · Nano Banana 2.1 (image_flow)",
     imagesSynced: "ảnh đã đồng bộ",
     flowDesc1: "Nạp file",
     flowDesc2: "vào extension",
@@ -88,11 +88,11 @@ export const dict = {
     ttsEngineLabel: "Bộ đọc TTS",
     voiceLabel: "Giọng đọc",
     styleDirectionLabel: "Chỉ dẫn sắc thái kể chuyện",
-    whisperFlowSection: "Whisper Local, Thư mục Dự án & Google Flow (h2dev_flow)",
+    whisperFlowSection: "Whisper Local, Thư mục Dự án & Google Flow (image_flow)",
     whisperModelLabel: "Model Whisper Local",
     shortSecLabel: "Thời lượng Promo Short (giây)",
     projectsDirLabel: "Thư mục lưu Dự án (mặc định độc lập trong studio-app)",
-    downloadsDirLabel: "Thư mục Downloads của Chrome (theo dõi ảnh h2dev_flow)",
+    downloadsDirLabel: "Thư mục Downloads của Chrome (theo dõi ảnh image_flow)",
 
     // Onboarding Modal
     guideTitle: "Chào mừng đến với Studio Render Video AI",
@@ -103,9 +103,9 @@ export const dict = {
     guideStep2Title: "2. Chọn Chủ đề & Chạy Full-Auto",
     guideStep2Body:
       "Chọn Master Prompt kênh, bấm Gợi ý 5 Chủ đề (hoặc tự nhập), rồi bấm Chạy Tự Động. App tự viết kịch bản 2-Pass, tạo voice, tách timestamp bằng Whisper local và sinh full prompt ảnh.",
-    guideStep3Title: "3. Đồng bộ Ảnh Nano Banana 2.1 (h2dev_flow)",
+    guideStep3Title: "3. Đồng bộ Ảnh Nano Banana 2.1 (image_flow)",
     guideStep3Body:
-      "Tải file flow_queue_<slug>.txt nạp vào extension h2dev_flow trên Google Flow. Studio tự theo dõi thư mục Downloads/<slug> và tự động chạy tiếp ngay khi ảnh tải xong.",
+      "Tải file flow_queue_<slug>.txt nạp vào extension image_flow trên Google Flow. Studio tự theo dõi thư mục Downloads/<slug> và tự động chạy tiếp ngay khi ảnh tải xong.",
     guideStep4Title: "4. Duyệt Thành phẩm Cuối & Đăng YouTube",
     guideStep4Body:
       "Nhận trọn bộ: Video chính 1080p (bt709, -14 LUFS), Video Short 9:16 quảng cáo, Phụ đề tiếng Anh (.srt), Điểm đánh giá YouTube (0–100) và bộ SEO Copy 1-click.",
@@ -142,7 +142,7 @@ export const dict = {
     // Project Workbench
     openOut: "Open out/",
     stopPipeline: "Stop Pipeline",
-    flowTitle: "Google Flow · Nano Banana 2.1 Bridge (h2dev_flow)",
+    flowTitle: "Google Flow · Nano Banana 2.1 Bridge (image_flow)",
     imagesSynced: "images synced",
     flowDesc1: "Load",
     flowDesc2: "into",
@@ -199,11 +199,11 @@ export const dict = {
     ttsEngineLabel: "TTS Engine",
     voiceLabel: "Voice",
     styleDirectionLabel: "Narrator Style Direction",
-    whisperFlowSection: "Local Whisper, Projects Folder & Google Flow (h2dev_flow)",
+    whisperFlowSection: "Local Whisper, Projects Folder & Google Flow (image_flow)",
     whisperModelLabel: "Local Whisper Model",
     shortSecLabel: "Promo Short Target (sec)",
     projectsDirLabel: "Projects Output Folder (100% self-contained inside studio-app)",
-    downloadsDirLabel: "Chrome Downloads Root (watched for h2dev_flow folders)",
+    downloadsDirLabel: "Chrome Downloads Root (watched for image_flow folders)",
 
     // Onboarding Modal
     guideTitle: "Welcome to Studio Render Video AI",
@@ -214,9 +214,9 @@ export const dict = {
     guideStep2Title: "2. Pick a Topic & Run Full-Auto",
     guideStep2Body:
       "Choose your channel Master Prompt, click Generate 5 Ideas (or type your own), and hit Run Full Auto. Studio handles 2-Pass Script, Voice, Local Whisper alignment, and batched Image Prompts.",
-    guideStep3Title: "3. Sync Nano Banana 2.1 Images (h2dev_flow)",
+    guideStep3Title: "3. Sync Nano Banana 2.1 Images (image_flow)",
     guideStep3Body:
-      "Load flow_queue_<slug>.txt into your h2dev_flow Chrome extension on Google Flow. Studio watches Downloads/<slug> and automatically resumes rendering once complete.",
+      "Load flow_queue_<slug>.txt into your image_flow Chrome extension on Google Flow. Studio watches Downloads/<slug> and automatically resumes rendering once complete.",
     guideStep4Title: "4. Review Final Package & Upload to YouTube",
     guideStep4Body:
       "Get your 1080p MP4 (bt709, -14 LUFS), 9:16 Promo Short, synced English .srt subtitles, YouTube Upload Score (0–100), and 1-click Copy SEO pack.",

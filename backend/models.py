@@ -25,7 +25,7 @@ PIPELINE_STEPS: list[dict[str, str]] = [
     {"id": "voice", "name": "Expressive Voice", "short": "3. Voice", "description": "Gemini TTS / Dynamic Edge-TTS narration"},
     {"id": "align", "name": "Local Whisper & EN SRT", "short": "4. Whisper", "description": "Force-align timestamps & generate English SRT"},
     {"id": "prompts", "name": "Auto-Batch Prompts", "short": "5. Prompts", "description": "Generate 16:9 doodle prompts in batches of 20"},
-    {"id": "images", "name": "Google Flow Sync", "short": "6. Images", "description": "Sync Nano Banana 2.1 images from h2dev_flow"},
+    {"id": "images", "name": "Google Flow Sync", "short": "6. Images", "description": "Sync Nano Banana 2.1 images from image_flow"},
     {"id": "build", "name": "Clean, Lint & Build", "short": "7. Build", "description": "Remove watermarks, Gate 2 lint, render 1080p MP4"},
     {"id": "shorts", "name": "Promo Short (9:16)", "short": "8. Short", "description": "Extract best hook/twist into vertical YouTube Short"},
     {"id": "audit_meta", "name": "YT Auditor & SEO", "short": "9. QA & SEO", "description": "Gate 4-5 YouTube Readiness audit + Viral Metadata"},

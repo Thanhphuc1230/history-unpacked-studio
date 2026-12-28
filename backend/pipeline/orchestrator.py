@@ -30,9 +30,9 @@ from backend.pipeline.step_script_qa import run_script_qa_gate
 from backend.pipeline.step_shorts import generate_promo_short, generate_tiktok_full_video
 from backend.pipeline.step_topics import slugify_topic
 from backend.pipeline.step_voice import generate_voiceover
-from backend.providers.h2dev_bridge import (
+from backend.providers.image_flow_bridge import (
     analyze_missing_images,
-    export_h2dev_flow_queue,
+    export_image_flow_queue,
     import_flow_images,
     parse_prompt_file,
     scan_flow_folder,
@@ -757,7 +757,7 @@ class PipelineOrchestrator:
                 elif not is_ready and img_mode == "cloudflare" and not has_cloudflare_account(settings):
                     log_fn(
                         "[Stage 6] Mode=cloudflare selected but no Cloudflare AI accounts configured "
-                        "(Settings → Cloudflare AI). Waiting for Google Flow (h2dev_flow)..."
+                        "(Settings → Cloudflare AI). Waiting for Google Flow (image_flow)..."
                     )
                 elif not is_ready:
                     log_fn("[Stage 6] Mode=manual_flow — waiting for manual Google Flow images (or click 'Tạo ảnh trong App (8 luồng)').")
@@ -768,7 +768,7 @@ class PipelineOrchestrator:
                     st.message = f"{cur_cnt} images ready"
                     st.status = StepStatus.PASSED
                 else:
-                    # Watch Downloads/<flow_folder_name>/ for h2dev_flow auto-sync
+                    # Watch Downloads/<flow_folder_name>/ for image_flow auto-sync
                     dl_root = Path(settings.get("flow_downloads_dir") or (Path.home() / "Downloads"))
                     watch_dir = dl_root / (state.flow_folder_name or state.slug)
                     miss_cnt = int(miss_info.get("missing_count") or 0)
@@ -777,7 +777,7 @@ class PipelineOrchestrator:
                     st.message = (
                         f"Missing {miss_cnt} image(s): {miss_rng} — waiting in {watch_dir.name}/"
                         if miss_cnt > 0 and cur_cnt > 0
-                        else f"Waiting for h2dev_flow (Nano Banana 2.1) -> {watch_dir.name}/ ({cur_cnt}/{expected or '?'})"
+                        else f"Waiting for image_flow (Nano Banana 2.1) -> {watch_dir.name}/ ({cur_cnt}/{expected or '?'})"
                     )
                     st.metrics = {
                         "watch_dir": str(watch_dir),
@@ -787,7 +787,7 @@ class PipelineOrchestrator:
                         "missing_ranges": miss_rng,
                     }
                     log_fn(
-                        f"[Stage 6] Ready for Google Flow! Drag & drop src/image_prompts_{state.slug}.txt into h2dev_flow "
+                        f"[Stage 6] Ready for Google Flow! Drag & drop src/image_prompts_{state.slug}.txt into image_flow "
                         f"with folder '{watch_dir.name}'. Auto-watching {watch_dir}..."
                     )
                     self.save_state(state)
