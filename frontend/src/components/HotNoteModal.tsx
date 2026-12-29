@@ -152,13 +152,13 @@ export const HotNoteModal: React.FC<HotNoteModalProps> = ({ open, onClose }) => 
                 <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-3.5 text-xs space-y-1.5">
                   <div className="font-bold text-amber-400 flex items-center gap-1.5">
                     <ShieldAlert className="w-4 h-4" />
-                    Quy tắc Kênh Mới Cấp 0 (&lt;100 Sub) về Shorts
+                    Quy tắc Shorts Chuẩn (@VeKhoaHoc × Cấp 0)
                   </div>
                   <p className="text-ink/90 leading-relaxed">
-                    <strong>KHÔNG đăng Shorts chung kênh Video dài ở giai đoạn Cấp 0:</strong> người xem Shorts ít
-                    chuyển sang Video dài 10 phút, dễ làm YouTube định vị sai tệp (Video dài bị 0–50 view).
-                    Hãy đăng <strong>100% Video dài (&gt;=8:00)</strong> trong 10–20 tập đầu — hoặc tách hẳn 1 kênh
-                    Shorts riêng để kéo phễu!
+                    <strong>KHÔNG đăng Shorts ngắn 30–50s lệch ngách</strong> (gây loãng tệp Video dài).
+                    Với <strong>Daily Why</strong>: đăng <strong>Shorts 2–3 phút trọn 1 case</strong> khóa cứng
+                    100% cùng cụm chủ đề (Rubik/Cờ), lên sau Video dài <strong>24–48h</strong>, gắn{" "}
+                    <strong>Related Video</strong> + bật <code>Global 15</code> &amp; Auto-Dubbing!
                   </p>
                 </div>
 
