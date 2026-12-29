@@ -1,6 +1,14 @@
 # AGENTS.md — Studio Render Video AI (`studio-app`)
 
-> **Read this file first in any new conversation.** It gives a complete, fast-to-scan map of the entire project, pipeline, optimizations, gotchas, and build/test workflow so you can work immediately without scanning the whole repo.
+> **Read this file first in any new conversation.** Because `AGENTS.md` is long and may be truncated in chat context, **ALL up-to-date operational rules (#1–#44) are modularized into auto-discovered Workspace Skills under `.agents/skills/`** — read the matching `SKILL.md` immediately before acting so zero rules are ever missed!
+
+## 0. Workspace Skills Router (`.agents/skills/` — ALWAYS READ RELEVANT SKILL FIRST)
+| Skill | Path | When to read |
+|---|---|---|
+| **`studio-channel-playbook`** | `.agents/skills/studio-channel-playbook/SKILL.md` | Scripting, titles, thumbnails (`>40%`), 7-channel voice locks (`VI/EN/ES/DE/PT/JA`), `@VeKhoaHoc` 2–3m cluster Shorts, `Global 15` & 11–15h early `Scheduled` uploads. |
+| **`studio-pipeline-qa`** | `.agents/skills/studio-pipeline-qa/SKILL.md` | Stages 2–9, 200-Viewer Focus Group (`>=82`), Anti-AI `! <= 25%`, Visual–Audio Sync Gate (`check_sync_harness.py`), Remotion cards, `3.0×` zoompan, Phase 2 host & LUFS. |
+| **`studio-flow-images`** | `.agents/skills/studio-flow-images/SKILL.md` | Stage 6 images, `image_flow` extension, Cloudflare 8-thread fallback, 6 Hook Video prompts (`16:9 · 4–5s`), watermark cleaning & stale `image_clean/` guard. |
+| **`studio-release-harness`** | `.agents/skills/studio-release-harness/SKILL.md` | `verify_release.ps1` (5-step gate), Hard Git `pre-commit` hook, Desktop `.exe` packaging (`dist_tmp` lock workaround), API key safety & Conventional Commits. |
 
 ---
 

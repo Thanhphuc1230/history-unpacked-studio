@@ -1,0 +1,34 @@
+---
+name: studio-pipeline-qa
+description: >-
+  10-Stage Studio pipeline guardrails, Full 3-Pillar Harness, 200-Viewer Focus Group Gate,
+  Anti-AI exclamation cap, Visual-Audio Sync Gate, Remotion motion graphics, zero-jitter
+  3.0x zoompan, Phase 2 Daily Why animated host pack, and audio LUFS/FFmpeg rules.
+  Activate whenever debugging or running pipeline Stages 2 through 9.
+---
+
+# Studio Pipeline & Quality-Gate Harness Runbook
+
+## 1. Script & Focus Group Gates (Stages 2 & 2.5)
+- **Strict Anti-AI Exclamation Cap:** Keep `!` endings at **`<= 25–30%`** of sentences (ideally `5–15%`). Use natural `.`, curiosity questions `?` (`~12–18%` of sentences), and comedic/dramatic pauses `...`.
+- **Crisp Spoken Rhythm:** Average `< 16–20` words/sentence; zero broken mid-sentence periods; zero 1st-person (`I/we`) on `"YOU"` survival channels; zero markdown/brackets inside `src/script_*.txt`.
+- **200-Viewer Focus Group Gate (`backend/services/audience_simulator.py`):** Runs automatically in Stage 2.5 (`out/audience_200_report.json`). Pass criteria: **`overall_score >= 82/100` AND `click_intent_pct >= 68%`**.
+- **Word-Count Guards (`step_script.py`):** Auto-Expand (`< floor`) and Auto-Trim (`> ceiling`) keep final audio `>= 8:00`.
+
+## 2. Visual–Audio Sync Gate (Stage 7 Hard Blocker)
+- **File:** `engine/qa/check_sync_harness.py` (auto-called inside `backend/pipeline/step_build.py`).
+- **Blocks build immediately** if:
+  1. Section/chapter anchors (`Bước 1..N`, `Step 1..N`, `Day 1..N`) drift `> 18s` between `timestamped_script` and `image_prompts`.
+  2. Compressed slide set stops `> 35s` before `output.srt` ends.
+  3. Non-monotonic slide timestamps or `>= 5` slide/prompt count mismatch.
+  4. Duplicate tail section replay (e.g. mixed old 113-slide + new 133-slide batches like `#056`).
+- **CLI check:** `.venv\Scripts\python.exe engine\qa\check_sync_harness.py projects\<slug>`
+
+## 3. Motion, Remotion & Video Engine Guardrails (Stages 7 & 8)
+- **60–70% AI Art + 30–40% Clean Stat/Remotion Cards:** Drop 1080p `.mp4` clips rendered from `remotion-studio/` (`DailyWhyFormulaCard`, `CapitalChroniclesChart`) directly into `projects/<slug>/src/image/<NNN>-[<MMSS>]-remotion.mp4`.
+- **Zero-Jitter `zoompan`:** ALWAYS keep `3.0×` oversampling (`5760×3240` for 1080p in `engine/build_video.py`; `3192×1800` for Shorts in `step_shorts.py`). Never lower to `1.1×`.
+- **Phase 2 Daily Why Animated Host Pack:** `assets/host_packs/daily_why/*.mp4` (10 watermark-free poses), RGB `colorkey=0x10D224:0.30:0.02,despill=type=green:mix=0.6`, auto-filtered to **host-free slides only** in `build_video.py` (prevents double-host overlap).
+- **Prefer `timestamped_script*.txt`** over `script*.txt` in `step_build.py` so SFX/stickers/host poses read exact `[MM:SS]` cues.
+- **Intel HD 5500 `h264_qsv` Auto-Fallback:** Both `step_build.py` and `step_shorts.py` auto-fallback to `libx264` if `h264_qsv` fails mid-render.
+- **Audio & SRT:** Target `-14 LUFS` (`-15.5..-13.5` pass range); `verify_ffprobe_metadata` & `analyze_video_pacing.py` use `-vn` (10× faster); preserve Stage 4's clean ground-truth `out/output.srt`.
+- **Deterministic Stage 9 Scoring:** Pacing `/20`, Audio `/15`, Tech & SRT `/20`, and `check_youtube_policy_safety()` are ALWAYS computed deterministically in Python (`step_audit_meta.py`).
