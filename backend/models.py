@@ -56,6 +56,7 @@ class ProjectState(BaseModel):
     voice_name: str | None = None  # per-project voice override (None = inherit settings)
     pause_after_script: bool = False
     generate_tiktok: bool = False
+    cluster_next_topic: str = ""
     flow_folder_name: str = ""
     created_at: str
     updated_at: str
@@ -92,6 +93,7 @@ class CreateProjectRequest(BaseModel):
     speaker_voices: dict[str, str] | None = None
     pause_after_script: bool = False
     generate_tiktok: bool = False
+    cluster_next_topic: str = ""
     auto_run: bool = True
 
 

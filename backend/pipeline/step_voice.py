@@ -50,13 +50,38 @@ def generate_voiceover(
     prof_id = (channel_profile or "").strip().lower()
     is_case_study = prof_id in ("capital_chronicles", "en_capital_chronicles")
     is_daily_why = prof_id == "vi_short_edutainment"
-    narration_style = "documentary" if is_case_study else "witty"
+    is_cronicas_es = prof_id in ("cronicas_ocultas", "es_hidden_history", "ingenieria_oculta_es") or (language or "").lower().startswith("es")
+    is_de = prof_id == "de_chroniken" or (language or "").lower().startswith("de")
+    is_pt = prof_id == "pt_mente_oculta" or (language or "").lower().startswith("pt")
+    is_ja = prof_id == "ja_yukkuri_tech" or (language or "").lower().startswith("ja")
+    narration_style = "documentary" if (is_case_study or is_cronicas_es or is_de or is_pt or is_ja) else "witty"
     if is_daily_why:
         # Strict Single-Voice Brand Lock for Daily Why channel (consistency across all episodes)
         default_edge_voice = "vi-VN-NamMinhNeural"
         if engine in ("edge_tts_pro", "", None) or not tts_engine_override:
             engine = "edge_tts_pro"
             voice_override = "vi-VN-NamMinhNeural"
+    elif is_cronicas_es:
+        # Strict Single-Voice Brand Lock for Crónicas Ocultas (ES documentary)
+        default_edge_voice = "es-ES-AlvaroNeural"
+        if engine in ("edge_tts_pro", "", None) or not tts_engine_override:
+            engine = "edge_tts_pro"
+            voice_override = "es-ES-AlvaroNeural"
+    elif is_de:
+        default_edge_voice = "de-DE-ConradNeural"
+        if engine in ("edge_tts_pro", "", None) or not tts_engine_override:
+            engine = "edge_tts_pro"
+            voice_override = "de-DE-ConradNeural"
+    elif is_pt:
+        default_edge_voice = "pt-BR-AntonioNeural"
+        if engine in ("edge_tts_pro", "", None) or not tts_engine_override:
+            engine = "edge_tts_pro"
+            voice_override = "pt-BR-AntonioNeural"
+    elif is_ja:
+        default_edge_voice = "ja-JP-KeitaNeural"
+        if engine in ("edge_tts_pro", "", None) or not tts_engine_override:
+            engine = "edge_tts_pro"
+            voice_override = "ja-JP-KeitaNeural"
     elif language == "vi":
         default_edge_voice = "vi-VN-NamMinhNeural"
     elif is_case_study:
@@ -76,13 +101,14 @@ def generate_voiceover(
             log(f"[Stage 3] {msg}")
 
     if engine == "kokoro_tts":
-        if language == "vi":
-            voice = voice_override if (voice_override and voice_override.startswith("vi-")) else default_edge_voice
+        if language == "vi" or is_cronicas_es:
+            prefix = "es-" if is_cronicas_es else "vi-"
+            voice = voice_override if (voice_override and voice_override.startswith(prefix)) else default_edge_voice
             if log:
                 log(
-                    f"[Stage 3] Kokoro-82M chỉ hỗ trợ tiếng Anh — tự động chuyển sang Dynamic Edge-TTS Pro ({voice}) cho kịch bản tiếng Việt."
+                    f"[Stage 3] Kokoro-82M only supports English — auto-falling back to Dynamic Edge-TTS Pro ({voice})."
                 )
-            engine = "edge_tts_pro (vi-fallback)"
+            engine = f"edge_tts_pro ({'es' if is_cronicas_es else 'vi'}-fallback)"
             synthesize_dynamic_edge_tts(
                 script_text,
                 output_mp3,

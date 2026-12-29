@@ -54,6 +54,8 @@ DEFAULT_MASTER_PROMPT_PATH = BUNDLE_ROOT / "data" / "default_master_prompt.md"
 EVERYDAY_EDUCATION_VI_PROMPT_PATH = BUNDLE_ROOT / "data" / "everyday_education_vi_master_prompt.md"
 CHINESE_DRAMA_3D_PROMPT_PATH = BUNDLE_ROOT / "data" / "chinese_drama_3d_master_prompt.md"
 CAPITAL_CHRONICLES_PROMPT_PATH = BUNDLE_ROOT / "data" / "capital_chronicles_master_prompt.md"
+CRONICAS_OCULTAS_ES_PROMPT_PATH = BUNDLE_ROOT / "data" / "cronicas_ocultas_es_master_prompt.md"
+INGENIERIA_OCULTA_ES_PROMPT_PATH = BUNDLE_ROOT / "data" / "ingenieria_oculta_es_master_prompt.md"
 DEFAULT_COMPLETED_TOPICS_PATH = BUNDLE_ROOT / "data" / "completed_topics.json"
 
 DATA_DIR = get_user_data_dir()
@@ -147,6 +149,8 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     "google_sheets_spreadsheet_id": "",
     "google_sheets_key_path": "",
     "google_sheets_auto_sync": True,
+    # Hot Notes / Channel Playbook scratchpad
+    "hot_notes": "",
 }
 
 
@@ -316,6 +320,24 @@ def list_prompt_profiles() -> list[dict[str, str]]:
                 "content": CAPITAL_CHRONICLES_PROMPT_PATH.read_text(encoding="utf-8"),
             }
         )
+    if CRONICAS_OCULTAS_ES_PROMPT_PATH.exists():
+        profiles.append(
+            {
+                "id": "cronicas_ocultas_es_default",
+                "name": "Crónicas Ocultas (ES) — Historia Oculta & Geografía Misteriosa",
+                "path": str(CRONICAS_OCULTAS_ES_PROMPT_PATH),
+                "content": CRONICAS_OCULTAS_ES_PROMPT_PATH.read_text(encoding="utf-8"),
+            }
+        )
+    if INGENIERIA_OCULTA_ES_PROMPT_PATH.exists():
+        profiles.append(
+            {
+                "id": "ingenieria_oculta_es_default",
+                "name": "Ingeniería Oculta (ES) — Ingeniería, Mecánica e Historia (Yukkuri-Style)",
+                "path": str(INGENIERIA_OCULTA_ES_PROMPT_PATH),
+                "content": INGENIERIA_OCULTA_ES_PROMPT_PATH.read_text(encoding="utf-8"),
+            }
+        )
     for fp in sorted(PROFILES_DIR.glob("*.json")):
         try:
             data = json.loads(fp.read_text(encoding="utf-8"))
@@ -384,11 +406,81 @@ CHANNEL_PROFILES: dict[str, dict[str, Any]] = {
         "on_screen_text_rule": "100% English ultra-short bold uppercase finance labels (1–3 words, dollar numbers).",
         "description": "Chronicles of Empires (@ChroniclesOfEmpiresUS): US corporate collapses, billion-dollar mistakes & empire documentaries (25-54 high-RPM audience, no host).",
     },
+    "cronicas_ocultas": {
+        "id": "cronicas_ocultas",
+        "name": "Crónicas Ocultas (@CronicasOcultasES): Historia & Geografía (ES)",
+        "subtitle": "Sin mascota · Historia oculta & Geografía misteriosa (1.550–1.800 palabras · >= 8:00 · Short 3 min)",
+        "language": "es",
+        "master_prompt_id": "cronicas_ocultas_es_default",
+        "min_words": 1550,
+        "max_words": 1800,
+        "hard_floor": 1450,
+        "hard_ceiling": 1950,
+        "duration_label": "~9:00–11:00 min",
+        "on_screen_text_rule": "100% Spanish ultra-short bold uppercase labels (1–3 words or key numbers/years).",
+        "description": "Crónicas Ocultas (@CronicasOcultasES): Deep-niche hidden history & mysterious geography for Spain/LATAM with documentary voice (es-ES-AlvaroNeural) and 3-min hot Shorts.",
+    },
+    "ingenieria_oculta_es": {
+        "id": "ingenieria_oculta_es",
+        "name": "Ingeniería Oculta (@IngenieriaOcultaES): Ingeniería, Mecánica e Historia (ES)",
+        "subtitle": "Inspirado en Yukkuri Japón · Mecánica antigua y tecnología (1.480–1.720 palabras · >= 8:00 · Short 3 min)",
+        "language": "es",
+        "master_prompt_id": "ingenieria_oculta_es_default",
+        "min_words": 1480,
+        "max_words": 1720,
+        "hard_floor": 1380,
+        "hard_ceiling": 1880,
+        "duration_label": "~8:30–10:15 min",
+        "on_screen_text_rule": "100% Spanish ultra-short bold uppercase engineering labels (1–3 words or physical numbers/years).",
+        "description": "Ingeniería Oculta (@IngenieriaOcultaES): Engineering mysteries, ancient mechanics & modern tech history adapted from Japan's top Yukkuri science channels, narrated in calm documentary Spanish (es-ES-AlvaroNeural) with 3-min hot Shorts.",
+    },
+    "de_chroniken": {
+        "id": "de_chroniken",
+        "name": "Chroniken des Versagens (@ChronikenDesVersagens): Wirtschaft & Technik (DE)",
+        "subtitle": "Kein Maskottchen · Technik- & Finanz-Dokumentation (1.600–1.800 Wörter · >= 8:00)",
+        "language": "de",
+        "master_prompt_id": "capital_chronicles_default",
+        "min_words": 1600,
+        "max_words": 1800,
+        "hard_floor": 1500,
+        "hard_ceiling": 1950,
+        "duration_label": "~9:30–11:00 min",
+        "on_screen_text_rule": "100% German ultra-short bold uppercase labels (1–3 words, numbers/years).",
+        "description": "Chroniken des Versagens (DE): Engineering failures, megaprojects & financial collapses with authoritative German documentary voice (de-DE-ConradNeural).",
+    },
+    "pt_mente_oculta": {
+        "id": "pt_mente_oculta",
+        "name": "Mente Oculta BR (@menteocultabr): Psicologia & Cérebro (PT-BR)",
+        "subtitle": "Psicologia comportamental & mistérios da mente (1.600–1.800 palavras · >= 8:00)",
+        "language": "pt",
+        "master_prompt_id": "default_master_prompt",
+        "min_words": 1600,
+        "max_words": 1800,
+        "hard_floor": 1500,
+        "hard_ceiling": 1950,
+        "duration_label": "~9:30–11:00 min",
+        "on_screen_text_rule": "100% Portuguese (BR) ultra-short bold uppercase labels (1–3 words).",
+        "description": "Mente Oculta BR (PT-BR): Behavioral psychology, brain mysteries & dark psychology defense with calm Brazilian voice (pt-BR-AntonioNeural).",
+    },
+    "ja_yukkuri_tech": {
+        "id": "ja_yukkuri_tech",
+        "name": "機械と歴史の謎ゆっくり解説 (@kikai_rekishi_nazo): 技術・歴史 (JA)",
+        "subtitle": "古代技術・機械・歴史の謎 (4.500–5.500 文字 · >= 8:00)",
+        "language": "ja",
+        "master_prompt_id": "capital_chronicles_default",
+        "min_words": 1400,
+        "max_words": 1800,
+        "hard_floor": 1200,
+        "hard_ceiling": 2000,
+        "duration_label": "~9:30–11:00 min",
+        "on_screen_text_rule": "100% Japanese crisp bold short labels (2–6 characters or key numbers).",
+        "description": "機械と歴史の謎 (JA): Ancient engineering, lost technology & modern mechanics narrated in crisp Japanese voice (ja-JP-KeitaNeural).",
+    },
 }
 
 
 def get_channel_profiles() -> list[dict[str, Any]]:
-    """Return the 2 built-in standard channel profiles with word-count & language rules."""
+    """Return built-in standard channel profiles with word-count & language rules."""
     return list(CHANNEL_PROFILES.values())
 
 
@@ -397,7 +489,18 @@ def get_channel_profile(profile_id: str | None, language: str = "en") -> dict[st
     pid = (profile_id or "").strip()
     if pid in CHANNEL_PROFILES:
         return CHANNEL_PROFILES[pid]
-    return CHANNEL_PROFILES["vi_short_edutainment"] if (language or "").lower().startswith("vi") else CHANNEL_PROFILES["en_history_survival"]
+    lang = (language or "").lower()
+    if lang.startswith("vi"):
+        return CHANNEL_PROFILES["vi_short_edutainment"]
+    if lang.startswith("es"):
+        return CHANNEL_PROFILES["cronicas_ocultas"]
+    if lang.startswith("de"):
+        return CHANNEL_PROFILES["de_chroniken"]
+    if lang.startswith("pt"):
+        return CHANNEL_PROFILES["pt_mente_oculta"]
+    if lang.startswith("ja"):
+        return CHANNEL_PROFILES["ja_yukkuri_tech"]
+    return CHANNEL_PROFILES["en_history_survival"]
 
 
 def save_prompt_profile(profile_id: str, name: str, content: str) -> dict[str, str]:

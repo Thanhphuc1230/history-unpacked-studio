@@ -197,6 +197,19 @@ def api_update_settings(payload: dict[str, Any]) -> dict[str, Any]:
     return save_settings(payload)
 
 
+@app.get("/api/hot-notes")
+def api_get_hot_notes() -> dict[str, Any]:
+    s = load_settings()
+    return {"hot_notes": str(s.get("hot_notes") or "")}
+
+
+@app.put("/api/hot-notes")
+def api_save_hot_notes(payload: dict[str, Any]) -> dict[str, Any]:
+    notes = str(payload.get("hot_notes") or "")
+    save_settings({"hot_notes": notes})
+    return {"ok": True, "hot_notes": notes}
+
+
 @app.post("/api/settings/test-key")
 async def api_test_key(req: TestKeyRequest) -> dict[str, Any]:
     return await test_provider_key(
@@ -677,11 +690,21 @@ def api_list_projects() -> list[dict[str, Any]]:
 @app.post("/api/projects")
 def api_create_project(req: CreateProjectRequest) -> dict[str, Any]:
     has_custom_script = bool((req.custom_script or "").strip())
+    eff_master_prompt = req.master_prompt_text or ""
+    next_topic = (req.cluster_next_topic or "").strip()
+    if next_topic and not has_custom_script:
+        bridge_rule = (
+            f"\n\n## TOPIC CLUSTER END-SCREEN BRIDGE (MANDATORY CLOSING):\n"
+            f"Close the final 1–2 spoken sentences with a natural curiosity bridge pointing viewers "
+            f"to the next episode in this cluster: \"{next_topic}\" (no cliché 'click the video on screen', "
+            f"just tease the connected question so viewers naturally click the End Screen)."
+        )
+        eff_master_prompt = (eff_master_prompt + bridge_rule).strip()
     state = orchestrator.create_project(
         req.title,
         slug=req.slug,
         master_prompt_id=req.master_prompt_id,
-        master_prompt_text=req.master_prompt_text,
+        master_prompt_text=eff_master_prompt,
         channel_profile=req.channel_profile,
         visual_style=req.visual_style,
         category=req.category,
@@ -692,6 +715,9 @@ def api_create_project(req: CreateProjectRequest) -> dict[str, Any]:
         pause_after_script=req.pause_after_script,
         generate_tiktok=req.generate_tiktok,
     )
+    if next_topic:
+        state.cluster_next_topic = next_topic
+        orchestrator.save_state(state)
     if req.speaker_voices:
         clean_voices = {
             str(k).strip(): str(v).strip()

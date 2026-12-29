@@ -14,6 +14,7 @@ import {
   Settings,
   SlidersHorizontal,
   Star,
+  StickyNote,
   Sun,
 } from "lucide-react";
 import { api, connectWs } from "./api";
@@ -21,6 +22,7 @@ import { NewProjectView } from "./components/NewProjectView";
 import { OnboardingModal } from "./components/OnboardingModal";
 import { ProjectWorkbench } from "./components/ProjectWorkbench";
 import { SettingsView } from "./components/SettingsView";
+import { HotNoteModal } from "./components/HotNoteModal";
 import { PROJECT_STATUS_LIST, StatusPill } from "./components/StatusBadge";
 import { dict, type Lang } from "./i18n";
 import type {
@@ -44,6 +46,7 @@ export default function App() {
   const [artifacts, setArtifacts] = useState<ProjectArtifacts | null>(null);
   const [themeMode, setThemeMode] = useState<"light" | "dark" | "system">("system");
   const [showGuide, setShowGuide] = useState(false);
+  const [showHotNote, setShowHotNote] = useState(false);
   const [reloadingProjects, setReloadingProjects] = useState(false);
   const [syncingSheet, setSyncingSheet] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
@@ -347,6 +350,7 @@ export default function App() {
 
   return (
     <div className="h-screen flex bg-paper dark:bg-graphite text-ink dark:text-stone-100 overflow-hidden">
+      <HotNoteModal open={showHotNote} onClose={() => setShowHotNote(false)} />
       {showGuide && (
         <OnboardingModal
           lang={lang}
@@ -976,6 +980,13 @@ export default function App() {
         </div>
 
         <div className="p-2 border-t border-line dark:border-graphite-line space-y-0.5">
+          <button
+            onClick={() => setShowHotNote(true)}
+            className="w-full flex items-center gap-2 px-3 py-1.5 rounded-md text-xs font-semibold text-amber-600 dark:text-amber-400 hover:bg-amber-50 dark:hover:bg-amber-950/30 transition"
+          >
+            <StickyNote className="w-3.5 h-3.5" />
+            {lang === "vi" ? "Hot Note · Lịch đăng" : "Hot Notes & Schedule"}
+          </button>
           <button
             onClick={() => setShowGuide(true)}
             className="w-full flex items-center gap-2 px-3 py-1.5 rounded-md text-xs font-medium text-muted hover:text-ink dark:hover:text-white hover:bg-stone-50 dark:hover:bg-stone-800/50"

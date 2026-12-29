@@ -40,7 +40,7 @@ YT_VIDEOS_URL = "https://www.googleapis.com/youtube/v3/videos"
 
 YOUTUBE_LOCALIZATION_PRESETS: dict[str, list[str]] = {
     "high_rpm": ["en", "de", "fr", "es", "pt", "ja", "ko"],
-    "global_15": ["en", "es", "pt", "fr", "de", "it", "vi", "id", "th", "ko", "hi", "ar", "tr", "ro", "fil"],
+    "global_15": ["en", "es", "pt", "fr", "de", "it", "vi", "id", "th", "ko", "ja", "hi", "ar", "tr", "fil"],
 }
 
 _LOCALIZATION_LANG_NAMES: dict[str, str] = {

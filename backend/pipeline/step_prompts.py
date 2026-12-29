@@ -56,6 +56,23 @@ STYLE_LOCK_VI_TEXTLESS = (
     "no gradients, no drop shadows, no photographic textures, no photorealism, no 3D render, "
     "no realistic faces, no anime, one single continuous scene filling the entire frame, not a grid, not a 2x2 layout, 16:9 widescreen, simple educational YouTube explainer doodle style."
 )
+STYLE_ANCHOR_ES = (
+    "Flat 2D editorial historical documentary illustration, crisp black ink outlines, "
+    "vintage parchment cream and deep slate navy palette with crimson red and antique gold accents,"
+)
+STYLE_LOCK_ES = (
+    "editorial mystery documentary art, clean vector-ink map and archive illustration, "
+    "no stick figures, no childish cartoon, no photorealism, no 3D render, "
+    "one single continuous scene filling the entire frame, not a grid, not a 2x2 layout, "
+    "16:9 widescreen, high-contrast Spanish history documentary editorial style."
+)
+STYLE_LOCK_ES_TEXTLESS = (
+    "editorial mystery documentary art, clean vector-ink map and archive illustration, "
+    "textless illustration, zero words, blank signs, no text labels, "
+    "no stick figures, no childish cartoon, no photorealism, no 3D render, "
+    "one single continuous scene filling the entire frame, not a grid, not a 2x2 layout, "
+    "16:9 widescreen, high-contrast Spanish history documentary editorial style."
+)
 _EXPLICIT_TEXT_RE = re.compile(r'(?:reading|text|label|banner|sign|written)\s+["\']|reading\s+[A-ZÀ-Ỹ]{2,}', re.IGNORECASE)
 TS_LINE_RE = re.compile(r"^\[(\d{2}:\d{2})\]\s*(.+)$")
 
@@ -100,6 +117,14 @@ def _normalize_prompt_line(
             desc = f"{STYLE_ANCHOR_3D} {desc}"
         if "8k unreal engine 5 metahuman 3d cinema frame" not in desc.lower():
             desc = desc.rstrip("., ") + f", {lock_3d}"
+        return f"[{ts}] {desc}"
+
+    if language == "es":
+        lock_es = STYLE_LOCK_ES if has_explicit_text else STYLE_LOCK_ES_TEXTLESS
+        if not desc.lower().startswith("flat 2d editorial historical documentary"):
+            desc = f"{STYLE_ANCHOR_ES} {desc}"
+        if "spanish history documentary editorial style" not in desc.lower():
+            desc = desc.rstrip("., ") + f", {lock_es}"
         return f"[{ts}] {desc}"
 
     if language == "vi":
@@ -271,7 +296,7 @@ def generate_all_image_prompts(
                 'For background signs, boxes, or tags without explicit Vietnamese text, describe them as blank/icon-only with no English text.'
                 '\n- COMEDY COMIC-PANEL VISUAL GAG & ANTI-AI VARIETY RULE (VIETNAMESE — ZERO REPETITIVE STIFF POSES): '
                 'Every frame MUST feel like a lively, hand-crafted Vietnamese comedy comic panel (like Vui Ve / Ve Khoa Hoc) — NEVER a dull textbook or the exact same stiff character pasted into every shot! '
-                '1) **35–45% HOST-FREE VARIETY:** Do NOT force the red-haired narrator into every single timestamp. Dedicate 35–45% of scenes purely to close-up objects, humorous visual metaphors, brain/body cutaways, split-screen comparisons, or supporting cast skits so the narrator feels fresh when appearing. '
+                '1) **35–45% HOST-FREE & STAT/CHART BREATHING BEATS (60–70% AI SCENES + 30–40% CLEAN INFOGRAPHICS):** Do NOT force the red-haired narrator into every single timestamp. Dedicate 35–45% of scenes to clean minimalist stat cards, big number comparison boards, step-by-step diagrams, brain/body cutaways, or calm uncluttered frames so the viewer\'s eyes can rest (ready for Remotion motion cards on key numbers/formulas). '
                 '2) **CAMERA & POSE ROTATION:** Rotate framing across consecutive beats (extreme face close-up, 3/4 dynamic action, wide establishing shot, over-the-shoulder POV, split-screen Expectation vs Reality, top-down cutaway) — NEVER draw two identical front-facing standing shots in a row. '
                 '3) **RICH EXPRESSIONS:** Give characters bold, specific comic expressions & body language (squinting skeptically, jaw dropped to the floor, deadpan flat-line eyes with sweat drop, starry-eyed jump, facepalm, dizzy spiral eyes, sneaking tiptoe, peeking behind a wall, collapsed dramatically on the floor, smug finger-gun grin). '
                 '4) **TOPIC-SPECIFIC LITERAL VISUAL PUNS:** Invent fresh, exaggerated cartoon gags directly tied to the exact narration line on clean bright flat backgrounds (mostly white or soft cream). Keep every visual playful, clean, and 100% safe for image filters.'
@@ -657,26 +682,45 @@ SCRIPT CONTEXT:
             f"[THUMB04] {eff_anchor} high-impact photorealistic 3D drama thumbnail with clean open upper space for bold text, comedic panic moment in a bright modern office lobby, large bold yellow ALL-CAPS text at top center reading \"{t4}\", {eff_lock}",
         ]
 
+    if language == "es":
+        no_recurring_host = True
     eff_lock = (
         "chalk-white paper circular heads, minimalist stick-figure doodle proportions, thin black ink stick limbs, "
         "only the specified Vietnamese text appears, all other signs blank, no English text, no English words, "
         "no gradients, no drop shadows, no photographic textures, no photorealism, no 3D render, "
         "no realistic faces, no anime, 16:9 widescreen, punchy clickable YouTube thumbnail style."
         if language == "vi"
-        else "chalk-white paper circular heads, minimalist stick-figure doodle proportions, thin black ink stick limbs, "
-        "no gradients, no drop shadows, no photographic textures, no photorealism, no 3D render, "
-        "no realistic faces, no anime, 16:9 widescreen, punchy clickable YouTube thumbnail style."
+        else (
+            "editorial mystery documentary art, clean vector-ink map and archive illustration, "
+            "only the specified Spanish text appears, no English text, no stick figures, no childish cartoon, "
+            "no photorealism, no 3D render, 16:9 widescreen, punchy clickable Spanish YouTube documentary thumbnail style."
+            if language == "es"
+            else "chalk-white paper circular heads, minimalist stick-figure doodle proportions, thin black ink stick limbs, "
+            "no gradients, no drop shadows, no photographic textures, no photorealism, no 3D render, "
+            "no realistic faces, no anime, 16:9 widescreen, punchy clickable YouTube thumbnail style."
+        )
     )
     vi_thumb_rule = (
         '\n- STRICT VIETNAMESE THUMBNAIL TEXT: All visible text on all 4 thumbnails MUST be **2–4 SHORT VIETNAMESE ALL-CAPS WORDS** '
         '(e.g., "KHẮC KỶ LÀ GÌ?", "SỐNG KHẮC KỶ?", "TẮT 7 NGÀY?", "7 CHIÊU THAO TÚNG") — NEVER generic vague phrases without topic context, NEVER English words (unless it is a core loanword like "STOIC")! '
         'ALWAYS preserve 100% exact Vietnamese diacritics/tone marks (e.g. "VẪN" never "VAN", "KHẮC KỶ" never "KHAC KY").'
         if language == "vi"
-        else '\n- STRICT ENGLISH THUMBNAIL TEXT: All visible text on all 4 thumbnails MUST be **1–3 SHORT ENGLISH ALL-CAPS WORDS** '
-        '(prefer **2–3 punchy words** like "COZY INSIDE?", "WHY AUTISM?", "NO ESCAPE?", "BAD IDEA?") — NEVER long sentences!'
+        else (
+            '\n- STRICT SPANISH THUMBNAIL TEXT: All visible text on all 4 thumbnails MUST be **2–4 SHORT SPANISH ALL-CAPS WORDS** '
+            '(e.g., "85 KM OCULTOS", "ZONA PROHIBIDA", "SOLO 85 METROS", "MAPA IMPOSIBLE") — NEVER English words, NEVER stick-figure mascots!'
+            if language == "es"
+            else '\n- STRICT ENGLISH THUMBNAIL TEXT: All visible text on all 4 thumbnails MUST be **1–3 SHORT ENGLISH ALL-CAPS WORDS** '
+            '(prefer **2–3 punchy words** like "COZY INSIDE?", "WHY AUTISM?", "NO ESCAPE?", "BAD IDEA?") — NEVER long sentences!'
+        )
     )
 
-    if no_recurring_host:
+    if language == "es":
+        thumb_angles = """THE 4 REQUIRED ANGLES (SPANISH HISTORY & MYSTERIOUS GEOGRAPHY — UN MUNDO INMENSO / ACADEMIA PLAY):
+- Line 1 MUST start with `[THUMB01] ` — Angle A (Forbidden Vault / Red Stamp): Dramatic sealed door, vault, or restricted map with a bold crimson red stamp/circle and arrow + GIANT 2–4 word Spanish ALL-CAPS text with generous top margin.
+- Line 2 MUST start with `[THUMB02] ` — Angle B (Impossible Scale / Cutaway): High-contrast cutaway or geographic cross-section revealing hidden scale (underground levels, deep ocean, isolated island) + GIANT 2–4 word Spanish ALL-CAPS text.
+- Line 3 MUST start with `[THUMB03] ` — Angle C (Viral Map + Red Arrow): Clean vintage parchment or deep navy map with a highlighted crimson zone, magnifying glass or bold red arrow + GIANT 2–4 word Spanish ALL-CAPS text.
+- Line 4 MUST start with `[THUMB04] ` — Angle D (Impossible Artifact / Secret Document): Dramatic close-up of a glowing antique map, scroll, bronze gear, or sealed dossier on a dark slate navy backdrop + GIANT 2–4 word Spanish ALL-CAPS text."""
+    elif no_recurring_host:
         thumb_angles = """THE 4 REQUIRED ANGLES (CASE-STUDY FINANCE):
 - Line 1 MUST start with `[THUMB01] ` — Angle A (Iconic Collapse / Split Logo): Clean high-contrast 2D corporate visual + cracked/split iconic symbol + GIANT 2–3 word bold text.
 - Line 2 MUST start with `[THUMB02] ` — Angle B (Shocking Dollar Contrast): Visual comparison of the massive lost sum vs. tiny rejected price on a clean saturated backdrop + GIANT 2–3 word bold text.
@@ -684,7 +728,7 @@ SCRIPT CONTEXT:
 - Line 4 MUST start with `[THUMB04] ` — Angle D (Unexpected Winner / Outcome): High-stakes visual twist showing the underdog crushing the giant + GIANT 2–3 word bold text."""
     elif language == "vi":
         thumb_angles = """THE 4 REQUIRED ANGLES (PROVEN @VeKhoaHoc × @animvn × DAILY WHY HIGH-CTR FORMULAS):
-- Line 1 MUST start with `[THUMB01] ` — Angle A (@VeKhoaHoc Pure-White Showdown / Visual Metaphor): PURE CLEAN WHITE background (#FFFFFF) that pops dramatically on YouTube Dark Mode! GIANT bold rounded sans-serif Vietnamese ALL-CAPS text across the top with generous top margin (RED #E0302B and BLACK #111111, or RED vs NAVY BLUE #14213D for a VS clash). Below: an unmistakable 1-second hand-drawn 2D visual metaphor (e.g., two personified concepts facing off with a yellow lightning bolt between them, OR one supreme symbol on a throne while rivals bow below). Empty bottom-right corner.
+- Line 1 MUST start with `[THUMB01] ` — Angle A (Armored Battle Versus / @VeKhoaHoc Showdown — User Favorite!): PURE CLEAN WHITE background (#FFFFFF) that pops dramatically on YouTube Dark Mode! GIANT bold rounded sans-serif Vietnamese ALL-CAPS text across the top with generous top margin (RED #E0302B and BLACK #111111, or vivid YELLOW #FFD200 with thick black outline for a VS clash). Below: for A vs B / rivalry / habit-clash topics, draw TWO expressive stick-figure knights in **battle armor** facing off dynamically — left warrior in **flat solid RED knight armor** (helmet, sword & shield + Concept A prop) vs right warrior in **flat solid ROYAL-BLUE (#14213D) knight armor** (headgear/armor, trident/shield + Concept B prop) — with a **giant golden-yellow lightning bolt** crackling straight between them! For non-VS topics, draw one unmistakable 1-second hand-drawn 2D visual metaphor. Empty bottom-right corner.
 - Line 2 MUST start with `[THUMB02] ` — Angle B (@VeKhoaHoc Editorial Left-Text / Right-Visual): PURE CLEAN WHITE background (#FFFFFF) with subtle light-gray repeating formula/pattern watermark behind. Left side: 2–3 stacked lines of GIANT bold Vietnamese ALL-CAPS text (BLACK + RED with thick black outline highlighting the shocking number or extreme question). Right side: HUGE vibrant close-up 2D hand-drawn object/hands/brain cutaway with a curved bright-yellow arrow pointing to the key twist. Empty bottom-right corner.
 - Line 3 MUST start with `[THUMB03] ` — Angle C (@animvn Minimalist Dark Before -> After): Ultra-clean DEEP MATTE BLACK background (#0B0D12), two crisp glowing/high-contrast flat 2D visual states (BEFORE on left -> AFTER on right) connected by a bold golden-yellow arrow in the center, and GIANT clean WHITE + GOLDEN-ORANGE (#F59E0B) Vietnamese ALL-CAPS text at the bottom/top emphasizing 1 shocking number or keyword. Empty bottom-right corner.
 - Line 4 MUST start with `[THUMB04] ` — Angle D (Daily Why Mascot Close-Up Reaction): Clean vibrant flat solid backdrop (golden-yellow #FFD200 or sky-blue #38BDF8), HUGE close-up of the recurring spiky red-haired white-head glasses mascot with an extreme shocked/mind-blown expression + 1 oversized iconic prop filling 70% of the frame, 2–4 punchy Vietnamese ALL-CAPS words with generous top margin. Empty bottom-right corner."""
@@ -700,7 +744,7 @@ SCRIPT CONTEXT:
 VIRAL THUMBNAIL FORMULA (MUST FOLLOW ALL 6 RULES):
 1. **INSTANT 0.3-SECOND CLARITY ON MOBILE:** A viewer scrolling on a tiny phone MUST grasp the exact visual contrast in 0.3 seconds. Make the main subject/face/prop **HUGE (70%+ of the frame)** — NEVER tiny distant stick figures!
 2. **CLEAN, BRIGHT, HIGH-CONTRAST SOLID BACKDROP (NO MUDDY CLUTTER!):** FORBIDDEN: dark grey studio foam rooms, cluttered messy furniture, muddy brown/grey walls. ALWAYS use **clean, vibrant, high-contrast flat solid colors** (golden-yellow `#FFD200`, royal navy `#14213D`, sky-blue `#38BDF8`, coral-red `#E0302B`, crisp cream `#FFF7ED`) so the silhouette and text POP instantly!
-3. **2–4 ULTRA-PUNCHY, NATURAL WORDS + GENEROUS TOP MARGIN (NEVER CLIPPED):** Use strictly **2–4 short, natural, curiosity-driven ALL-CAPS words** with thick solid black outline (bright yellow `#FFE600` or pure white `#FFFFFF` with red/yellow accent). ALWAYS leave a **generous top margin** above the text so AI never clips the top edge of letters, and NEVER cover any face! Avoid crude or awkward phrasing.
+3. **2–4 ULTRA-PUNCHY, MASSIVE WORDS (>40% FRAME AREA) + GENEROUS TOP MARGIN (NEVER CLIPPED):** Because >58% of viewers watch on phones, make the **2–4 short, natural, curiosity-driven ALL-CAPS words HUGE (occupying ~40%+ of the thumbnail visual weight)** with thick solid black outline (bright yellow `#FFE600` or pure white `#FFFFFF` with red/yellow accent). ALWAYS leave a **generous top margin** above the text so AI never clips the top edge of letters, and NEVER cover any face! Avoid crude or awkward phrasing.
 4. **ONE UNFORGETTABLE VISUAL CONTRAST:** Every thumbnail must show a clear visual paradox, before/after, or curved red arrow reveal.
 5. **MOBILE SAFE ZONE:** Keep the **bottom-right corner clean** (empty for YouTube's duration badge).
 6. **SINGLE CONTINUOUS SCENE:** Always one cohesive 16:9 illustration — NEVER a 2x2 grid. {'STRICT: NO recurring host, NO spiky red-haired narrator, NO glasses mascot — focus 100% on iconic brand logos, products, money, charts, or collapse imagery.' if no_recurring_host else 'Keep the narrator verbatim lock when the narrator appears; at least 1 of the 4 thumbnails can focus purely on the iconic object/paradox without the narrator.'}
@@ -736,7 +780,10 @@ SCRIPT CONTEXT:
             )
             if matched:
                 body = re.sub(r"^\[THUMB\d{2}\]\s*", "", matched, flags=re.IGNORECASE).strip()
-                if not body.lower().startswith("hand-drawn 2d doodle"):
+                if language == "es":
+                    if not body.lower().startswith("flat 2d editorial historical documentary"):
+                        body = f"{STYLE_ANCHOR_ES} high-impact Spanish documentary YouTube thumbnail composition with clean open upper space for bold text, {body}"
+                elif not body.lower().startswith("hand-drawn 2d doodle"):
                     body = f"{STYLE_ANCHOR} high-impact YouTube thumbnail composition with clean open upper space for bold text, {body}"
                 if "punchy clickable youtube thumbnail style" not in body.lower() and "simple educational youtube explainer doodle style" not in body.lower():
                     body = body.rstrip("., ") + f", {eff_lock}"

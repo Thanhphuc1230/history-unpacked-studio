@@ -132,6 +132,7 @@ export const NewProjectView: React.FC<Props> = ({
   const [scriptMode, setScriptMode] = useState<"ai" | "import" | "youtube">("ai");
   const [pauseAfterScript, setPauseAfterScript] = useState(false);
   const [generateTiktok, setGenerateTiktok] = useState(false);
+  const [clusterNextTopic, setClusterNextTopic] = useState("");
   const [customScript, setCustomScript] = useState("");
   const [importedFileName, setImportedFileName] = useState("");
   const [ytUrl, setYtUrl] = useState("");
@@ -452,6 +453,7 @@ export const NewProjectView: React.FC<Props> = ({
         speaker_voices: speakerVoices,
         pause_after_script: scriptMode === "ai" ? pauseAfterScript : false,
         generate_tiktok: generateTiktok,
+        cluster_next_topic: clusterNextTopic.trim() || undefined,
         auto_run: true,
       });
       onCreated(state.slug);
@@ -1111,6 +1113,26 @@ export const NewProjectView: React.FC<Props> = ({
                     : "Pause after Stage 2 so I can review & edit the script before generating Voice"}
                 </span>
               </label>
+            )}
+            {scriptMode === "ai" && (
+              <div className="pt-1">
+                <label className="block text-[11px] text-muted mb-1">
+                  {lang === "vi"
+                    ? "Tập tiếp theo trong cụm (End-Screen Bridge — tùy chọn, để AI gieo câu nối cuối video)"
+                    : "Next episode in Topic Cluster (End-Screen Bridge — optional closing hook)"}
+                </label>
+                <input
+                  type="text"
+                  value={clusterNextTopic}
+                  onChange={(e) => setClusterNextTopic(e.target.value)}
+                  placeholder={
+                    lang === "vi"
+                      ? "VD: Cờ Vây vs Cờ Tướng: Môn nào phức tạp hơn?"
+                      : "e.g. Could You Survive 24 Hours as a Roman Gladiator?"
+                  }
+                  className="w-full px-2.5 py-1.5 text-xs rounded border border-line dark:border-graphite-line bg-paper dark:bg-graphite"
+                />
+              </div>
             )}
 
             <label className="flex items-center gap-2 text-xs text-muted cursor-pointer select-none pt-0.5">

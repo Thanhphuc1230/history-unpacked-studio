@@ -1843,10 +1843,15 @@ export const ProjectWorkbench: React.FC<Props> = ({
                     </option>
                     <option value="global_15">
                       {lang === "vi"
-                        ? "Global 15 — 15 ngôn ngữ toàn cầu (kiểu @TOI-Histoire)"
-                        : "Global 15 — 15 global markets (@TOI-Histoire strategy)"}
+                        ? "Global 15 — 15 ngôn ngữ toàn cầu (có EN, ES, DE, PT, JA — kiểu @TOI-Histoire)"
+                        : "Global 15 — 15 global markets (incl. EN, ES, DE, PT, JA — @TOI-Histoire)"}
                     </option>
                   </select>
+                  <p className="text-[10px] text-amber-600 dark:text-amber-400">
+                    {lang === "vi"
+                      ? "Mẹo thực chiến: Nên Upload & Hẹn giờ sớm trước 11–15 tiếng (VN công khai 19:00 · Mỹ 05:00 sáng VN) để YouTube kịp quét & đẩy đề xuất."
+                      : "Pro tip: Upload & Schedule 11–15h early (VN 19:00 · US 05:00 VN / 17:00 EST) so YouTube indexes before peak hours."}
+                  </p>
                 </div>
 
                 <div className={`flex flex-wrap items-center justify-between gap-2 pb-0.5 ${ytMode === "schedule" ? "lg:col-span-4" : ""}`}>

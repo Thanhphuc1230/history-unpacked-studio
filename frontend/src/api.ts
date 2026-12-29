@@ -260,6 +260,12 @@ export const api = {
       body: JSON.stringify({ start_ep, end_ep }),
     }),
   getChannelProfiles: () => req<import("./types").ChannelProfile[]>("/api/channel-profiles"),
+  getHotNotes: () => req<{ hot_notes: string }>("/api/hot-notes"),
+  saveHotNotes: (hot_notes: string) =>
+    req<{ ok: boolean; hot_notes: string }>("/api/hot-notes", {
+      method: "PUT",
+      body: JSON.stringify({ hot_notes }),
+    }),
   getChannelMemory: (profileId: string) =>
     req<import("./types").ChannelMemory>(`/api/channel-memory/${encodeURIComponent(profileId)}`),
   saveChannelMemory: (
@@ -309,6 +315,7 @@ export const api = {
     speaker_voices?: Record<string, string>;
     pause_after_script?: boolean;
     generate_tiktok?: boolean;
+    cluster_next_topic?: string;
     auto_run: boolean;
   }) => req<ProjectState>("/api/projects", { method: "POST", body: JSON.stringify(payload) }),
   analyzeYouTubeRemix: (payload: {
