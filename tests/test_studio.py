@@ -2091,3 +2091,53 @@ def test_audience_simulator_200_viewers_and_anti_ai_gate(tmp_path: Path) -> None
     assert rep["anti_ai_score"] >= 20
     out_file = save_audience_report(tmp_path, rep)
     assert out_file.is_file()
+
+
+def test_visual_audio_sync_harness_blocks_drift_and_passes_clean(tmp_path: Path):
+    """Visual-Audio Sync Harness must pass aligned slides and block drifted/compressed batches."""
+    from engine.qa.check_sync_harness import check_project_audio_visual_sync
+
+    # Case 1: Clean aligned project -> PASS
+    clean = tmp_path / "099-clean-sync"
+    (clean / "src" / "image").mkdir(parents=True)
+    (clean / "out").mkdir(parents=True)
+    (clean / "src" / "timestamped_script_099.txt").write_text(
+        "[00:00] Intro hook\n[01:30] Bước 1: Tạo hoa cúc\n[02:40] Bước 2: Góc trắng\n[03:10] Kết thúc\n",
+        encoding="utf-8",
+    )
+    (clean / "src" / "image_prompts_099.txt").write_text(
+        "[00:00] Intro slide\n[01:32] Bước 1 hoa cúc\n[02:38] Bước 2 góc trắng\n[03:08] Outro\n",
+        encoding="utf-8",
+    )
+    (clean / "out" / "output.srt").write_text(
+        "1\n00:00:00,000 --> 00:03:15,000\nDone\n", encoding="utf-8"
+    )
+    for name in ("001-[0000].webp", "002-[0132].webp", "003-[0238].webp", "004-[0308].webp"):
+        (clean / "src" / "image" / name).write_bytes(b"fake")
+
+    res_ok = check_project_audio_visual_sync(clean)
+    assert res_ok["passed"] is True, res_ok
+    assert res_ok["errors"] == []
+
+    # Case 2: Drifted section anchor (45s early) + compressed tail -> BLOCKED
+    bad = tmp_path / "099-drifted-sync"
+    (bad / "src" / "image").mkdir(parents=True)
+    (bad / "out").mkdir(parents=True)
+    (bad / "src" / "timestamped_script_099.txt").write_text(
+        "[00:00] Intro\n[02:35] Bước 2: Góc trắng\n[05:00] Bước 4: Chữ thập vàng\n",
+        encoding="utf-8",
+    )
+    (bad / "src" / "image_prompts_099.txt").write_text(
+        "[00:00] Intro\n[01:50] Bước 2 góc trắng\n[04:05] Bước 4 chữ thập vàng\n",
+        encoding="utf-8",
+    )
+    (bad / "out" / "output.srt").write_text(
+        "1\n00:00:00,000 --> 00:05:10,000\nDone\n", encoding="utf-8"
+    )
+    for name in ("001-[0000].webp", "002-[0150].webp", "003-[0405].webp"):
+        (bad / "src" / "image" / name).write_bytes(b"fake")
+
+    res_bad = check_project_audio_visual_sync(bad)
+    assert res_bad["passed"] is False
+    assert any("anchor drift" in e.lower() for e in res_bad["errors"])
+    assert any("compressed slide set" in e.lower() for e in res_bad["errors"])

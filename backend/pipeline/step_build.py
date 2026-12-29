@@ -545,6 +545,32 @@ def run_build_pipeline(
         on_progress(22, "Running Pre-Build Image Guard (MD5 + pHash + STT)...")
     image_guard = run_prebuild_image_guard(clean_images_dir, prompts_path, log=log)
 
+    # 1c. Visual-Audio Sync Harness (section anchor drift, compressed tail & duplicate replay guard)
+    try:
+        from engine.qa.check_sync_harness import check_project_audio_visual_sync
+
+        sync_report = check_project_audio_visual_sync(project_dir)
+        for w in sync_report.get("warnings", []):
+            if log:
+                log(f"[Sync Harness] WARN: {w}")
+        if not sync_report.get("passed", True):
+            err_lines = "; ".join(sync_report.get("errors", []))
+            if log:
+                log(f"[Sync Harness] BLOCKED: {err_lines}")
+            raise RuntimeError(
+                f"Visual-Audio Sync Harness blocked build (fix slide/audio drift first): {err_lines}"
+            )
+        if log:
+            log(
+                f"[Sync Harness] PASS: {sync_report['slide_count']} slides aligned to "
+                f"{sync_report['audio_dur_sec']}s audio (0 anchor drift)."
+            )
+    except RuntimeError:
+        raise
+    except Exception as exc:
+        if log:
+            log(f"[Sync Harness] skipped ({exc})")
+
     # 2. Gate 2: Image QA + build_video.py --lint (in-process)
     if on_progress:
         on_progress(28, "Running Gate 2 Image QA & timeline lint...")

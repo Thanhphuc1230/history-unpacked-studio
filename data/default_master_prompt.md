@@ -122,9 +122,10 @@ Generate one detailed text-to-image prompt for every single timestamp line. Thes
 3. Every prompt must end with the style lock: *"chalk-white paper circular heads, minimalist stick-figure doodle proportions, thin black ink stick limbs, no gradients, no drop shadows, no photographic textures, no photorealism, no 3D render, no realistic faces, no anime, 16:9 widescreen, simple educational YouTube explainer doodle style."*
 4. Be specific inside each prompt — describe which characters are present and what they are doing, their exact expression, what objects are in the scene, what flat background color is used, and whether any on-screen text or labels appear.
 5. **Noun-to-Visual Lock (Anti-Mismatch Rule):** Translate every concrete noun, creature, site, or concept in the narration directly into its exact visual subject (e.g., if the script mentions `liquid basalt`, draw bubbling orange-red lava ocean; if `Pangaea`, draw the Pangaea supercontinent; if `Gorgonopsid`, draw a saber-toothed Gorgonopsid; if `acid rain`, draw a dark rain cloud pouring toxic blue rain on leafless trees). Whenever a new entity or beat appears, ALWAYS switch to a matching scene — NEVER reuse an unrelated generic frame or repeat the exact same prompt across different story beats.
-6. **Text Safety Lock (Anti-Gibberish Rule):**
+6. **Text Safety Lock & Thumbnail Safe-Zone (Anti-Gibberish & Anti-Clip Rules):**
    - When a frame does NOT need any text, explicitly include `no text, no words, no letters, all signs blank` so Imagen never invents random or opposite-meaning words on signs or papers.
    - When a frame intentionally displays a specific word/label/number (e.g. `"300,000 YEARS"`, `"PANGAEA"`, `"SURVIVAL"`), put the exact text in quotes and do NOT write `no English text`.
+   - For all thumbnails (`[THUMB01]`–`[THUMB04]`): ALWAYS leave a **generous top margin** so bold ALL-CAPS title text (`2–4` words max, never repeating the full video title) never clips at the top edge, and keep the **bottom-right corner completely empty** for YouTube's duration badge.
 7. Match tone to background color:
    - Ancient / prehistoric / dawn / dusk → orange sky + tan ground + grass + lone acacia tree
    - Outdoor / nature / daily life → light blue sky + tan-brown ground + simple green trees

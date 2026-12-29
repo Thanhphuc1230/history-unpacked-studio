@@ -1,0 +1,117 @@
+{
+  "generated_at": "2026-12-29T15:40:14",
+  "master_prompts_all_passed": true,
+  "master_prompts": [
+    {
+      "channel": "Daily Why (@DailyWhy-vn)",
+      "file": "everyday_education_vi_master_prompt.md",
+      "chars": 34746,
+      "passed": true,
+      "missing": []
+    },
+    {
+      "channel": "History Unpacked (@HistoryUnpackedLab)",
+      "file": "default_master_prompt.md",
+      "chars": 22269,
+      "passed": true,
+      "missing": []
+    },
+    {
+      "channel": "Chronicles of Empires (@ChroniclesOfEmpiresUS)",
+      "file": "capital_chronicles_master_prompt.md",
+      "chars": 9664,
+      "passed": true,
+      "missing": []
+    }
+  ],
+  "recent_projects": [
+    {
+      "slug": "068-dai-kien-tuong-co-vua-kho-den-muc-nao",
+      "channel_profile": "vi_short_edutainment",
+      "words": 1833,
+      "excl_pct": 18.0,
+      "audio_dur_sec": 431.7,
+      "slides": 131,
+      "prompts": 131,
+      "sync_passed": true,
+      "sync_errors": []
+    },
+    {
+      "slug": "069-dac-cap-dai-su-co-tuong-kho-den-muc-nao",
+      "channel_profile": "vi_short_edutainment",
+      "words": 1825,
+      "excl_pct": 15.0,
+      "audio_dur_sec": 471.6,
+      "slides": 0,
+      "prompts": 139,
+      "sync_passed": true,
+      "sync_errors": []
+    },
+    {
+      "slug": "070-co-tuong-vs-co-vua-khac-nhau-the-nao-mon",
+      "channel_profile": "vi_short_edutainment",
+      "words": 1790,
+      "excl_pct": 15.3,
+      "audio_dur_sec": 485.2,
+      "slides": 0,
+      "prompts": 137,
+      "sync_passed": true,
+      "sync_errors": []
+    },
+    {
+      "slug": "071-lich-su-co-vua-tu-an-do-co-dai",
+      "channel_profile": "vi_short_edutainment",
+      "words": 1640,
+      "excl_pct": 4.7,
+      "audio_dur_sec": 0.0,
+      "slides": 0,
+      "prompts": 0,
+      "sync_passed": true,
+      "sync_errors": []
+    },
+    {
+      "slug": "071-lich-su-co-vua-tu-an-do-co-dai-den-ai",
+      "channel_profile": "en_history_survival",
+      "words": 1945,
+      "excl_pct": 14.5,
+      "audio_dur_sec": 520.9,
+      "slides": 0,
+      "prompts": 138,
+      "sync_passed": true,
+      "sync_errors": []
+    },
+    {
+      "slug": "072-lich-su-co-tuong-ai-tao-ra-so-ha",
+      "channel_profile": "vi_short_edutainment",
+      "words": 1357,
+      "excl_pct": 7.0,
+      "audio_dur_sec": 0.0,
+      "slides": 0,
+      "prompts": 0,
+      "sync_passed": true,
+      "sync_errors": []
+    },
+    {
+      "slug": "072-lich-su-co-tuong-ai-tao-ra-so-ha-han-gioi",
+      "channel_profile": "en_history_survival",
+      "words": 1636,
+      "excl_pct": 14.3,
+      "audio_dur_sec": 410.0,
+      "slides": 0,
+      "prompts": 106,
+      "sync_passed": true,
+      "sync_errors": []
+    },
+    {
+      "slug": "073-lich-su-khoi-rubik-mat-1-thang-de-giai",
+      "channel_profile": "vi_short_edutainment",
+      "words": 1707,
+      "excl_pct": 14.5,
+      "audio_dur_sec": 456.1,
+      "slides": 0,
+      "prompts": 111,
+      "sync_passed": true,
+      "sync_errors": []
+    }
+  ]
+}

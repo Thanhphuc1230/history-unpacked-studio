@@ -17,7 +17,7 @@ try {
     & "$RepoRoot\.venv\Scripts\python.exe" -m pytest tests/test_studio.py -q
     if ($LASTEXITCODE -ne 0) { throw "Pytest failed ($LASTEXITCODE)" }
 
-    Write-Host "[3/4] image_flow Chrome extension syntax check (node --check)..." -ForegroundColor Cyan
+    Write-Host "[3/5] image_flow Chrome extension syntax check (node --check)..." -ForegroundColor Cyan
     $ExtDir = "D:\youtube-claude\image_flow"
     foreach ($f in @("background.js", "sidepanel.js", "content.js")) {
         $p = Join-Path $ExtDir $f
@@ -27,13 +27,17 @@ try {
         }
     }
 
+    Write-Host "[4/5] 3-Channel Master Prompt & Sync Eval Harness..." -ForegroundColor Cyan
+    & "$RepoRoot\.venv\Scripts\python.exe" "$RepoRoot\scripts\run_eval_harness.py" --ci
+    if ($LASTEXITCODE -ne 0) { throw "Eval harness failed ($LASTEXITCODE)" }
+
     if ($BuildExe) {
-        Write-Host "[4/4] Building standalone StudioRenderVideoAI.exe..." -ForegroundColor Cyan
+        Write-Host "[5/5] Building standalone StudioRenderVideoAI.exe..." -ForegroundColor Cyan
         New-Item -ItemType Directory -Force -Path "$RepoRoot\build\StudioRenderVideoAI" | Out-Null
         cmd /c "$RepoRoot\build_exe.bat"
         if ($LASTEXITCODE -ne 0) { throw "build_exe.bat failed ($LASTEXITCODE)" }
     } else {
-        Write-Host "[4/4] Skipping build_exe.bat (pass -BuildExe to package .exe)." -ForegroundColor DarkGray
+        Write-Host "[5/5] Skipping build_exe.bat (pass -BuildExe to package .exe)." -ForegroundColor DarkGray
     }
 
     Write-Host "ALL RELEASE CHECKS PASSED." -ForegroundColor Green
