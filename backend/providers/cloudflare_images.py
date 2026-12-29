@@ -50,11 +50,12 @@ def get_cloudflare_accounts(settings: dict[str, Any] | None = None, *, include_d
         enabled = bool(item.get("enabled", True))
         if not acc_id or not tok:
             continue
-        if acc_id in seen:
+        dedup_key = f"{acc_id}:{tok[:16]}"
+        if dedup_key in seen:
             continue
         if not include_disabled and not enabled:
             continue
-        seen.add(acc_id)
+        seen.add(dedup_key)
         accounts.append(
             {
                 "name": str(item.get("name") or f"Cloudflare #{idx + 1}").strip(),
@@ -176,11 +177,14 @@ def generate_cloudflare_image(
     if not acc or not tok:
         raise CloudflareImageError("Chưa cấu hình Cloudflare Account ID hoặc API Token trong Settings → Cloudflare AI.")
 
+    safe_prompt = (prompt or "").strip()
+    if len(safe_prompt) > 950:
+        safe_prompt = safe_prompt[:950].rsplit(",", 1)[0].strip() or safe_prompt[:950]
     url = f"https://api.cloudflare.com/client/v4/accounts/{acc}/ai/run/{CF_FLUX_MODEL}"
     resp = requests.post(
         url,
         headers={"Authorization": f"Bearer {tok}", "Content-Type": "application/json"},
-        json={"prompt": prompt, "steps": max(1, min(8, int(steps)))},
+        json={"prompt": safe_prompt, "steps": max(1, min(8, int(steps)))},
         timeout=90,
     )
     if resp.status_code >= 400:

@@ -1,0 +1,22 @@
+[
+  {
+    "idx": 1,
+    "slug": "074-hormigon-romano-2000-anos",
+    "title": "074-Hormigon-Romano-2000-Anos",
+    "stages": {
+      "voice": "PASSED",
+      "align": "PASSED",
+      "prompts": "PASSED",
+      "images": "PASSED",
+      "build": "PASSED",
+      "shorts": "PASSED",
+      "audit_meta": "PASSED"
+    },
+    "images_expected": 154,
+    "images_missing": 0,
+    "duration_sec": 583.1,
+    "lufs": -14.9,
+    "short_duration_sec": 123.0,
+    "gate5_score": 0
+  }
+]

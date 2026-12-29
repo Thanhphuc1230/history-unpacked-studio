@@ -111,6 +111,18 @@ def _detect_vi_target_words(title: str, channel_profile: str | None = None) -> t
     return int(prof["min_words"]), int(prof["max_words"]), int(prof["hard_floor"]), int(prof["hard_ceiling"])
 
 
+def _detect_es_target_words(title: str, channel_profile: str | None = None) -> tuple[int, int, int, int]:
+    """Return (min_target, max_target, hard_floor, hard_ceiling) for Spanish documentary scripts."""
+    m = re.search(r"(\d{1,2})\s*(?:min|minuto|minutos)\b", title, re.IGNORECASE)
+    if m:
+        mins = max(2, min(20, int(m.group(1))))
+        lo = int(mins * 165)
+        hi = int(mins * 188)
+        return lo, hi, max(320, lo - 100), hi + 140
+    prof = get_channel_profile(channel_profile, "es")
+    return int(prof["min_words"]), int(prof["max_words"]), int(prof["hard_floor"]), int(prof["hard_ceiling"])
+
+
 def generate_optimized_script(
     title: str,
     slug: str,
@@ -129,7 +141,9 @@ def generate_optimized_script(
     src_dir = project_dir / "src"
     src_dir.mkdir(parents=True, exist_ok=True)
     script_path = src_dir / f"script_{slug}.txt"
-    is_vi = (language or "en").lower().startswith("vi")
+    lang_low = (language or "en").lower()
+    is_vi = lang_low.startswith("vi")
+    is_es = lang_low.startswith("es") or (channel_profile or "").lower() in ("cronicas_ocultas", "es_hidden_history")
 
     if on_progress:
         on_progress(10, "Pass 1/2: Drafting full script...")
@@ -263,6 +277,95 @@ Xuất THUẦN lời thoại plain-text (không markdown, không tiêu đề, kh
             "target_range": f"{lo_w}-{hi_w}",
             "prosody_cues": {"questions": q_cnt, "exclamations": b_cnt, "ellipses": e_cnt},
             "raw_output": f"VI Witty Spoken QA: {final_wc} words (target {lo_w}-{hi_w}) | prosody: {q_cnt}? {b_cnt}! {e_cnt}...",
+        }
+        if on_progress:
+            on_progress(100, f"Script ready ({qa['word_count']} words)")
+        if log:
+            status_str = "PASS" if qa["passed"] else "WARN"
+            log(f"[Stage 2] Gate 1 Result: {status_str} ({qa['word_count']} words, target {lo_w}-{hi_w})")
+        return script_path, qa
+
+    if is_es:
+        lo_w, hi_w, floor_w, ceil_w = _detect_es_target_words(title, channel_profile)
+        if polish_feedback and script_path.exists():
+            draft = _clean_plain_narration(script_path.read_text(encoding="utf-8"))
+            draft_wc = len(draft.split())
+            if log:
+                log(f"[Stage 2] Polishing existing Spanish script ({draft_wc} words) with Stage 2.5 QA feedback...")
+        else:
+            if log:
+                log(
+                    f"[Stage 2] Pass 1/2: Drafting Spanish documentary script for '{title}' "
+                    f"(target {lo_w}–{hi_w} words) using {client.label} (saved ~{saved_tok} tokens)..."
+                )
+            es_pass1 = f"""Ejecuta la ETAPA 2 (Guion narrativo completo en español) para el siguiente título.
+
+TÍTULO DEL VIDEO: {title}
+CANAL: Crónicas Ocultas (@CronicasOcultasES) — Historia Oculta & Geografía Misteriosa (estilo Un Mundo Inmenso + Academia Play + Historia Incomprendida).
+
+REGLAS ESTRICTAS:
+1. **Extensión (>= 8:00 min reales):** Escribe entre **{lo_w} y {hi_w} palabras en español** (mínimo absoluto {floor_w}, máximo {ceil_w}) con hechos históricos/geográficos verificables y **3–5 Open Loops crecientes**. PROHIBIDO mencionar duraciones fijas (*"en los próximos 10 minutos"*).
+2. **100% narración pura:** SIN títulos, SIN numeración, SIN viñetas, SIN markdown (`**`, `*`, `#`), SIN notas entre corchetes.
+3. **Cold Open (primeras 5–7 frases):** PROHIBIDO saludar (*"Hola amigos"*, *"Bienvenidos"*, *"Hoy vamos a ver"*). Empieza en el segundo 0 con un dato real prohibido, cifra impactante o paradoja geográfica.
+4. **Arco de Short de 3 minutos integrado (primeras 420–470 palabras):** Los primeros ~2:45 minutos deben formar un mini-documental completo y explosivo sobre el núcleo del misterio (Gancho → Hecho prohibido → Primera gran revelación → Giro hacia el resto del video), listo para recortarse como un Short viral de 3 minutos.
+5. **Ritmo oral natural anti-IA:** Frases ágiles de 10–18 palabras. Máximo 20% de exclamaciones (`¡...!`); usa preguntas retóricas (`¿...?`) y pausas (`...`) antes de revelaciones clave.
+6. **Rigor y cierre:** Usa fechas, nombres, lugares y distancias reales. Cierra en 2–3 frases con una pregunta abierta para comentarios."""
+            draft = _clean_plain_narration(
+                _generate_writer_text(settings, es_pass1, system_instruction=system_dna, temperature=0.80)
+            )
+            draft_wc = len(draft.split())
+
+        if on_progress:
+            on_progress(52, f"Pass 2/2: Pulido documental en español ({draft_wc} palabras)...")
+        es_fb = f"\n\nOBSERVACIONES DE QA A CORREGIR:\n{polish_feedback}\n" if polish_feedback else ""
+        es_pass2 = f"""Eres editor jefe de guiones documentales en español para YouTube (estilo Un Mundo Inmenso / Academia Play).{es_fb}
+Revisa y pule el borrador siguiente:
+1. Elimina cualquier frase robótica o de relleno (*"En conclusión"*, *"En este fascinante recorrido"*, *"Es importante destacar"*). Usa transiciones ágiles e intrigantes (*"Pero aquí viene lo inexplicable..."*, *"Lo que pocos saben es que..."*).
+2. Mantén las frases cortas y claras (10–18 palabras de media), con signos `¿...?` y `...` bien colocados y **<= 20% de signos de exclamación** para que la voz documental suene 100% humana.
+3. Conserva todos los datos históricos y geográficos reales y mantén el total entre **{lo_w} y {hi_w} palabras** (nunca menos de {floor_w}, nunca más de {ceil_w}).
+4. Salida: 100% texto narrado limpio sin markdown, sin títulos ni corchetes.
+
+=== BORRADOR ===
+{draft}
+=== FIN ==="""
+        polished = _clean_plain_narration(
+            _generate_writer_text(settings, es_pass2, system_instruction=system_dna, temperature=0.74)
+        )
+        polished_wc = len(polished.split())
+        if polished_wc < floor_w:
+            needed = max(160, lo_w - polished_wc)
+            es_expand = f"""El guion tiene {polished_wc} palabras (por debajo del mínimo {floor_w}). Expándelo de forma natural añadiendo ~{needed} palabras (objetivo final {lo_w}–{hi_w} palabras) con 1–2 datos históricos o geográficos verificables y un nuevo giro en la parte central. Mantén el mismo estilo documental ágil, 100% texto narrado limpio.
+
+=== GUION ACTUAL ===
+{polished}
+=== FIN ==="""
+            expanded = _clean_plain_narration(
+                _generate_writer_text(settings, es_expand, system_instruction=system_dna, temperature=0.75)
+            )
+            if len(expanded.split()) > polished_wc:
+                polished = expanded
+                polished_wc = len(polished.split())
+        if polished_wc > ceil_w:
+            es_trim = f"""El guion es demasiado largo ({polished_wc} palabras > techo {ceil_w}). Condénsalo a **{lo_w}–{hi_w} palabras** eliminando repeticiones pero conservando el Cold Open, el arco completo de los primeros 2:45 min y todos los datos clave. Salida 100% texto narrado limpio.
+
+=== GUION ACTUAL ===
+{polished}
+=== FIN ==="""
+            trimmed = _clean_plain_narration(
+                _generate_writer_text(settings, es_trim, system_instruction=system_dna, temperature=0.65)
+            )
+            if floor_w <= len(trimmed.split()) < polished_wc:
+                polished = trimmed
+
+        script_path.write_text(polished + "\n", encoding="utf-8")
+        final_wc = len(polished.split())
+        q_cnt, b_cnt, e_cnt = polished.count("?"), polished.count("!"), polished.count("...") + polished.count("…")
+        qa = {
+            "passed": floor_w <= final_wc <= ceil_w,
+            "word_count": final_wc,
+            "target_range": f"{lo_w}-{hi_w}",
+            "prosody_cues": {"questions": q_cnt, "exclamations": b_cnt, "ellipses": e_cnt},
+            "raw_output": f"ES Documentary QA: {final_wc} words (target {lo_w}-{hi_w}) | prosody: {q_cnt}? {b_cnt}! {e_cnt}...",
         }
         if on_progress:
             on_progress(100, f"Script ready ({qa['word_count']} words)")

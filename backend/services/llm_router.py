@@ -26,16 +26,15 @@ GROQ_BASE_URL = "https://api.groq.com/openai/v1"
 OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1"
 
 DEFAULT_GROQ_MODEL = "openai/gpt-oss-120b"
-DEFAULT_OPENROUTER_MODEL = "deepseek/deepseek-chat"
-GEMINI_ROLE_FALLBACKS = ("gemini-4-hydrogen", "gemini-3.8-flash", "gemini-3.5-flash-lite")
+DEFAULT_OPENROUTER_MODEL = "openrouter/free"
+GEMINI_ROLE_FALLBACKS = ("gemini-3-flash-preview", "gemini-3.1-flash-lite", "gemini-3.8-flash")
 OPENROUTER_MODELS = (
+    "openrouter/free",
     "deepseek/deepseek-chat",
-    "deepseek/deepseek-reasoner",
-    "google/gemini-3.8-flash",
 )
 OPENROUTER_FREE_MODELS = OPENROUTER_MODELS
 OPENROUTER_FREE_FALLBACKS = (
-    "deepseek/deepseek-chat",
+    "openrouter/free",
 )
 
 

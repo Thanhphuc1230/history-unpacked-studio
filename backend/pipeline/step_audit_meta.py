@@ -44,13 +44,13 @@ def _sanitize_viral_title(raw: str, max_len: int = 58) -> str:
     return s
 
 
-def _normalize_hashtags(raw_hashtags: Any, fallback_tags: str = "", is_vi: bool = True) -> list[str]:
+def _normalize_hashtags(raw_hashtags: Any, fallback_tags: str = "", is_vi: bool = True, is_es: bool = False) -> list[str]:
     """Normalize hashtags into 5-8 single-token #tags with zero spaces or duplicates."""
     import unicodedata
 
     def _to_tag(tok: str) -> str:
         s = str(tok or "").strip().lstrip("#")
-        if is_vi:
+        if is_vi or is_es:
             # Strip diacritics & spaces for clean YouTube-safe single-token hashtags
             s = unicodedata.normalize("NFD", s)
             s = "".join(ch for ch in s if unicodedata.category(ch) != "Mn")
@@ -82,7 +82,11 @@ def _normalize_hashtags(raw_hashtags: Any, fallback_tags: str = "", is_vi: bool 
         defaults = (
             ["#kienthucthuvi", "#tamlyhoc", "#naobo", "#phattrienbanthan", "#khoahoc"]
             if is_vi
-            else ["#psychology", "#science", "#explained", "#mindset", "#facts"]
+            else (
+                ["#historiaoculta", "#geografia", "#misterios", "#curiosidades", "#documental"]
+                if is_es
+                else ["#psychology", "#science", "#explained", "#mindset", "#facts"]
+            )
         )
         for d in defaults:
             if d not in seen:
@@ -230,17 +234,27 @@ def _run_mistral_stage9_seo(
     visual_style: str = "2d_doodle",
     short_title: str = "",
 ) -> tuple[dict[str, Any], str]:
-    is_vi = (language or "en").lower().startswith("vi")
+    lang_low = (language or "en").lower()
+    is_vi = lang_low.startswith("vi")
+    is_es = lang_low.startswith("es")
     is_3d = visual_style == "3d_animation"
     lang_rule = (
         "100% TIẾNG VIỆT chuẩn chính tả và đầy đủ dấu thanh cho toàn bộ viral_titles, thumbnail_texts, description, tags, hashtags và cross_check_notes. Tuyệt đối KHÔNG sai dấu tiếng Việt (ví dụ không viết 'BƯA SÁNG', 'LỖA', 'TÓA TÀI'), KHÔNG chêm từ tiếng Anh như 'contract' vào mô tả tiếng Việt."
         if is_vi
-        else "100% natural English for all viral_titles, thumbnail_texts, description, tags, hashtags, and cross_check_notes."
+        else (
+            "100% natural Spanish (Español neutro/castellano, ortografía y tildes perfectas) for all viral_titles, thumbnail_texts, description, tags, hashtags, pinned_comment, and cross_check_notes."
+            if is_es
+            else "100% natural English for all viral_titles, thumbnail_texts, description, tags, hashtags, and cross_check_notes."
+        )
     )
     thumb_examples = (
         ('e.g. "CÀ PHÊ ĐỔ?", "HỢP ĐỒNG LẠ?", "VỢ THỬ 3 THÁNG"' if is_3d else 'e.g. "KHÔNG NGỦ ĐƯỢC?", "AI LÀM THẾ?", "TOANG RỒI?", "VÌ SAO LẠ?"')
         if is_vi
-        else ('e.g. "SECRET DEAL?", "WAIT WHAT?", "WHO IS SHE?"' if is_3d else 'e.g. "NO SLEEP?", "WHY..?", "SICK?", "WHY NOT?", "TOO RISKY?"')
+        else (
+            'e.g. "PROHIBIDO ENTRAR", "85 KM OCULTOS", "NO EXISTE", "SECRETO REAL"'
+            if is_es
+            else ('e.g. "SECRET DEAL?", "WAIT WHAT?", "WHO IS SHE?"' if is_3d else 'e.g. "NO SLEEP?", "WHY..?", "SICK?", "WHY NOT?", "TOO RISKY?"')
+        )
     )
     thumb_prompt_spec = (
         "1 detailed 16:9 Google Flow Hyper-realistic Unreal Engine 5 MetaHuman 3D drama thumbnail prompt matching the episode characters and conflict, clean open upper space, large bold yellow ALL-CAPS text at top center, clean empty bottom-right corner, no 2D cartoon, no stick-figures, one single continuous scene (not a 2x2 grid), 16:9 widescreen."
@@ -320,7 +334,7 @@ Return ONLY valid JSON:
     clean_tags = ", ".join(
         t.strip().lstrip("#") for t in str(data.get("tags") or "").split(",") if t.strip()
     )[:380].rstrip(", ")
-    norm_hashtags = _normalize_hashtags(data.get("hashtags"), fallback_tags=clean_tags, is_vi=is_vi)
+    norm_hashtags = _normalize_hashtags(data.get("hashtags"), fallback_tags=clean_tags, is_vi=is_vi, is_es=is_es)
 
     desc_text = _strip_excess_emojis(str(data.get("description") or f"{title}\n\n{chapters_hint}").strip(), max_emojis=0)
     if norm_hashtags:
@@ -427,8 +441,13 @@ def run_youtube_auditor_and_seo(
 
     # Auto-detect language if not explicitly passed
     eff_lang = (language or "").lower()
-    if eff_lang not in ("vi", "en"):
-        eff_lang = "vi" if any(ch in script_text[:1500] for ch in "ăâđêôơưĂÂĐÊÔƠƯ") else "en"
+    if eff_lang not in ("vi", "en", "es"):
+        if any(ch in script_text[:1500] for ch in "ăâđêôơưĂÂĐÊÔƠƯ"):
+            eff_lang = "vi"
+        elif any(ch in script_text[:1500] for ch in "¿¡ñÑ"):
+            eff_lang = "es"
+        else:
+            eff_lang = "en"
     profile = get_channel_profile(channel_profile, eff_lang)
     is_vi = eff_lang.startswith("vi")
 

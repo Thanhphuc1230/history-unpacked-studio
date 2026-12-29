@@ -119,6 +119,42 @@ DEFAULT_PROFILE_MEMORIES: dict[str, dict[str, Any]] = {
         ],
         "updated_at": "",
     },
+    "cronicas_ocultas": {
+        "profile_id": "cronicas_ocultas",
+        "niche_keywords": [
+            "historia oculta",
+            "geografia misteriosa",
+            "lugares prohibidos",
+            "archivos secretos",
+            "fronteras inexplicables",
+            "civilizaciones perdidas",
+        ],
+        "competitor_channels": [
+            {
+                "name": "Un Mundo Inmenso (718K–2.9M views/video)",
+                "url": "https://www.youtube.com/@UnMundoInmenso",
+                "notes": "Geografía insólita, fronteras imposibles, islas aisladas, ritmo ágil 8–11 min con mapas limpios.",
+            },
+            {
+                "name": "Historia Incomprendida / Academia Play",
+                "url": "https://www.youtube.com/",
+                "notes": "Archivos secretos del Vaticano, misterios antiguos, narrativa documental con giros verificables.",
+            },
+        ],
+        "breakout_examples": [
+            "Lo que ESCONDE la ANTÁRTIDA (4.86M views)",
+            "Gibraltar, el lugar más extraño de Europa (2.90M views)",
+            "Los Secretos Más Oscuros del Vaticano (2.11M views)",
+            "Fronteras más extrañas del mundo (1.77M views)",
+            "Por qué está prohibido visitar la Antártida (1.61M views)",
+        ],
+        "learned_rules": [
+            "Nunca empezar con saludos ('Hola amigos', 'Bienvenidos'); abrir en 0:00 con un dato prohibido o paradoja geográfica real.",
+            "Estructurar los primeros 2:30–2:50 minutos como un arco completo viral para el Short de 3 minutos.",
+            "Mantener las exclamaciones <= 25% y usar preguntas retóricas y pausas '...' para voz documental natural.",
+        ],
+        "updated_at": "",
+    },
 }
 
 

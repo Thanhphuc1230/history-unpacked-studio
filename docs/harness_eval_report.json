@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-29T19:59:14",
+  "generated_at": "2026-12-29T23:55:07",
   "master_prompts_all_passed": true,
   "master_prompts": [
     {
@@ -86,7 +86,7 @@
       "words": 1774,
       "excl_pct": 0.0,
       "audio_dur_sec": 587.6,
-      "slides": 0,
+      "slides": 118,
       "prompts": 118,
       "sync_passed": true,
       "sync_errors": []

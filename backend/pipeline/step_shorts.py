@@ -82,8 +82,26 @@ def _escape_ass(text: str) -> str:
     return text.replace("\\", "\\\\").replace("{", "\\{").replace("}", "\\}")
 
 
+def _is_spanish_text(text: str) -> bool:
+    low = (text or "").lower()
+    if any(ch in low for ch in ("¿", "¡", "ñ")):
+        return True
+    es_hits = sum(
+        1
+        for w in (" que ", " los ", " las ", " del ", " por qué ", " historia ", " mundo ", " secreto ", " prohibido ")
+        if w in f" {low} "
+    )
+    return es_hits >= 2
+
+
 def _is_vietnamese_text(text: str) -> bool:
-    return bool(re.search(r"[àáạảãâầấậẩẫăằắặẳẵèéẹẻẽêềếệểễìíịỉĩòóọỏõôồốộổỗơờớợởỡùúụủũưừứựửữỳýỵỷỹđ]", text.lower()))
+    # Check uniquely Vietnamese letters/tone marks first so Spanish á/é/í/ó/ú is never misclassified as Vietnamese
+    low = (text or "").lower()
+    if re.search(r"[ăâđêôơưạảãầấậẩẫằắặẳẵẹẻẽềếệểễịỉĩọỏõồốộổỗờớợởỡụủũừứựửữỳýỵỷỹ]", low):
+        return True
+    if _is_spanish_text(low):
+        return False
+    return bool(re.search(r"[àáèéìíòóùú]", low)) and any(w in f" {low} " for w in (" của ", " không ", " những ", " người ", " trong "))
 
 
 def _split_short_caption_chunks(
@@ -313,11 +331,16 @@ def _select_best_short_clip(
         default_end = min(float(eff_target), max(15.0, video_duration))
 
     sample_text = title + " " + " ".join(txt for _, _, txt in srt_items[:10])
-    is_vi = any(ch in sample_text for ch in "ăâđêôơưĂÂĐÊÔƠƯ")
+    is_es = _is_spanish_text(sample_text)
+    is_vi = (not is_es) and any(ch in sample_text for ch in "ăâđêôơưĂÂĐÊÔƠƯ")
     default_pinned = (
         "Đoạn này mới là một phần thôi, bạn bấm vào video liên quan bên dưới xem hết cho đã nhé. Bạn từng gặp tình huống kiểu này chưa?"
         if is_vi
-        else "This was just one part — tap the related video below for the full breakdown. Which part surprised you most?"
+        else (
+            "El video completo está enlazado aquí abajo. ¿Qué secreto histórico te gustaría ver después?"
+            if is_es
+            else "This was just one part — tap the related video below for the full breakdown. Which part surprised you most?"
+        )
     )
     fallback = {
         "start_sec": 0.0,
@@ -349,7 +372,11 @@ def _select_best_short_clip(
         lang_instruction = (
             "Write headline, short_title, short_description, and pinned_comment in 100% natural Vietnamese."
             if is_vi
-            else "Write in English."
+            else (
+                "Write headline, short_title, short_description, and pinned_comment in 100% natural Spanish (Español neutro/castellano, tildes perfectas). ZERO English words."
+                if is_es
+                else "Write in English."
+            )
         )
         if is_full_3m:
             clip_spec = (
@@ -488,7 +515,19 @@ def generate_promo_short(
     dur = max(10.0, en - st)
     short_video = out_dir / "short_promo.mp4"
     short_meta_path = out_dir / "short_metadata.json"
-    is_vi = _is_vietnamese_text(title) or _is_vietnamese_text(" ".join(t for _, _, t in srt_items[:8]))
+    proj_lang = ""
+    proj_voice = ""
+    state_file = project_dir / "pipeline_state.json"
+    if state_file.exists():
+        try:
+            _st = json.loads(state_file.read_text(encoding="utf-8"))
+            proj_lang = str(_st.get("language") or "").lower()
+            proj_voice = str(_st.get("voice_name") or "")
+        except Exception:
+            pass
+    sample_srt_text = " ".join(t for _, _, t in srt_items[:8])
+    is_es = proj_lang.startswith("es") or (not proj_lang.startswith("vi") and (_is_spanish_text(title) or _is_spanish_text(sample_srt_text)))
+    is_vi = (not is_es) and (proj_lang.startswith("vi") or _is_vietnamese_text(title) or _is_vietnamese_text(sample_srt_text))
 
     if on_progress:
         on_progress(35, f"Rendering 9:16 Short ({st:.0f}s–{en:.0f}s)...")
@@ -502,7 +541,9 @@ def generate_promo_short(
 
         # Synthesize spoken CTA tail using matching language voice so Short ends with a crisp voice CTA!
         title_l = title.lower()
-        if is_vi:
+        if is_es:
+            cta_spoken = "¿Quieres conocer la historia completa? Mira el video enlazado abajo."
+        elif is_vi:
             cta_spoken = (
                 "Muốn xem trọn bộ các chiêu còn lại? Xem bản đầy đủ trên kênh mình nhé!"
                 if ("chiêu" in title_l or "thao túng" in title_l)
@@ -514,23 +555,17 @@ def generate_promo_short(
                 if ("tactic" in title_l or "manipulation" in title_l)
                 else "Want to know the full story behind this? Watch the full video on our channel!"
             )
-        proj_voice = ""
-        state_file = project_dir / "pipeline_state.json"
-        if state_file.exists():
-            try:
-                proj_voice = str(json.loads(state_file.read_text(encoding="utf-8")).get("voice_name") or "")
-            except Exception:
-                proj_voice = ""
         is_female_proj = any(
             k in proj_voice.lower()
-            for k in ("aoede", "kore", "leda", "zephyr", "hoaimy", "bich-ngoc", "ta-thanh-an", "ai-cuc", "tuong-vy", "yen-nhi", "female", "aria", "jenny", "ava", "emma")
+            for k in ("aoede", "kore", "leda", "zephyr", "hoaimy", "bich-ngoc", "ta-thanh-an", "ai-cuc", "tuong-vy", "yen-nhi", "female", "aria", "jenny", "ava", "emma", "elvira")
         )
         default_vi_cta = "vi-VN-HoaiMyNeural" if is_female_proj else "vi-VN-NamMinhNeural"
-        voice_name = (
-            str(settings.get("vi_voice_name") or default_vi_cta)
-            if is_vi
-            else str(settings.get("voice_name") or "en-US-AndrewMultilingualNeural")
-        )
+        if is_es:
+            voice_name = proj_voice if proj_voice.startswith("es-") else "es-ES-AlvaroNeural"
+        elif is_vi:
+            voice_name = str(settings.get("vi_voice_name") or default_vi_cta)
+        else:
+            voice_name = str(settings.get("voice_name") or "en-US-AndrewMultilingualNeural")
         cta_voice_dur = _synthesize_cta_voice(cta_spoken, voice_name, cta_mp3)
         cta_tail_dur = round(cta_voice_dur + 0.55, 2) if cta_voice_dur > 0.5 else 0.0
 

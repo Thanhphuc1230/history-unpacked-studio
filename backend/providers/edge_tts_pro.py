@@ -125,8 +125,8 @@ def _classify_vi_prosody(sentence: str, idx: int, *, is_punchline: bool = False)
     if word_count >= 18:
         return ("+13%", "+2Hz", 0.18)
 
-    # Default brisk conversational cadence with subtle alternating inflection (changes every 2 sentences)
-    if (idx // 2) % 2 == 0:
+    # Default brisk conversational cadence with subtle alternating inflection (changes every 4 sentences)
+    if (idx // 4) % 2 == 0:
         return ("+13%", "+3Hz", 0.19)
     return ("+11%", "+0Hz", 0.18)
 
@@ -291,6 +291,45 @@ def _classify_en_documentary_prosody(sentence: str, idx: int, *, is_punchline: b
     return ("+4%", "-2Hz", 0.21)
 
 
+def _classify_es_documentary_prosody(sentence: str, idx: int, *, is_punchline: bool = False) -> tuple[str, str, float]:
+    """Return authoritative, intriguing Spanish documentary prosody for Crónicas Ocultas (es-ES-AlvaroNeural)."""
+    s = sentence.strip()
+    low = s.lower().lstrip("\"'“‘¿¡-— ")
+    word_count = len(s.split())
+
+    # Opening hook beats: intriguing, crisp, steady documentary gravity
+    if idx < 4:
+        if s.endswith("?") or s.startswith("¿"):
+            return ("+4%", "+3Hz", 0.36)
+        if s.endswith("!") or s.startswith("¡"):
+            return ("+6%", "+2Hz", 0.32)
+        return ("+5%", "+0Hz" if idx % 2 == 0 else "-2Hz", 0.26)
+
+    # Post-ellipsis dramatic reveal: deliberate pause & authoritative low drop
+    if is_punchline:
+        if s.endswith("?") or s.startswith("¿"):
+            return ("+3%", "+3Hz", 0.38)
+        return ("+1%", "-4Hz", 0.36)
+
+    # Rhetorical investigative questions
+    if s.endswith("?") or s.startswith("¿"):
+        return ("+4%", "+4Hz", 0.36)
+
+    # Key historical dates, kilometers, numbers, mystery keywords: deliberate gravity
+    if re.search(r"(\b\d{3,4}\b|\bkil[oó]metros?\b|\bmillones?\b|\bprohibid[oa]\b|\bsecreto\b|\bocult[oa]\b|\barchivo)", low):
+        return ("+2%", "-3Hz", 0.28)
+
+    if s.endswith("!") or s.startswith("¡"):
+        return ("+7%", "+2Hz", 0.30)
+
+    if word_count <= 7:
+        return ("+1%", "-3Hz", 0.32)
+
+    if (idx // 2) % 2 == 0:
+        return ("+6%", "-1Hz", 0.21)
+    return ("+4%", "-2Hz", 0.20)
+
+
 def _classify_sentence_prosody(sentence: str, idx: int) -> tuple[str, str, float]:
     """Return expressive (rate, pitch, pause_after_sec) for English narration."""
     return _classify_en_prosody(sentence, idx, is_punchline=False)
@@ -329,6 +368,7 @@ def synthesize_dynamic_edge_tts(
     """Synthesize script sentence-by-sentence with dynamic rate/pitch/pauses + broadcast EQ."""
     default_real_voice, default_rate_delta, default_pitch_delta = resolve_edge_voice_preset(voice)
     is_vi = default_real_voice.lower().startswith("vi-")
+    is_es = default_real_voice.lower().startswith("es-")
     paragraphs = [p.strip() for p in re.split(r"\n\s*\n+", script_text.strip()) if p.strip()]
     items: list[tuple[str, str, str, str, float]] = []
 
@@ -353,7 +393,7 @@ def synthesize_dynamic_edge_tts(
         buf_rate = ""
         buf_pitch = ""
         buf_pause = 0.22
-        max_merge = 240 if is_vi else 260
+        max_merge = 420 if is_vi else 460
         for b_i, (beat_text, is_punch) in enumerate(beats):
             # Strip trailing '...' and stray quotes; skip punctuation-only fragments
             clean_beat = re.sub(r"(?:\.\.\.|…)+$", "", beat_text).strip(" \"'“”‘’—-")
@@ -361,6 +401,8 @@ def synthesize_dynamic_edge_tts(
                 continue
             if is_vi:
                 rate, pitch, pause = _classify_vi_prosody(clean_beat, sent_idx, is_punchline=is_punch)
+            elif is_es:
+                rate, pitch, pause = _classify_es_documentary_prosody(clean_beat, sent_idx, is_punchline=is_punch)
             elif (narration_style or "").strip().lower() == "documentary":
                 rate, pitch, pause = _classify_en_documentary_prosody(clean_beat, sent_idx, is_punchline=is_punch)
             else:
@@ -402,10 +444,27 @@ def synthesize_dynamic_edge_tts(
     if not items:
         raise ValueError("Script text is empty.")
 
+    # Long-script anti-throttle compaction: Microsoft Edge-TTS throttles IPs that open
+    # 100+ rapid WebSocket connections. Keep the first 4 hook beats individually expressive,
+    # and compact subsequent same-voice beats into ~420-char chunks (~25-30 WS calls total).
+    if len(items) > 40:
+        compacted: list[tuple[str, str, str, str, float]] = list(items[:4])
+        for txt, v, r, p, ps in items[4:]:
+            if (
+                len(compacted) > 4
+                and compacted[-1][1] == v
+                and len(compacted[-1][0]) + 1 + len(txt) <= 440
+            ):
+                prev_txt, prev_v, prev_r, prev_p, _prev_ps = compacted[-1]
+                compacted[-1] = (f"{prev_txt} {txt}", prev_v, prev_r, prev_p, ps)
+            else:
+                compacted.append((txt, v, r, p, ps))
+        items = compacted
+
     output_mp3.parent.mkdir(parents=True, exist_ok=True)
 
     async def _run_all(tmp_dir: Path) -> list[tuple[Path, float]]:
-        sem = asyncio.Semaphore(4)
+        sem = asyncio.Semaphore(2)
         results: list[tuple[Path, float] | None] = [None] * len(items)
         done_count = 0
 
@@ -414,16 +473,19 @@ def synthesize_dynamic_edge_tts(
             async with sem:
                 out_file = tmp_dir / f"s_{i:04d}.mp3"
                 last_err: Exception | None = None
-                for attempt in range(6):
+                for attempt in range(8):
                     try:
                         if attempt == 0 and i > 0:
-                            await asyncio.sleep(0.08)
-                        await _render_sentence(text, item_voice, rate, pitch, out_file)
+                            await asyncio.sleep(0.35)
+                        use_rate = "+0%" if attempt >= 5 else rate
+                        use_pitch = "+0Hz" if attempt >= 5 else pitch
+                        await _render_sentence(text, item_voice, use_rate, use_pitch, out_file)
                         last_err = None
                         break
                     except Exception as exc:
                         last_err = exc
-                        await asyncio.sleep(1.2 * (attempt + 1))
+                        # Back off progressively to recover cleanly from Microsoft WS 1006 throttling
+                        await asyncio.sleep(min(12.0, 1.5 * (attempt + 1) + (i % 3) * 0.35))
                 if last_err:
                     raise last_err
                 results[i] = (out_file, pause)

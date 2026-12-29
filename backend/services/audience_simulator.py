@@ -343,3 +343,221 @@ def save_audience_report(out_dir: Path, report: dict[str, Any]) -> Path:
     path = out_dir / "audience_200_report.json"
     path.write_text(json.dumps(report, indent=2, ensure_ascii=False), encoding="utf-8")
     return path
+
+
+COHORTS_1000: list[dict[str, Any]] = [
+    {"age_group": "14-18", "label": "Estudiantes / Curiosos Tech (14-18)", "sample_size": 150},
+    {"age_group": "19-24", "label": "Universitarios / Ingeniería & Ciencia (19-24)", "sample_size": 250},
+    {"age_group": "25-34", "label": "Jóvenes Profesionales / Curiosidad Documental (25-34)", "sample_size": 250},
+    {"age_group": "35-44", "label": "Adultos / Historia & Tecnología (35-44)", "sample_size": 200},
+    {"age_group": "45-54", "label": "Público Maduro / Documentales Científicos (45-54)", "sample_size": 150},
+]
+
+
+def simulate_1000_viewers(
+    title: str,
+    script_text: str,
+    *,
+    settings: dict[str, Any] | None = None,
+    language: str = "es",
+    thumbnail_candidates: list[dict[str, str]] | None = None,
+    duration_sec: float | None = None,
+    router: LLMRouter | None = None,
+) -> dict[str, Any]:
+    """Simulate a 1,000-viewer YouTube launch focus group (ages 14-54) to predict public CTR & retention."""
+    thumb_summary = " | ".join(
+        f"{t.get('filename', '')}: {t.get('text', '')} ({t.get('visual', '')})"
+        for t in (thumbnail_candidates or [])
+    )
+    signals = compute_deterministic_audience_signals(
+        title,
+        script_text,
+        language=language,
+        thumbnail_summary=thumb_summary,
+        duration_sec=duration_sec,
+        has_motion_clips=False,
+    )
+    if router is None and settings is not None:
+        try:
+            router = LLMRouter(settings)
+        except Exception:
+            router = None
+
+    def _fallback_1000() -> dict[str, Any]:
+        anti_ai = int(signals["deterministic_anti_ai_score"])
+        has_num_or_q = bool(signals["has_opening_hook_cue"]) or bool(re.search(r"\d|\?", title))
+        ctr = 21 if has_num_or_q and len(title) <= 65 else 17
+        clarity = 21 if signals["avg_words_per_sentence"] <= 20 else 17
+        share = 20
+        overall = max(40, min(100, anti_ai + ctr + clarity + share))
+        click_pct = max(48, min(90, int(round(ctr * 3.6))))
+        ret30 = max(50, min(90, int(round((anti_ai + clarity) * 1.75))))
+        cohorts = []
+        total_clicks = 0
+        total_watch = 0
+        for c in COHORTS_1000:
+            sz = c["sample_size"]
+            clicks = max(int(sz * 0.4), min(int(sz * 0.92), int(round(sz * click_pct / 100.0))))
+            watch = max(int(clicks * 0.5), min(clicks, int(round(clicks * ret30 / 100.0))))
+            total_clicks += clicks
+            total_watch += watch
+            cohorts.append(
+                {
+                    "age_group": c["age_group"],
+                    "label": c["label"],
+                    "sample_size": sz,
+                    "would_click_count": clicks,
+                    "would_watch_full_count": watch,
+                    "top_praise": "Gancho técnico claro con misterio verificable.",
+                    "top_critique": signals["flags"][0] if signals["flags"] else "Mantener ritmo visual cada 5-6s.",
+                }
+            )
+        return {
+            "total_viewers": 1000,
+            "age_range": "14-54",
+            "overall_score": overall,
+            "click_intent_pct": round(total_clicks / 10.0, 1),
+            "retention_30s_pct": ret30,
+            "watch_full_pct": round(total_watch * 100.0 / max(total_clicks, 1), 1),
+            "would_click_total": total_clicks,
+            "would_watch_full_total": total_watch,
+            "packaging_ctr_score": ctr,
+            "anti_ai_score": anti_ai,
+            "clarity_score": clarity,
+            "share_trigger_score": share,
+            "public_verdict": "PUBLISH_READY" if (overall >= 82 and total_clicks >= 680) else "NEEDS_POLISH",
+            "passed": overall >= 82 and total_clicks >= 680,
+            "cohorts": cohorts,
+            "top_improvements": signals["flags"][:5] or ["Reforzar contraste visual en los primeros 15 segundos."],
+            "deterministic_signals": signals,
+            "provider": "deterministic_fallback",
+        }
+
+    if router is None:
+        return _fallback_1000()
+
+    opening = "\n".join(script_text.splitlines()[:14])[:1400]
+    body_mid = script_text[1400:4000]
+    ending = script_text[-900:]
+    thumbs_block = (
+        "\n".join(
+            f"- {t.get('filename')}: text=\"{t.get('text')}\" | visual={t.get('visual')}"
+            for t in (thumbnail_candidates or [])
+        )
+        or "(Evaluate title + thumbnail concept)"
+    )
+
+    prompt = f"""You are a realistic Spanish-speaking YouTube Audience Research Panel simulating 1,000 real viewers aged 14-54 across Spain, Mexico, Colombia, Argentina, and US Hispanic (5 cohorts: 14-18 [150], 19-24 [250], 25-34 [250], 35-44 [200], 45-54 [150]) deciding whether to CLICK and WATCH this Engineering/Mechanics/History video on their public YouTube Home feed.
+
+VIDEO PACKAGING & TELEMETRY:
+- Title: "{title}"
+- Word count: {len(script_text.split())} words
+- Deterministic telemetry:
+  * Exclamation density: {signals['exclamation_ratio']*100:.1f}% (target <= 25%)
+  * Avg words/sentence: {signals['avg_words_per_sentence']}
+  * Deterministic Anti-AI ceiling: {signals['deterministic_anti_ai_score']}/25
+  * Flags: {json.dumps(signals['flags'], ensure_ascii=False)}
+
+THUMBNAIL CONCEPTS:
+{thumbs_block}
+
+OPENING 30s SCRIPT:
+{opening}
+
+MID-BODY SAMPLE:
+{body_mid}
+
+ENDING SAMPLE:
+{ending}
+
+TASK:
+Be brutally honest: if this video goes PUBLIC on YouTube today, how many of the 1,000 viewers would actually CLICK and WATCH?
+Score strictly (anti_ai_score <= {min(25, int(signals['deterministic_anti_ai_score']) + 1)}):
+- packaging_ctr_score (0-25)
+- anti_ai_score (0-25)
+- clarity_score (0-25)
+- share_trigger_score (0-25)
+- retention_30s_pct (25-95)
+- Return 5 cohorts matching exact sample_size [150, 250, 250, 200, 150] with would_click_count, would_watch_full_count, top_praise, top_critique.
+- Give 3-5 concrete top_improvements.
+
+Return ONLY valid JSON:
+{{
+  "packaging_ctr_score": int,
+  "anti_ai_score": int,
+  "clarity_score": int,
+  "share_trigger_score": int,
+  "retention_30s_pct": int,
+  "recommended_thumbnail_winner": string,
+  "cohorts": [
+    {{"age_group": "14-18", "sample_size": 150, "would_click_count": int, "would_watch_full_count": int, "top_praise": string, "top_critique": string}}
+  ],
+  "top_improvements": [string]
+}}"""
+
+    try:
+        data, used = router.generate_json("qa_critic", prompt, temperature=0.3, use_cache=False)
+        if not isinstance(data, dict) or not isinstance(data.get("cohorts"), list) or len(data["cohorts"]) < 5:
+            return _fallback_1000()
+    except Exception:
+        return _fallback_1000()
+
+    def _c(v: Any, lo: int, hi: int, d: int) -> int:
+        try:
+            return max(lo, min(hi, int(round(float(v)))))
+        except Exception:
+            return d
+
+    anti_ai_cap = min(25, int(signals["deterministic_anti_ai_score"]) + 1)
+    pkg = _c(data.get("packaging_ctr_score"), 0, 25, 19)
+    anti_ai = _c(data.get("anti_ai_score"), 0, anti_ai_cap, min(19, anti_ai_cap))
+    clarity = _c(data.get("clarity_score"), 0, 25, 20)
+    share = _c(data.get("share_trigger_score"), 0, 25, 19)
+    overall = pkg + anti_ai + clarity + share
+
+    cohorts_out = []
+    total_clicks = 0
+    total_watch = 0
+    for idx, meta in enumerate(COHORTS_1000):
+        sz = meta["sample_size"]
+        raw_c = data["cohorts"][idx] if idx < len(data["cohorts"]) and isinstance(data["cohorts"][idx], dict) else {}
+        clicks = _c(raw_c.get("would_click_count"), 0, sz, int(sz * 0.72))
+        watch = _c(raw_c.get("would_watch_full_count"), 0, clicks, int(clicks * 0.68))
+        total_clicks += clicks
+        total_watch += watch
+        cohorts_out.append(
+            {
+                "age_group": meta["age_group"],
+                "label": meta["label"],
+                "sample_size": sz,
+                "would_click_count": clicks,
+                "would_watch_full_count": watch,
+                "top_praise": str(raw_c.get("top_praise") or "").strip(),
+                "top_critique": str(raw_c.get("top_critique") or "").strip(),
+            }
+        )
+
+    click_pct = round(total_clicks / 10.0, 1)
+    ret30 = _c(data.get("retention_30s_pct"), 25, 95, max(55, min(90, overall - 3)))
+    passed = overall >= 82 and total_clicks >= 680
+    return {
+        "total_viewers": 1000,
+        "age_range": "14-54",
+        "overall_score": overall,
+        "click_intent_pct": click_pct,
+        "retention_30s_pct": ret30,
+        "watch_full_pct": round(total_watch * 100.0 / max(total_clicks, 1), 1),
+        "would_click_total": total_clicks,
+        "would_watch_full_total": total_watch,
+        "packaging_ctr_score": pkg,
+        "anti_ai_score": anti_ai,
+        "clarity_score": clarity,
+        "share_trigger_score": share,
+        "public_verdict": "PUBLISH_READY" if passed else "NEEDS_POLISH",
+        "passed": passed,
+        "cohorts": cohorts_out,
+        "recommended_thumbnail_winner": str(data.get("recommended_thumbnail_winner") or "").strip(),
+        "top_improvements": [str(x).strip() for x in (data.get("top_improvements") or []) if str(x).strip()][:5],
+        "deterministic_signals": signals,
+        "provider": used,
+    }

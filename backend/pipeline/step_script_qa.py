@@ -20,6 +20,29 @@ def _clamp_int(val: Any, lo: int, hi: int, default: int) -> int:
         return default
 
 
+def _compute_spoken_rhythm_stats(script_text: str) -> dict[str, Any]:
+    """Deterministically measure sentence lengths and TTS prosody punctuation."""
+    import re
+
+    sents = [s.strip() for s in re.split(r"[.!?…\n]+", script_text) if s.strip()]
+    total = max(1, len(sents))
+    word_counts = [len(s.split()) for s in sents]
+    long_gt_22 = sum(1 for wc in word_counts if wc > 22)
+    avg_w = round(sum(word_counts) / total, 1)
+    q_cnt = len(re.findall(r"\?", script_text))
+    e_cnt = len(re.findall(r"!", script_text))
+    el_cnt = len(re.findall(r"\.\.\.|…", script_text))
+    return {
+        "total_sentences": len(sents),
+        "avg_words_per_sentence": avg_w,
+        "long_sentences_gt_22w": long_gt_22,
+        "question_marks": q_cnt,
+        "exclamation_marks": e_cnt,
+        "exclamation_ratio_pct": round(e_cnt * 100.0 / total, 1),
+        "ellipsis_pauses": el_cnt,
+    }
+
+
 def _run_groq_critic(
     router: LLMRouter,
     title: str,
@@ -30,17 +53,26 @@ def _run_groq_critic(
     lang_note = "Respond in Vietnamese for flaws/notes." if is_vi else "Respond in English."
     opening_sample = "\n".join(script_text.splitlines()[:12])[:900]
     body_sample = script_text[:5500]
+    stats = _compute_spoken_rhythm_stats(script_text)
+    stats_block = (
+        f"VERIFIED PYTHON RHYTHM STATS (DO NOT CONTRADICT):\n"
+        f"- Total sentences: {stats['total_sentences']}, avg words/sentence: {stats['avg_words_per_sentence']}\n"
+        f"- Sentences > 22 words: {stats['long_sentences_gt_22w']}\n"
+        f"- TTS cues: '?'={stats['question_marks']}, '!'={stats['exclamation_marks']} ({stats['exclamation_ratio_pct']}% — ideal <=25-30% to avoid robotic shouting), '...'={stats['ellipsis_pauses']}"
+    )
 
     prompt = f"""You are a ruthless YouTube retention editor & Script QA Critic (Penalty-First mode).
 Evaluate the script below for the video title: "{title}".
 {lang_note}
 
+{stats_block}
+
 PENALTY-FIRST RULE:
-Before assigning scores, you MUST identify at least 3 specific retention-killing or YouTube-policy flaws in `script_flaws` (e.g., slow/generic intro, textbook phrasing, bloated >22-word sentences, missing TTS prosody cues `?`/`!`/`...`, weak payoff, repetitive cookie-cutter phrasing risking Inauthentic Content, misleading clickbait promise vs script, mental-illness slurs, or unsafe medical/financial claims).
+Before assigning scores, identify up to 3 specific, REAL retention-killing or YouTube-policy flaws in `script_flaws`. Do NOT claim there are >22-word sentences if Python says 0, and do NOT claim TTS cues are missing if counts above are healthy.
 
 SCORING (50 points total):
 1. `hook_score` (0–25): Evaluate the first 15 seconds (~45 words). Deduct heavily for greetings ("Xin chào", "Hey guys"), slow setup, or clichés.
-2. `spoken_rhythm_score` (0–25): Evaluate natural spoken-word cadence, short punchy sentences, and `?`/`!`/`...` cues for TTS.
+2. `spoken_rhythm_score` (0–25): Ground your score in the verified Python stats above plus natural spoken cadence, conversational flow, and lack of textbook stiffness.
 
 If `hook_score < 18`, write a much sharper, cold-open `rewritten_opening` (3–5 short spoken lines, zero markdown, matching the script's language). Otherwise you may still provide an optional tighter opening or "".
 
