@@ -2177,3 +2177,42 @@ def test_stage9_production_quality_checklist_flags_static_slideshow(tmp_path: Pa
     )
     assert res_ok["passed"] is True, res_ok
     assert res_ok["motion_mp4_count"] == 2
+
+
+def test_thumbnail_vs_slide_collision_guard_and_supplement_fix(tmp_path: Path):
+    """merge_supplement_folder must never copy already-merged scene slides into thumbnails, and Sync Harness must block collisions."""
+    from backend.providers.image_flow_bridge import merge_supplement_folder
+    from engine.qa.check_sync_harness import check_project_audio_visual_sync
+
+    p = tmp_path / "099-thumb-guard"
+    img_dir = p / "src" / "image"
+    thumb_dir = p / "src" / "thumbnails"
+    supp_dir = tmp_path / "supp"
+    (p / "out").mkdir(parents=True)
+    img_dir.mkdir(parents=True)
+    supp_dir.mkdir(parents=True)
+
+    prompts = p / "src" / "image_prompts_099.txt"
+    prompts.write_text(
+        "[00:00] Scene 1\n[00:05] Scene 2\n[THUMB01] Real thumb 1\n",
+        encoding="utf-8",
+    )
+    (p / "src" / "timestamped_script_099.txt").write_text("[00:00] Scene 1\n[00:05] Scene 2\n", encoding="utf-8")
+    (p / "out" / "output.srt").write_text("1\n00:00:00,000 --> 00:00:10,000\nDone\n", encoding="utf-8")
+
+    # Scenes 1 & 2 already exist in src/image; supplement folder contains a duplicate of Scene 1
+    (img_dir / "001-[0000].webp").write_bytes(b"SCENE_1_BYTES")
+    (img_dir / "002-[0005].webp").write_bytes(b"SCENE_2_BYTES")
+    (supp_dir / "001_dup.webp").write_bytes(b"SCENE_1_BYTES")
+
+    res = merge_supplement_folder(supp_dir, img_dir, prompts, dest_thumb_dir=thumb_dir)
+    assert res["merged_thumbs"] == 0, res
+    assert res["skipped_duplicate_scenes"] == 1
+
+    # Now simulate a corrupted thumbnail that matches Scene 1 -> Sync Harness MUST BLOCK
+    thumb_dir.mkdir(parents=True, exist_ok=True)
+    (thumb_dir / "thumbnail_01.webp").write_bytes(b"SCENE_1_BYTES")
+    sync = check_project_audio_visual_sync(p)
+    assert sync["passed"] is False
+    assert len(sync["thumb_slide_collisions"]) == 1
+    assert any("thumbnail-vs-slide collision" in e.lower() for e in sync["errors"])

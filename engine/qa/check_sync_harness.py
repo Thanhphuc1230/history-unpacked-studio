@@ -180,6 +180,33 @@ def check_project_audio_visual_sync(
             f"at {dup_tail[0]['first_sec']}s & {dup_tail[0]['repeat_sec']}s) — check for duplicate-tail splice."
         )
 
+    # 7. Thumbnail-vs-Slide MD5 Collision Guard (prevents normal story slides from masquerading as thumbnails)
+    thumb_slide_collisions: list[dict[str, str]] = []
+    thumb_dir = src / "thumbnails"
+    if thumb_dir.is_dir() and img_dir.is_dir():
+        import hashlib
+        slide_md5_map: dict[str, str] = {}
+        for sf in img_dir.iterdir():
+            if sf.is_file():
+                try:
+                    slide_md5_map[hashlib.md5(sf.read_bytes()).hexdigest()] = sf.name
+                except Exception:
+                    pass
+        for tf in sorted(thumb_dir.iterdir()):
+            if tf.is_file() and tf.suffix.lower() in (".png", ".jpg", ".jpeg", ".webp"):
+                try:
+                    th = hashlib.md5(tf.read_bytes()).hexdigest()
+                except Exception:
+                    continue
+                if th in slide_md5_map:
+                    thumb_slide_collisions.append({"thumbnail": tf.name, "matched_slide": slide_md5_map[th]})
+        if thumb_slide_collisions:
+            sample = ", ".join(f"{c['thumbnail']}=={c['matched_slide']}" for c in thumb_slide_collisions[:3])
+            errors.append(
+                f"Thumbnail-vs-Slide collision ({len(thumb_slide_collisions)} thumbnail(s) are copies of story slides: "
+                f"{sample}) — regenerate real thumbnails!"
+            )
+
     return {
         "project": pdir.name,
         "passed": len(errors) == 0,
@@ -192,6 +219,7 @@ def check_project_audio_visual_sync(
         "last_slide_sec": slides[-1][1] if slides else 0,
         "drifted_anchors": drifted_anchors,
         "duplicate_tail_anchors": dup_tail,
+        "thumb_slide_collisions": thumb_slide_collisions,
     }
 
 

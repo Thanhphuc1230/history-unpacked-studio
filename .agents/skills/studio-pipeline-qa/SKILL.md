@@ -22,6 +22,7 @@ description: >-
   2. Compressed slide set stops `> 35s` before `output.srt` ends.
   3. Non-monotonic slide timestamps or `>= 5` slide/prompt count mismatch.
   4. Duplicate tail section replay (e.g. mixed old 113-slide + new 133-slide batches like `#056`).
+  5. **Thumbnail-vs-Slide MD5 collision** (blocks if any `src/thumbnails/thumbnail_*` has identical bytes to a slide in `src/image/`, preventing `merge_supplement_folder` mix-ups like `#070`).
 - **CLI check:** `.venv\Scripts\python.exe engine\qa\check_sync_harness.py projects\<slug>`
 
 ## 3. Motion, Remotion & Video Engine Guardrails (Stages 7 & 8)

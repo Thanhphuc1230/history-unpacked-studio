@@ -264,16 +264,47 @@ def merge_supplement_folder(
     dest_image_dir.mkdir(parents=True, exist_ok=True)
     thumb_dir = dest_thumb_dir or (dest_image_dir.parent / "thumbnails")
 
+    # Anti-collision guard: never copy already-merged scene slides into thumbnail slots!
+    import hashlib
+    existing_scene_md5s: set[str] = set()
+    for ef in dest_image_dir.iterdir():
+        if ef.is_file():
+            try:
+                existing_scene_md5s.add(hashlib.md5(ef.read_bytes()).hexdigest())
+            except Exception:
+                pass
+
+    # Filter out supplement files whose exact bytes already live in src/image/
+    fresh_supp_files: list[Path] = []
+    skipped_dup_scenes = 0
+    for sf in supp_files:
+        try:
+            h = hashlib.md5(sf.read_bytes()).hexdigest()
+        except Exception:
+            h = ""
+        if h and h in existing_scene_md5s:
+            skipped_dup_scenes += 1
+            continue
+        fresh_supp_files.append(sf)
+
     merged_scenes = 0
     merged_thumbs = 0
-    for src_file, slot_num in zip(supp_files, missing_nums):
+    for src_file, slot_num in zip(fresh_supp_files, missing_nums):
         ext = src_file.suffix.lower()
         if slot_num <= len(scenes):
             mm, ss, _ = scenes[slot_num - 1]
             target = dest_image_dir / f"{slot_num:03d}_[{mm}{ss}]-supplement{ext}"
             shutil.copy2(src_file, target)
+            try:
+                existing_scene_md5s.add(hashlib.md5(src_file.read_bytes()).hexdigest())
+            except Exception:
+                pass
             merged_scenes += 1
         else:
+            # Never allow a timestamped scene file ([MMSS]) to be placed into src/thumbnails/
+            if VALID_PREFIX_RE.match(src_file.name) and not THUMB_TAG_RE.search(src_file.name):
+                skipped_dup_scenes += 1
+                continue
             t_idx = slot_num - len(scenes) - 1
             if 0 <= t_idx < len(thumbs):
                 thumb_num = thumbs[t_idx][0]
@@ -286,6 +317,7 @@ def merge_supplement_folder(
     return {
         "merged_scenes": merged_scenes,
         "merged_thumbs": merged_thumbs,
+        "skipped_duplicate_scenes": skipped_dup_scenes,
         "remaining_missing": after["missing_count"],
         "remaining_ranges": after["missing_ranges"],
     }
