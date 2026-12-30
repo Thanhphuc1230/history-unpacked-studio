@@ -2141,3 +2141,39 @@ def test_visual_audio_sync_harness_blocks_drift_and_passes_clean(tmp_path: Path)
     assert res_bad["passed"] is False
     assert any("anchor drift" in e.lower() for e in res_bad["errors"])
     assert any("compressed slide set" in e.lower() for e in res_bad["errors"])
+
+
+def test_stage9_production_quality_checklist_flags_static_slideshow(tmp_path: Path):
+    """Stage 9 QA checklist must pass videos with Remotion/Hook .mp4 clips and flag 100% static slideshows."""
+    from backend.pipeline.step_audit_meta import check_production_quality_checklist
+
+    p = tmp_path / "099-qa-test"
+    (p / "src" / "image").mkdir(parents=True)
+    (p / "out").mkdir(parents=True)
+    for i in range(1, 5):
+        (p / "out" / f"thumbnail_0{i}.png").write_bytes(b"img")
+
+    # 1. Static slideshow (0 .mp4) + <8:00 + hardcoded "trong 11 phút" -> warnings
+    res_warn = check_production_quality_checklist(
+        project_dir=p,
+        title="Bí mật não bộ trong 11 phút!",
+        script_text="Câu một! Câu hai! Câu ba! Câu bốn!",
+        ffprobe_meta={"duration_sec": 420.0},
+        seo_meta={"pinned_comment": "Hay quá 🔥"},
+    )
+    assert res_warn["passed"] is False
+    assert res_warn["motion_mp4_count"] == 0
+    assert len(res_warn["warnings"]) >= 4
+
+    # 2. Upgraded with 2 Remotion .mp4 clips + >=8:00 + clean punctuation + clean pinned question -> PASS
+    (p / "src" / "image" / "020-[0130]-remotion_card.mp4").write_bytes(b"mp4")
+    (p / "src" / "image" / "050-[0345]-remotion_chart.mp4").write_bytes(b"mp4")
+    res_ok = check_production_quality_checklist(
+        project_dir=p,
+        title="90% người bỏ cuộc giải Rubik vì SAI chiến thuật này!",
+        script_text="Bạn từng thử giải Rubik chưa? Phần lớn đều bỏ cuộc sớm. Lý do rất đơn giản. Hãy xem cách giải theo tầng. Bạn thấy dễ hơn không?",
+        ffprobe_meta={"duration_sec": 502.0},
+        seo_meta={"pinned_comment": "Bạn từng bị kẹt ở bước nào khi giải Rubik?"},
+    )
+    assert res_ok["passed"] is True, res_ok
+    assert res_ok["motion_mp4_count"] == 2

@@ -411,6 +411,92 @@ def check_youtube_policy_safety(title: str, script_text: str, seo_meta: dict[str
     }
 
 
+def check_production_quality_checklist(
+    project_dir: Path,
+    title: str,
+    script_text: str,
+    ffprobe_meta: dict[str, Any],
+    seo_meta: dict[str, Any],
+) -> dict[str, Any]:
+    """Deterministic Stage 9 Anti-AI Slideshow & Production Quality Checklist."""
+    checks: list[dict[str, Any]] = []
+    warnings: list[str] = []
+
+    img_dir = project_dir / "src" / "image"
+    mp4_clips = sorted(p.name for p in img_dir.glob("*.mp4")) if img_dir.exists() else []
+    dur_sec = float(ffprobe_meta.get("duration_sec") or 0.0)
+
+    # 1. Anti-AI Slideshow (Remotion / Hook Veo .mp4 motion clips)
+    if dur_sec >= 300.0 or dur_sec == 0.0:
+        ok_motion = len(mp4_clips) >= 2
+        detail = (
+            f"{len(mp4_clips)} motion .mp4 clips ({', '.join(mp4_clips[:4])})"
+            if ok_motion
+            else f"Only {len(mp4_clips)} .mp4 motion clip(s) — add >=2 Remotion stat/formula or Hook Veo clips to avoid static AI slideshow"
+        )
+        checks.append({"name": "Anti-Slideshow Motion / Remotion Clips", "passed": ok_motion, "detail": detail})
+        if not ok_motion:
+            warnings.append(detail)
+
+    # 2. Mid-roll >= 8:00 duration check
+    if dur_sec > 0:
+        ok_midroll = dur_sec >= 480.0
+        detail = f"{int(dur_sec // 60):02d}:{int(dur_sec % 60):02d} ({dur_sec:.1f}s)" + (
+            " >= 8:00 mid-roll ready" if ok_midroll else " < 8:00 (below mid-roll ad threshold)"
+        )
+        checks.append({"name": "Mid-Roll Duration (>= 8:00)", "passed": ok_midroll, "detail": detail})
+        if not ok_midroll:
+            warnings.append(detail)
+
+    # 3. No hardcoded runtime in title or script
+    combined = f"{title}\n{script_text}"
+    hc_hits = re.findall(
+        r"\b(?:trong\s+(?:khoảng\s+)?\d+\s*phút(?:\s+tới)?|chỉ\s+trong\s+\d+\s*phút|in\s+the\s+next\s+\d+\s*minutes?)\b",
+        combined,
+        flags=re.IGNORECASE,
+    )
+    ok_hc = len(hc_hits) == 0
+    detail = "No hardcoded runtime" if ok_hc else f"Hardcoded runtime found: {', '.join(hc_hits[:3])}"
+    checks.append({"name": "No Hardcoded Runtime", "passed": ok_hc, "detail": detail})
+    if not ok_hc:
+        warnings.append(detail)
+
+    # 4. Anti-AI Exclamation Cap (<=25%) & Question Rhythm (>=5%)
+    sents = [x.strip() for x in re.split(r"(?<=[.!?…])\s+", script_text or "") if x.strip()]
+    excl_pct = (sum(1 for s in sents if s.endswith("!")) / max(1, len(sents))) * 100.0
+    ques_pct = (sum(1 for s in sents if s.endswith("?")) / max(1, len(sents))) * 100.0
+    ok_punc = excl_pct <= 25.0 and ques_pct >= 5.0
+    detail = f"!={excl_pct:.1f}% (<=25%), ?={ques_pct:.1f}% (>=5%)"
+    checks.append({"name": "Anti-AI Punctuation & Question Rhythm", "passed": ok_punc, "detail": detail})
+    if not ok_punc:
+        warnings.append(f"Punctuation balance off: {detail}")
+
+    # 5. 4 Thumbnails present in out/
+    out_dir = project_dir / "out"
+    thumbs = sorted(out_dir.glob("thumbnail_0[1-4].*")) if out_dir.exists() else []
+    ok_thumbs = len(thumbs) >= 4
+    detail = f"{len(thumbs)}/4 thumbnails ready"
+    checks.append({"name": "4 High-CTR Thumbnails", "passed": ok_thumbs, "detail": detail})
+    if not ok_thumbs:
+        warnings.append(f"Only {len(thumbs)}/4 thumbnails found in out/")
+
+    # 6. Pinned Comment (open question, 0 emojis)
+    pinned = str(seo_meta.get("pinned_comment") or "").strip()
+    has_emoji = bool(re.search(r"[\U0001F300-\U0001FAFF\u2600-\u27BF]", pinned))
+    ok_pin = bool(pinned) and ("?" in pinned) and (not has_emoji)
+    detail = "Clean 0-emoji question" if ok_pin else "Missing '?' or contains emoji/empty"
+    checks.append({"name": "Pinned Comment (0-Emoji Question)", "passed": ok_pin, "detail": detail})
+    if not ok_pin:
+        warnings.append(f"Pinned comment issue: {detail}")
+
+    return {
+        "passed": len(warnings) == 0,
+        "motion_mp4_count": len(mp4_clips),
+        "warnings": warnings,
+        "checks": checks,
+    }
+
+
 def run_youtube_auditor_and_seo(
     project_dir: Path,
     title: str,
@@ -674,8 +760,28 @@ def run_youtube_auditor_and_seo(
     elif policy_safety["warnings"] and log:
         log(f"[Stage 9] Policy safety warnings: {'; '.join(policy_safety['warnings'])}")
 
+    production_checklist = check_production_quality_checklist(
+        project_dir=project_dir,
+        title=title,
+        script_text=script_text,
+        ffprobe_meta=ffprobe_meta,
+        seo_meta=seo_meta,
+    )
+    if production_checklist["warnings"] and log:
+        log(f"[Stage 9] Production QA checklist warnings: {'; '.join(production_checklist['warnings'])}")
+
     (out_dir / "youtube_audit.json").write_text(
-        json.dumps({"pacing": pacing, "ffprobe": ffprobe_meta, "audit": audit_result, "policy_safety": policy_safety}, indent=2, ensure_ascii=False),
+        json.dumps(
+            {
+                "pacing": pacing,
+                "ffprobe": ffprobe_meta,
+                "audit": audit_result,
+                "policy_safety": policy_safety,
+                "production_checklist": production_checklist,
+            },
+            indent=2,
+            ensure_ascii=False,
+        ),
         encoding="utf-8",
     )
     (out_dir / "youtube_metadata.json").write_text(
@@ -692,6 +798,10 @@ def run_youtube_auditor_and_seo(
         f"| {item.get('criterion', '')} | **{item.get('score', 0)}/{item.get('max_score', 0)}** | {item.get('reason', '')} |"
         for item in final_breakdown
     )
+    checklist_rows = "\n".join(
+        f"| {c['name']} | **{'PASS' if c['passed'] else 'WARN'}** | {c['detail']} |"
+        for c in production_checklist.get("checks", [])
+    )
     qa_md = f"""# QA & YouTube Readiness Report — {title}
 
 Generated by **Studio Render Video AI** at `{now}` (Profile: `{profile['id']}`)
@@ -701,6 +811,11 @@ Generated by **Studio Render Video AI** at `{now}` (Profile: `{profile['id']}`)
 - **Gate 3 (Video Build):** `out/output.mp4` + `out/output.srt`
 - **Gate 4 (Pacing & ffprobe):** `{'PASS' if ffprobe_meta.get('all_checks_passed') and pacing.get('passed') else 'REVIEW'}` (`{ffprobe_meta.get('resolution')}`, `{ffprobe_meta.get('color_space')}`, `{ffprobe_meta.get('integrated_lufs')} LUFS`)
 - **Gate 5 (Dual-AI Cross-Critique 100-pt):** **{total_score}/100 — {verdict}**
+
+## Anti-AI & Production Quality Checklist
+| Check | Status | Detail |
+|---|---|---|
+{checklist_rows}
 
 ## Score Breakdown (55 Python + 25 Groq + 20 Mistral)
 | Criterion | Score | Reason |
