@@ -36,6 +36,7 @@ description: >-
 - **NEVER** upload random 30–50s off-niche Shorts on a new Level-0 channel (destroys long-form audience targeting).
 - **Daily Why (`full_3m`):** Upload **2–3 min self-contained Shorts** locked 100% to the same Topic Cluster (Rubik/Chess), published **24–48h AFTER** the main long-form video, with **`Related Video`** linked + **`Global 15`** enabled.
 - **US Channels:** 45–55s climax funnel Shorts published 48h after main video with `Related Video` linked.
+- **Shorts 9:16 Thumbnail Gotcha (CRITICAL):** YouTube Data API v3 `thumbnails.set` only updates the legacy 16:9 slot and **does NOT update the 9:16 Shorts cover** in YouTube Studio. After uploading any Short via API, ALWAYS attach `out/short_thumbnail_*.png` via YouTube Studio (`studio.youtube.com/video/<id>/edit` → `Hình thu nhỏ` `#file-loader` → `Lưu`, e.g. via `browsermcp`).
 
 ## 4. Upload Schedule & `Global 15` Auto-Localization
 - Always use **`Scheduled` (Hẹn giờ)** uploaded **11–15 hours (or 1–2 days) early** — never `Private` manual flip.

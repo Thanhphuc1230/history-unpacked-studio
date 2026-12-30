@@ -46,50 +46,43 @@ def generate_voiceover(
     if not script_text:
         raise ValueError(f"Script file is empty: {script_path}")
 
-    engine = tts_engine_override or settings.get("tts_engine", "gemini_tts")
+    engine = tts_engine_override or settings.get("tts_engine", "edge_tts_pro")
     prof_id = (channel_profile or "").strip().lower()
     is_case_study = prof_id in ("capital_chronicles", "en_capital_chronicles")
     is_daily_why = prof_id == "vi_short_edutainment"
+    is_history_unpacked = prof_id == "en_history_survival"
     is_cronicas_es = prof_id in ("cronicas_ocultas", "es_hidden_history", "ingenieria_oculta_es") or (language or "").lower().startswith("es")
     is_de = prof_id == "de_chroniken" or (language or "").lower().startswith("de")
     is_pt = prof_id == "pt_mente_oculta" or (language or "").lower().startswith("pt")
     is_ja = prof_id == "ja_yukkuri_tech" or (language or "").lower().startswith("ja")
     narration_style = "documentary" if (is_case_study or is_cronicas_es or is_de or is_pt or is_ja) else "witty"
+
+    # Strict Single-Voice Brand Lock per YouTube channel (prevents voice drift between episodes)
+    locked_voice: str | None = None
     if is_daily_why:
-        # Strict Single-Voice Brand Lock for Daily Why channel (consistency across all episodes)
-        default_edge_voice = "vi-VN-NamMinhNeural"
-        if engine in ("edge_tts_pro", "", None) or not tts_engine_override:
-            engine = "edge_tts_pro"
-            voice_override = "vi-VN-NamMinhNeural"
+        locked_voice = "vi-VN-NamMinhNeural"
+    elif is_case_study:
+        locked_voice = "en-US-ChristopherNeural"
+    elif is_history_unpacked:
+        locked_voice = "en-US-AndrewNeural"
     elif is_cronicas_es:
-        # Strict Single-Voice Brand Lock for Crónicas Ocultas (ES documentary)
-        default_edge_voice = "es-ES-AlvaroNeural"
-        if engine in ("edge_tts_pro", "", None) or not tts_engine_override:
-            engine = "edge_tts_pro"
-            voice_override = "es-ES-AlvaroNeural"
+        locked_voice = "es-ES-AlvaroNeural"
     elif is_de:
-        default_edge_voice = "de-DE-ConradNeural"
-        if engine in ("edge_tts_pro", "", None) or not tts_engine_override:
-            engine = "edge_tts_pro"
-            voice_override = "de-DE-ConradNeural"
+        locked_voice = "de-DE-ConradNeural"
     elif is_pt:
-        default_edge_voice = "pt-BR-AntonioNeural"
-        if engine in ("edge_tts_pro", "", None) or not tts_engine_override:
-            engine = "edge_tts_pro"
-            voice_override = "pt-BR-AntonioNeural"
+        locked_voice = "pt-BR-AntonioNeural"
     elif is_ja:
-        default_edge_voice = "ja-JP-KeitaNeural"
-        if engine in ("edge_tts_pro", "", None) or not tts_engine_override:
-            engine = "edge_tts_pro"
-            voice_override = "ja-JP-KeitaNeural"
+        locked_voice = "ja-JP-KeitaNeural"
+
+    if locked_voice:
+        default_edge_voice = locked_voice
+        if engine != "edge_tts_pro" or voice_override != locked_voice:
+            if log:
+                log(f"[Stage 3] Channel Voice Lock ({prof_id or language}): forcing edge_tts_pro / {locked_voice}")
+        engine = "edge_tts_pro"
+        voice_override = locked_voice
     elif language == "vi":
         default_edge_voice = "vi-VN-NamMinhNeural"
-    elif is_case_study:
-        # Strict Single-Voice Brand Lock for Chronicles of Empires / Capital Chronicles
-        default_edge_voice = "en-US-ChristopherNeural"
-        if engine in ("edge_tts_pro", "", None) or not tts_engine_override:
-            engine = "edge_tts_pro"
-            voice_override = "en-US-ChristopherNeural"
     else:
         default_edge_voice = settings.get("edge_tts_voice", "en-US-AndrewNeural")
 

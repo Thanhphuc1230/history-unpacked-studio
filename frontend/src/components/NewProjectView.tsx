@@ -263,6 +263,8 @@ export const NewProjectView: React.FC<Props> = ({
     setVisualStyle("2d_doodle");
     if (cpId === "vi_short_edutainment") {
       applyLanguageSwitch("vi");
+      setTtsEngine("edge_tts_pro");
+      setVoiceName("vi-VN-NamMinhNeural");
       const viProf = profiles.find((p) => p.id === "everyday_education_vi_default");
       if (viProf) {
         setSelectedProfileId(viProf.id);
@@ -270,6 +272,8 @@ export const NewProjectView: React.FC<Props> = ({
       }
     } else {
       applyLanguageSwitch("en");
+      setTtsEngine("edge_tts_pro");
+      setVoiceName("en-US-AndrewNeural");
       const enProf = profiles.find((p) => p.id === "ancient_humans_default");
       if (enProf) {
         setSelectedProfileId(enProf.id);
@@ -514,14 +518,17 @@ export const NewProjectView: React.FC<Props> = ({
         >
           <div className="flex items-center justify-between gap-2">
             <span className="text-xs font-semibold text-ink dark:text-stone-100">
-              🇻🇳 Tiếng Việt: Giải trí 2D
+              🇻🇳 Daily Why (Tiếng Việt 2D)
             </span>
             <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300">
-              750–1.050 từ
+              1.800–2.200 từ
             </span>
           </div>
           <p className="text-[11px] text-muted mt-1">
-            ~4–5 phút · 2D Doodle · Giải mã hiện tượng đời thường.
+            &gt;= 8 phút · 2D Doodle · Giải mã đời thường.
+          </p>
+          <p className="text-[10px] font-mono text-emerald-600 dark:text-emerald-400 mt-1">
+            🔒 Khóa giọng: NamMinhNeural (Edge-TTS Pro)
           </p>
         </button>
 
@@ -536,14 +543,17 @@ export const NewProjectView: React.FC<Props> = ({
         >
           <div className="flex items-center justify-between gap-2">
             <span className="text-xs font-semibold text-ink dark:text-stone-100">
-              🇺🇸 English: History 2D
+              🇺🇸 History Unpacked (EN 2D)
             </span>
             <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-sky-100 text-sky-800 dark:bg-sky-950/60 dark:text-sky-300">
-              1,150–1,450w
+              1,600–1,800w
             </span>
           </div>
           <p className="text-[11px] text-muted mt-1">
-            ~6–7 min · 2D Doodle · Survival & ancient daily life.
+            &gt;= 8 min · 2D Doodle · Survival &amp; ancient daily life.
+          </p>
+          <p className="text-[10px] font-mono text-sky-600 dark:text-sky-400 mt-1">
+            🔒 Voice Lock: AndrewNeural (Edge-TTS Pro)
           </p>
         </button>
 
@@ -566,6 +576,9 @@ export const NewProjectView: React.FC<Props> = ({
           </div>
           <p className="text-[11px] text-muted mt-1">
             ~60–90s/tập · Khóa cứng 3D MetaHuman · Đa giọng nhân vật.
+          </p>
+          <p className="text-[10px] font-mono text-orange-600 dark:text-orange-400 mt-1">
+            🔒 Giọng chính: HoaiMyNeural · Đa nhân vật
           </p>
         </button>
       </div>

@@ -1873,9 +1873,18 @@ def api_export_hook_video_prompts(slug: str) -> dict[str, Any]:
         idx += 1
         mm, ss = m.group(1), m.group(2)
         scene_desc = m.group(3).strip()
+        # Strip quoted on-screen text for Veo (Veo Video models garble Vietnamese diacritics)
+        scene_desc_clean = _re.sub(
+            r'(?:with\s+)?(?:bold\s+|large\s+|huge\s+)?(?:hand-lettered\s+|handwritten\s+)?(?:red\s+|yellow\s+)?(?:Vietnamese\s+)?(?:text\s+(?:stamp\s+|bubble\s+)?(?:reading\s+)?|"[^"]+")',
+            "",
+            scene_desc,
+            flags=_re.IGNORECASE,
+        )
+        scene_desc_clean = _re.sub(r"\s{2,}", " ", scene_desc_clean).strip(" ,;:")
         hook_lines.append(
             f"[{mm}:{ss}] Smooth lively 2D flat hand-drawn doodle animation, animate expressive gestures, "
-            f"subtle eye blinks, and dynamic comic motion (16:9, 4-5s, keep flat solid colors & bold black ink outlines): {scene_desc}"
+            f"subtle eye blinks, and dynamic comic motion (16:9, 4-5s, keep flat solid colors & bold black ink outlines, "
+            f"STRICTLY TEXTLESS, ZERO text, NO words, NO letters, NO captions, all signs completely blank): {scene_desc_clean}"
         )
     if not hook_lines:
         raise HTTPException(status_code=400, detail="Không tìm thấy cảnh [MM:SS] nào trong file image_prompts.")
