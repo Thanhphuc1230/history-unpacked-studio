@@ -301,12 +301,20 @@ def generate_all_image_prompts(
                 '3) **RICH EXPRESSIONS:** Give characters bold, specific comic expressions & body language (squinting skeptically, jaw dropped to the floor, deadpan flat-line eyes with sweat drop, starry-eyed jump, facepalm, dizzy spiral eyes, sneaking tiptoe, peeking behind a wall, collapsed dramatically on the floor, smug finger-gun grin). '
                 '4) **TOPIC-SPECIFIC LITERAL VISUAL PUNS:** Invent fresh, exaggerated cartoon gags directly tied to the exact narration line on clean bright flat backgrounds (mostly white or soft cream). Keep every visual playful, clean, and 100% safe for image filters.'
                 if language == "vi"
-                else '\n- COMEDY COMIC-PANEL VISUAL GAG & ANTI-AI VARIETY RULE (ENGLISH — ZERO REPETITIVE STIFF POSES): '
-                'Every frame MUST feel like a lively, hand-crafted comedy explainer comic panel (Casually Explained / OverSimplified vibe) — NEVER a dull lecture or the exact same stiff character pasted into every shot! '
-                '1) **35–45% HOST-FREE VARIETY:** Do NOT force the modern red-haired narrator into every timestamp. Dedicate 35–45% of scenes purely to prehistoric humans, creatures, artifacts, environments, cutaway diagrams, or visual metaphors so the narrator feels fresh when appearing. '
-                '2) **CAMERA & POSE ROTATION:** Rotate framing across consecutive beats (extreme face close-up, 3/4 dynamic action, wide establishing shot, over-the-shoulder POV, split-screen comparison, top-down cutaway) — NEVER draw two identical front-facing standing shots in a row. '
-                '3) **RICH EXPRESSIONS:** Give characters bold, specific comic expressions & body language (squinting skeptically, jaw dropped, deadpan flat-line eyes with sweat drop, facepalm, dizzy spiral eyes, sneaking tiptoe, panicked sprint, smug grin). '
-                '4) **TOPIC-SPECIFIC VISUAL PUNS:** Invent fresh, exaggerated cartoon gags tied directly to the narration on clean flat backgrounds. Keep every visual playful, clean, and 100% safe for image filters.'
+                else (
+                    '\n- STRICT SPANISH EDITORIAL ENGINEERING & HISTORY VISUAL RULE (ZERO ENGLISH WORDS, ZERO RED-HAIR MASCOT): '
+                    'Every visible text label, sign, number, or caption in the image MUST be **100% SPANISH UPPERCASE** (1–3 short words or numbers, e.g., "2.000 AÑOS", "1.200 °C", "FALLA", "SE AUTORREPARA") — '
+                    'NEVER write ANY English words (FORBIDDEN: "FAST", "STRENGTH", "TIME IS MONEY", "SELF-HEALING", "SECRET", "YEARS", "CRUMBLES"). '
+                    'If a scene needs no text, explicitly specify "no text, no letters, no words". '
+                    'NEVER draw a spiky red-haired glasses mascot or childish stick figure — use clean flat 2D editorial engineering diagrams, cutaways, maps, blueprints, and historical documentary illustrations.'
+                    if language == "es"
+                    else '\n- COMEDY COMIC-PANEL VISUAL GAG & ANTI-AI VARIETY RULE (ENGLISH — ZERO REPETITIVE STIFF POSES): '
+                    'Every frame MUST feel like a lively, hand-crafted comedy explainer comic panel (Casually Explained / OverSimplified vibe) — NEVER a dull lecture or the exact same stiff character pasted into every shot! '
+                    '1) **35–45% HOST-FREE VARIETY:** Do NOT force the modern red-haired narrator into every timestamp. Dedicate 35–45% of scenes purely to prehistoric humans, creatures, artifacts, environments, cutaway diagrams, or visual metaphors so the narrator feels fresh when appearing. '
+                    '2) **CAMERA & POSE ROTATION:** Rotate framing across consecutive beats (extreme face close-up, 3/4 dynamic action, wide establishing shot, over-the-shoulder POV, split-screen comparison, top-down cutaway) — NEVER draw two identical front-facing standing shots in a row. '
+                    '3) **RICH EXPRESSIONS:** Give characters bold, specific comic expressions & body language (squinting skeptically, jaw dropped, deadpan flat-line eyes with sweat drop, facepalm, dizzy spiral eyes, sneaking tiptoe, panicked sprint, smug grin). '
+                    '4) **TOPIC-SPECIFIC VISUAL PUNS:** Invent fresh, exaggerated cartoon gags tied directly to the narration on clean flat backgrounds. Keep every visual playful, clean, and 100% safe for image filters.'
+                )
                 )
             )
 
@@ -467,13 +475,36 @@ TIMESTAMPS TO ILLUSTRATE:
         video_3d_count = int(plan.get("video_3d_count", 0))
         image_only_count = int(plan.get("image_only_count", len(all_prompts)))
 
+    hook_video_prompts_path: Path | None = None
+    if visual_style != "3d_animation" and len(all_prompts) >= 3:
+        slug_clean = out_prompts_path.stem.replace("image_prompts_", "")
+        hook_video_prompts_path = out_prompts_path.parent / f"hook_video_prompts_{slug_clean}.txt"
+        hook_lines = [
+            f"# HOOK VIDEO MOTION PROMPTS (0:00-0:30) — BẮT BUỘC TỐI THIỂU 3 CLIP (.mp4)",
+            "# Dùng trên Google Flow (Veo Image-to-Video) | Tỉ lệ: 16:9 | Thời lượng: 4–5 giây/clip",
+            "# Lưu vào src/image/ đúng tên: 001-[0000]_hook.mp4, 002-[0004]_hook.mp4, 003-[0008]_hook.mp4 ...",
+            "",
+        ]
+        for idx, line in enumerate(all_prompts[:6], 1):
+            m_ts = re.match(r"^\s*\[(\d{2}):(\d{2})\]\s*(.+)$", line)
+            ts_tag = f"{m_ts.group(1)}{m_ts.group(2)}" if m_ts else f"{(idx - 1) * 4:04d}"
+            desc = m_ts.group(3) if m_ts else line
+            hook_lines.append(
+                f"{idx:03d}-[{ts_tag}]_hook.mp4 | 16:9 · 4-5s | Smooth lively 2D hand-drawn animation, "
+                f"subtle expressive character motion, dynamic gentle camera push-in, crisp black ink lines, "
+                f"zero morphing artifacts: {desc}"
+            )
+        hook_video_prompts_path.write_text("\n".join(hook_lines) + "\n", encoding="utf-8")
+
     if on_progress:
-        on_progress(100, f"Generated {len(all_prompts)} scene prompts + {len(thumb_prompts)} 16:9 thumbs + {len(short_thumb_prompts)} 9:16 Short thumbs.")
+        on_progress(100, f"Generated {len(all_prompts)} scene prompts + {len(thumb_prompts)} 16:9 thumbs + {len(short_thumb_prompts)} 9:16 Short thumbs + 6 Hook Video prompts.")
     if log:
         log(
             f"[Stage 5] Saved {len(all_prompts)} scene prompts + {len(thumb_prompts)} thumbnail prompts "
             f"([THUMB01]–[THUMB04]) -> {out_prompts_path.name}"
         )
+        if hook_video_prompts_path:
+            log(f"[Stage 5] Auto-exported 6 mandatory Hook Video prompts (16:9 · 4–5s) -> {hook_video_prompts_path.name}")
         if short_thumb_prompts:
             log(
                 f"[Stage 5] Saved {len(short_thumb_prompts)} separate 9:16 Short thumbnail prompts "
@@ -485,6 +516,7 @@ TIMESTAMPS TO ILLUSTRATE:
         "thumbnail_prompt_count": len(thumb_prompts),
         "short_thumb_prompt_count": len(short_thumb_prompts),
         "short_thumb_prompts_path": str(short_thumb_path) if short_thumb_prompts else "",
+        "hook_video_prompts_path": str(hook_video_prompts_path) if hook_video_prompts_path else "",
         "video_3d_count": video_3d_count,
         "image_only_count": image_only_count,
         "batches": total_batches,
@@ -752,9 +784,9 @@ VIRAL THUMBNAIL FORMULA (MUST FOLLOW ALL 6 RULES):
 {thumb_angles}
 
 MANDATORY TEMPLATE STRUCTURE FOR EVERY LINE:
-- Start with `[THUMB01]`..`[THUMB04] {STYLE_ANCHOR} ultra-clean high-contrast 2D YouTube thumbnail with a bold flat solid backdrop and clean open space for text, ...`
+- Start with `[THUMB01]`..`[THUMB04] {STYLE_ANCHOR_ES if language == 'es' else STYLE_ANCHOR} ultra-clean high-contrast 2D YouTube thumbnail with a bold flat solid backdrop and clean open space for text, ...`
 {'' if no_recurring_host else '- Include the verbatim narrator lock when showing the modern narrator: `a minimalist whiteboard stick-figure doodle with a large circular pure chalk-white (#FFFFFF) paper head, small white C-shaped ears, blank white circle face without a nose, chunky spiky bright red hair swept upward, oversized round black-rimmed glasses with small vertical black oval pupils inside the lenses, wearing a plain flat white boxy short-sleeve t-shirt with thin black single-line ink stick arms`'}
-- Include `giant bold {'Vietnamese ' if language == 'vi' else ''}ALL-CAPS hand-lettered text with a thick solid black outline reading "..."`
+- Include `giant bold {'Vietnamese ' if language == 'vi' else ('Spanish ' if language == 'es' else '')}ALL-CAPS hand-lettered text with a thick solid black outline reading "..."`
 - End every line with `{eff_lock}`{vi_thumb_rule}
 - Output ONLY the 4 lines, no markdown fences, no commentary.
 
@@ -796,6 +828,13 @@ SCRIPT CONTEXT:
         pass
 
     # Deterministic fallback so 4 thumbnail prompts are always produced
+    if language == "es":
+        return [
+            f'[THUMB01] {STYLE_ANCHOR_ES} high-impact Spanish engineering documentary YouTube thumbnail, dramatic cutaway cross-section revealing a glowing hidden mechanical secret inside with a bold crimson red arrow, generous top margin, giant bold yellow Spanish ALL-CAPS text with thick black outline at top center reading "EL SECRETO OCULTO", clean empty bottom-right corner, {eff_lock}',
+            f'[THUMB02] {STYLE_ANCHOR_ES} high-impact Spanish engineering documentary YouTube thumbnail, clean split-screen contrast showing ancient intact engineering in gold on the right vs modern cracked failure on the left, generous top margin, giant bold yellow Spanish ALL-CAPS text with thick black outline at top center reading "IMPOSIBLE COPIAR", clean empty bottom-right corner, {eff_lock}',
+            f'[THUMB03] {STYLE_ANCHOR_ES} high-impact Spanish engineering documentary YouTube thumbnail, close-up technical blueprint on deep navy background with a glowing red failure point circled and dramatic red arrow, generous top margin, giant bold yellow Spanish ALL-CAPS text with thick black outline at top center reading "FALLA OCULTA", clean empty bottom-right corner, {eff_lock}',
+            f'[THUMB04] {STYLE_ANCHOR_ES} high-impact Spanish engineering documentary YouTube thumbnail, iconic antique bronze mechanism glowing in warm gold on dark technical slate navy backdrop, generous top margin, giant bold yellow Spanish ALL-CAPS text with thick black outline at top center reading "NO DEBERÍA EXISTIR", clean empty bottom-right corner, {eff_lock}',
+        ]
     t1_txt = "VÌ SAO LẠ?" if language == "vi" else "WHY NOT?"
     t2_txt = "TOANG RỒI?" if language == "vi" else "TOO RISKY?"
     t3_txt = "KHÔNG NGỦ ĐƯỢC?" if language == "vi" else "NO SLEEP?"

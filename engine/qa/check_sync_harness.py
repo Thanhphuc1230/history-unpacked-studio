@@ -83,6 +83,8 @@ def check_project_audio_visual_sync(
     *,
     max_anchor_drift_sec: int = 18,
     max_tail_gap_sec: int = 35,
+    require_hook_videos: bool = True,
+    min_hook_clips: int = 3,
 ) -> dict[str, Any]:
     """Run deterministic audio-visual sync verification on a Studio project folder."""
     pdir = Path(project_dir)
@@ -207,12 +209,23 @@ def check_project_audio_visual_sync(
                 f"{sample}) — regenerate real thumbnails!"
             )
 
+    # 8. Mandatory Hook Video Gate (Quality-first: >=3 .mp4 Hook/Motion clips for long-form videos >=3 min)
+    mp4_slides = [s for s in slides if s[2].lower().endswith(".mp4")]
+    if require_hook_videos and expected_dur >= 180.0 and len(slides) >= 10:
+        if len(mp4_slides) < min_hook_clips:
+            errors.append(
+                f"Hook Video Gate BLOCKED: Cần tối thiểu {min_hook_clips} clip Video Hook động (.mp4) "
+                f"trong 0:00–0:30 (hiện có {len(mp4_slides)}/{min_hook_clips}). "
+                f"Mở src/hook_video_prompts_*.txt chạy Google Flow Veo (16:9 · 4–5s) rồi lưu vào src/image/ trước khi Build!"
+            )
+
     return {
         "project": pdir.name,
         "passed": len(errors) == 0,
         "errors": errors,
         "warnings": warnings,
         "slide_count": len(slides),
+        "hook_mp4_count": len(mp4_slides),
         "prompt_count": len(pr_items),
         "voice_beat_count": len(ts_items),
         "audio_dur_sec": round(expected_dur, 1),

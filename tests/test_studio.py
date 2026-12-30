@@ -2216,3 +2216,32 @@ def test_thumbnail_vs_slide_collision_guard_and_supplement_fix(tmp_path: Path):
     assert sync["passed"] is False
     assert len(sync["thumb_slide_collisions"]) == 1
     assert any("thumbnail-vs-slide collision" in e.lower() for e in sync["errors"])
+
+
+def test_mandatory_hook_video_gate_blocks_without_mp4_clips(tmp_path: Path):
+    """Long-form projects (>=3 min, >=10 slides) MUST have >=3 Hook/Motion .mp4 clips before Stage 7 Build."""
+    from engine.qa.check_sync_harness import check_project_audio_visual_sync
+
+    p = tmp_path / "099-hook-gate"
+    img_dir = p / "src" / "image"
+    (p / "out").mkdir(parents=True)
+    img_dir.mkdir(parents=True)
+    (p / "out" / "output.srt").write_text("1\n00:00:00,000 --> 00:07:40,000\nDone\n", encoding="utf-8")
+
+    # 10 static slides, 0 .mp4 -> MUST BLOCK
+    for i in range(1, 11):
+        sec = (i - 1) * 50
+        (img_dir / f"{i:03d}-[{sec // 60:02d}{sec % 60:02d}]_flow.webp").write_bytes(f"S{i}".encode())
+    res_block = check_project_audio_visual_sync(p)
+    assert res_block["passed"] is False
+    assert res_block["hook_mp4_count"] == 0
+    assert any("hook video gate blocked" in e.lower() for e in res_block["errors"])
+
+    # Replace first 3 slides with Hook .mp4 clips -> MUST PASS
+    for i in range(1, 4):
+        sec = (i - 1) * 50
+        (img_dir / f"{i:03d}-[{sec // 60:02d}{sec % 60:02d}]_flow.webp").unlink()
+        (img_dir / f"{i:03d}-[{sec // 60:02d}{sec % 60:02d}]_hook.mp4").write_bytes(f"MP4_{i}".encode())
+    res_ok = check_project_audio_visual_sync(p)
+    assert res_ok["passed"] is True, res_ok
+    assert res_ok["hook_mp4_count"] == 3

@@ -23,6 +23,7 @@ description: >-
   3. Non-monotonic slide timestamps or `>= 5` slide/prompt count mismatch.
   4. Duplicate tail section replay (e.g. mixed old 113-slide + new 133-slide batches like `#056`).
   5. **Thumbnail-vs-Slide MD5 collision** (blocks if any `src/thumbnails/thumbnail_*` has identical bytes to a slide in `src/image/`, preventing `merge_supplement_folder` mix-ups like `#070`).
+  6. **Mandatory Hook Video Gate (`>= 3` `.mp4` clips):** Hard-blocks Stage 7 long-form builds (`>= 3` min, `>= 10` slides) if fewer than `3` Hook/Motion `.mp4` clips exist in `src/image/`. Stage 5 auto-exports `src/hook_video_prompts_<slug>.txt` (`16:9 · 4–5s`).
 - **CLI check:** `.venv\Scripts\python.exe engine\qa\check_sync_harness.py projects\<slug>`
 
 ## 3. Motion, Remotion & Video Engine Guardrails (Stages 7 & 8)

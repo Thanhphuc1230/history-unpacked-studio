@@ -1036,15 +1036,17 @@ export const ProjectWorkbench: React.FC<Props> = ({
                           </>
                         )}
                       </div>
-                      <div className="px-2.5 py-1.5 rounded bg-surface dark:bg-graphite-surface border border-line/70 dark:border-graphite-line">
-                        <span className="font-semibold text-ink dark:text-stone-200">3. Video Hook 0:00–0:30 (Khuyên dùng):</span>{" "}
+                      <div className="px-2.5 py-1.5 rounded bg-violet-500/5 border border-violet-500/40">
+                        <span className="font-semibold text-violet-700 dark:text-violet-300">
+                          3. Video Hook 0:00–0:30 (BẮT BUỘC · tối thiểu 3 clip):
+                        </span>{" "}
                         {lang === "vi" ? (
                           <>
-                            Tạo 5–6 clip <b>Image-to-Video (Veo)</b> · <b className="text-ink dark:text-stone-100">16:9 · 4–5 giây/clip</b>, lưu <code className="font-mono text-[10px]">001-[0000]_hook.mp4</code> vào <code className="font-mono text-[10px]">src/image/</code>.
+                            Tạo <b>3–6 clip Image-to-Video (Veo)</b> · <b className="text-ink dark:text-stone-100">16:9 · 4–5 giây/clip</b>, lưu <code className="font-mono text-[10px]">001-[0000]_hook.mp4</code> vào <code className="font-mono text-[10px]">src/image/</code>. Stage 7 sẽ chặn Build nếu chưa đủ 3 clip động!
                           </>
                         ) : (
                           <>
-                            Generate 5–6 Veo clips at <b>16:9 · 4–5s</b>, drop into <code className="font-mono text-[10px]">src/image/</code>.
+                            <b>MANDATORY:</b> Generate <b>3–6 Veo clips (16:9 · 4–5s)</b>, save into <code className="font-mono text-[10px]">src/image/</code>. Stage 7 blocks Build if &lt;3 motion clips!
                           </>
                         )}
                         <div className="mt-1.5 flex flex-wrap items-center gap-1.5">

@@ -14,7 +14,7 @@ description: >-
 2. **Image Gen Mode (`image_gen_mode`):**
    - `manual_flow` *(default, highest quality)*: Load `src/image_prompts_<slug>.txt` into `image_flow` Chrome/Edge extension (`16:9` for YouTube, `9:16` for 3D vertical).
    - `cloudflare`: 8-thread FLUX.1-schnell (`steps=4`, `_pad_square_to_16_9()`, multi-account 429 failover).
-3. **Optional 6 Hook Video Clips (`0:00–0:30`):** Export via `POST /api/projects/{slug}/export-hook-video-prompts` (`src/hook_video_prompts_<slug>.txt`) for Google Flow Veo Image-to-Video (`16:9 · 4–5s/clip`).
+3. **MANDATORY 3–6 Hook Video Clips (`0:00–0:30`):** Auto-exported at the end of Stage 5 to `src/hook_video_prompts_<slug>.txt` (also re-exportable via `POST /api/projects/{slug}/export-hook-video-prompts`) for Google Flow Veo Image-to-Video (`16:9 · 4–5s/clip`). Stage 7 Sync Harness **hard-blocks** long-form builds (`>=3` min) that have `< 3` `.mp4` Hook/Motion clips in `src/image/`.
 4. **Sync & Build:** Watch `Downloads/<slug>/`, separate `[THUMB01]`–`[THUMB04]` into `src/thumbnails/`, accept both `001-[MMSS]` and `001_[MMSS]`.
 
 ## 2. Pre-Build Image Hygiene (Critical Gotchas)
