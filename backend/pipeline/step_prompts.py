@@ -479,20 +479,14 @@ TIMESTAMPS TO ILLUSTRATE:
     if visual_style != "3d_animation" and len(all_prompts) >= 3:
         slug_clean = out_prompts_path.stem.replace("image_prompts_", "")
         hook_video_prompts_path = out_prompts_path.parent / f"hook_video_prompts_{slug_clean}.txt"
-        hook_lines = [
-            f"# HOOK VIDEO MOTION PROMPTS (0:00-0:30) — BẮT BUỘC TỐI THIỂU 3 CLIP (.mp4)",
-            "# Dùng trên Google Flow (Veo Image-to-Video) | Tỉ lệ: 16:9 | Thời lượng: 4–5 giây/clip",
-            "# Lưu vào src/image/ đúng tên: 001-[0000]_hook.mp4, 002-[0004]_hook.mp4, 003-[0008]_hook.mp4 ...",
-            "",
-        ]
+        hook_lines: list[str] = []
         for idx, line in enumerate(all_prompts[:6], 1):
             m_ts = re.match(r"^\s*\[(\d{2}):(\d{2})\]\s*(.+)$", line)
-            ts_tag = f"{m_ts.group(1)}{m_ts.group(2)}" if m_ts else f"{(idx - 1) * 4:04d}"
-            desc = m_ts.group(3) if m_ts else line
+            ts_str = f"{m_ts.group(1)}:{m_ts.group(2)}" if m_ts else f"00:{(idx - 1) * 4:02d}"
+            desc = m_ts.group(3).strip() if m_ts else line.strip()
             hook_lines.append(
-                f"{idx:03d}-[{ts_tag}]_hook.mp4 | 16:9 · 4-5s | Smooth lively 2D hand-drawn animation, "
-                f"subtle expressive character motion, dynamic gentle camera push-in, crisp black ink lines, "
-                f"zero morphing artifacts: {desc}"
+                f"[{ts_str}] Smooth lively 2D flat hand-drawn doodle animation, animate expressive gestures, "
+                f"subtle eye blinks, and dynamic comic motion (16:9, 4-5s, keep flat solid colors & bold black ink outlines): {desc}"
             )
         hook_video_prompts_path.write_text("\n".join(hook_lines) + "\n", encoding="utf-8")
 

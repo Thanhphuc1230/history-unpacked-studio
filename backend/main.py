@@ -1874,20 +1874,14 @@ def api_export_hook_video_prompts(slug: str) -> dict[str, Any]:
         mm, ss = m.group(1), m.group(2)
         scene_desc = m.group(3).strip()
         hook_lines.append(
-            f"# Clip {idx:02d} -> Lưu tên file: {idx:03d}-[{mm}{ss}]_hook.mp4  (Google Flow Veo · 16:9 · 4-5s)\n"
-            f"Smooth lively 2D flat hand-drawn doodle animation, animate expressive hand gestures, subtle eye blinks, "
-            f"and dynamic comic motion for this exact scene (static camera, keep flat solid colors & bold black ink outlines): {scene_desc}"
+            f"[{mm}:{ss}] Smooth lively 2D flat hand-drawn doodle animation, animate expressive gestures, "
+            f"subtle eye blinks, and dynamic comic motion (16:9, 4-5s, keep flat solid colors & bold black ink outlines): {scene_desc}"
         )
     if not hook_lines:
         raise HTTPException(status_code=400, detail="Không tìm thấy cảnh [MM:SS] nào trong file image_prompts.")
 
     out_file = src / f"hook_video_prompts_{slug}.txt"
-    header = (
-        f"=== 6 PROMPT VIDEO HOOK (0:00-0:30) CHO GOOGLE FLOW (VEO IMAGE-TO-VIDEO) ===\n"
-        f"Cài đặt chuẩn: Tỉ lệ 16:9 · Thời lượng 4-5 giây/clip · Nạp ảnh tĩnh tương ứng làm frame đầu.\n"
-        f"Tải xong chép file .mp4 vào: {src / 'image'} (app tự ưu tiên .mp4 thay ảnh tĩnh!)\n\n"
-    )
-    out_file.write_text(header + "\n\n".join(hook_lines) + "\n", encoding="utf-8")
+    out_file.write_text("\n".join(hook_lines) + "\n", encoding="utf-8")
     return {"ok": True, "count": len(hook_lines), "path": str(out_file), "filename": out_file.name}
 
 
