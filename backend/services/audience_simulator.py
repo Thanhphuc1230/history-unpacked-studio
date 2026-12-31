@@ -36,6 +36,35 @@ AGE_COHORTS: list[dict[str, Any]] = [
     },
 ]
 
+ADULT_FINANCE_COHORTS: list[dict[str, Any]] = [
+    {
+        "age_group": "18-24",
+        "label_vi": "Gen Z yêu thích Kinh doanh / Tech (18–24)",
+        "label_en": "Gen Z Business & Tech Viewers (18–24)",
+        "sample_size": 50,
+    },
+    {
+        "age_group": "25-34",
+        "label_vi": "Chuyên viên & Analyst (25–34)",
+        "label_en": "Young Professionals & Analysts (25–34)",
+        "sample_size": 50,
+    },
+    {
+        "age_group": "35-44",
+        "label_vi": "Nhà đầu tư & Founders (35–44)",
+        "label_en": "Investors & Founders (35–44)",
+        "sample_size": 50,
+    },
+    {
+        "age_group": "45-54",
+        "label_vi": "Quản lý cấp cao High-RPM (45–54)",
+        "label_en": "Senior High-RPM Executives (45–54)",
+        "sample_size": 50,
+    },
+]
+
+_ADULT_FINANCE_PROFILES = {"capital_chronicles", "en_capital_chronicles", "de_chroniken"}
+
 
 def compute_deterministic_audience_signals(
     title: str,
@@ -125,6 +154,7 @@ def _build_deterministic_fallback(
     title: str,
     signals: dict[str, Any],
     language: str,
+    age_range: str = "10-30",
 ) -> dict[str, Any]:
     anti_ai = int(signals["deterministic_anti_ai_score"])
     has_num_or_q = bool(signals["has_opening_hook_cue"]) or bool(re.search(r"\d|\?", title))
@@ -156,7 +186,7 @@ def _build_deterministic_fallback(
 
     return {
         "total_viewers": 200,
-        "age_range": "10-30",
+        "age_range": age_range,
         "overall_score": overall,
         "click_intent_pct": click_pct,
         "retention_30s_pct": ret30_pct,
@@ -179,12 +209,21 @@ def simulate_200_viewers(
     *,
     settings: dict[str, Any] | None = None,
     language: str = "vi",
+    channel_profile: str | None = None,
     thumbnail_candidates: list[dict[str, str]] | None = None,
     duration_sec: float | None = None,
     has_motion_clips: bool = False,
     router: LLMRouter | None = None,
 ) -> dict[str, Any]:
-    """Simulate a 200-viewer YouTube focus group (ages 10-30) evaluating CTR, retention, and AI-feel."""
+    """Simulate a 200-viewer YouTube focus group matching channel demographics (18-54 for business/finance, 10-30 for general edutainment)."""
+    is_adult_finance = (channel_profile or "").strip().lower() in _ADULT_FINANCE_PROFILES
+    active_cohorts = ADULT_FINANCE_COHORTS if is_adult_finance else AGE_COHORTS
+    age_range_str = "18-54" if is_adult_finance else "10-30"
+    cohort_desc = (
+        "200 real adult business & finance documentary viewers aged 18-54 (50 viewers per cohort: 18-24, 25-34, 35-44, 45-54)"
+        if is_adult_finance
+        else "200 real YouTube viewers aged 10-30 (50 viewers per cohort: 10-14, 15-18, 19-24, 25-30)"
+    )
     thumb_summary = " | ".join(
         f"{t.get('filename','')}: {t.get('text','')} ({t.get('visual','')})"
         for t in (thumbnail_candidates or [])
@@ -205,7 +244,7 @@ def simulate_200_viewers(
             router = None
 
     if router is None:
-        return _build_deterministic_fallback(title, signals, language)
+        return _build_deterministic_fallback(title, signals, language, age_range_str)
 
     is_vi = (language or "vi").lower().startswith("vi")
     lang_note = "Respond in natural Vietnamese." if is_vi else "Respond in concise English."
@@ -219,7 +258,7 @@ def simulate_200_viewers(
         or "(No thumbnail image candidates provided — evaluate title packaging only)"
     )
 
-    prompt = f"""You are a realistic YouTube Audience Research Panel simulating 200 real YouTube viewers aged 10-30 (50 viewers per cohort: 10-14, 15-18, 19-24, 25-30) scrolling their YouTube Home feed.
+    prompt = f"""You are a realistic YouTube Audience Research Panel simulating {cohort_desc} scrolling their YouTube Home feed.
 {lang_note}
 
 VIDEO PACKAGING & TELEMETRY:
@@ -278,9 +317,9 @@ Return ONLY valid JSON:
     try:
         data, used = router.generate_json("qa_critic", prompt, temperature=0.35, use_cache=False)
         if not isinstance(data, dict) or not isinstance(data.get("cohorts"), list) or len(data["cohorts"]) < 4:
-            return _build_deterministic_fallback(title, signals, language)
+            return _build_deterministic_fallback(title, signals, language, age_range_str)
     except Exception:
-        return _build_deterministic_fallback(title, signals, language)
+        return _build_deterministic_fallback(title, signals, language, age_range_str)
 
     def _c(v: Any, lo: int, hi: int, d: int) -> int:
         try:
@@ -297,7 +336,7 @@ Return ONLY valid JSON:
 
     cohorts_out: list[dict[str, Any]] = []
     total_clicks = 0
-    for idx, meta in enumerate(AGE_COHORTS):
+    for idx, meta in enumerate(active_cohorts):
         raw_c = data["cohorts"][idx] if idx < len(data["cohorts"]) and isinstance(data["cohorts"][idx], dict) else {}
         clicks = _c(raw_c.get("would_click_count"), 0, 50, 32)
         watch = _c(raw_c.get("would_watch_full_count"), 0, clicks, max(10, int(clicks * 0.65)))
@@ -320,7 +359,7 @@ Return ONLY valid JSON:
 
     return {
         "total_viewers": 200,
-        "age_range": "10-30",
+        "age_range": age_range,
         "overall_score": overall,
         "click_intent_pct": click_pct,
         "retention_30s_pct": ret30_pct,

@@ -283,17 +283,33 @@ def run_script_qa_gate(
                     if log:
                         log(f"[Stage 2.5] Mistral Clarity fallback used ({exc})")
 
-    # 200-Viewer YouTube Focus Group Gate (Age 10-30) — checks CTR, retention, and Anti-AI feel
+    # 200-Viewer YouTube Focus Group Gate (demographic-aware: 18-54 for business/finance, 10-30 for edutainment)
+    thumb_candidates: list[dict[str, str]] = []
+    yt_meta_file = out_dir / "youtube_metadata.json"
+    if yt_meta_file.exists():
+        try:
+            ym = json.loads(yt_meta_file.read_text(encoding="utf-8"))
+            t_texts = ym.get("thumbnail_texts") or []
+            t_vis = str(ym.get("thumbnail_prompt") or "")[:240]
+            for ti, tt in enumerate(t_texts[:4], 1):
+                if str(tt).strip():
+                    thumb_candidates.append(
+                        {"filename": f"thumbnail_0{ti}.png", "text": str(tt).strip(), "visual": t_vis if ti == 1 else "Editorial 2D split-contrast business documentary visual"}
+                    )
+        except Exception:
+            pass
     audience_200 = simulate_200_viewers(
         title,
         script_text,
         language=language,
+        channel_profile=channel_profile,
+        thumbnail_candidates=thumb_candidates or None,
         router=router,
     )
     save_audience_report(out_dir, audience_200)
     if log:
         log(
-            f"[Stage 2.5] 200-Viewer Focus Group (10-30): {audience_200['overall_score']}/100 | "
+            f"[Stage 2.5] 200-Viewer Focus Group ({audience_200.get('age_range', '10-30')}): {audience_200['overall_score']}/100 | "
             f"CTR Click Intent: {audience_200['click_intent_pct']}% | Anti-AI: {audience_200['anti_ai_score']}/25"
         )
 
