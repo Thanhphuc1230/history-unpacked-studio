@@ -21,6 +21,8 @@ description: >-
 | **Mente Oculta BR (PT-BR)** | `pt_mente_oculta` | `pt` | `pt-BR-AntonioNeural` | 1,600–1,800w (`>=8:00`) | Psychology & brain mysteries |
 | **機械と歴史の謎 (JP)** | `ja_yukkuri_tech` | `ja` | `ja-JP-KeitaNeural` | 1,400–1,800w (`>=8:00`) | Ancient tech & mechanics (Yukkuri style) |
 
+> **Batch-Creation Integrity Lock (MUST MATCH):** Every project created via UI or script MUST lock `channel_profile`, `master_prompt_id`, `master_prompt_text` (e.g. `data/capital_chronicles_master_prompt.md`), `tts_engine="edge_tts_pro"`, `voice_name`, and `category` **together**. Never inherit `en_history_survival` into a no-host channel (`capital_chronicles`, `cronicas_ocultas`, `de_chroniken`).
+
 ## 2. Mandatory Cross-Channel Content Rules
 1. **NEVER hardcode runtime** (`"trong 11 phút"`, `"in the next 10 minutes"`) in scripts, hooks, or Shorts titles.
 2. **Always hit `>= 8:00` min** actual audio via real evidence + 3–5 escalating Open Loops (unlocks YouTube mid-roll ads).
