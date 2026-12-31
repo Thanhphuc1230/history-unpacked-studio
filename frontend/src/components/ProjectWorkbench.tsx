@@ -120,6 +120,28 @@ export const ProjectWorkbench: React.FC<Props> = ({
   const t = dict[lang];
   const [creatingCat, setCreatingCat] = useState(false);
   const [newCatName, setNewCatName] = useState("");
+  const [nativeShortsBusy, setNativeShortsBusy] = useState(false);
+  const [nativeShortsMsg, setNativeShortsMsg] = useState("");
+  const [nativeShortsCount, setNativeShortsCount] = useState<number>(0);
+  const [nativeShortsPlan, setNativeShortsPlan] = useState<any[]>([]);
+  const [nativeShortsRecReason, setNativeShortsRecReason] = useState<string>("");
+  const [copiedShortFolder, setCopiedShortFolder] = useState<number | null>(null);
+  const [activeShortPreviewSlot, setActiveShortPreviewSlot] = useState<number | null>(null);
+  const [activeShortSeoSlot, setActiveShortSeoSlot] = useState<number | null>(null);
+  const [shortSeoDrafts, setShortSeoDrafts] = useState<Record<number, { title: string; desc: string; tags: string; comment: string; publishAt: string; thumb: string }>>({});
+  const [uploadingShortSlot, setUploadingShortSlot] = useState<number | null>(null);
+
+  useEffect(() => {
+    setNativeShortsPlan([]);
+    setNativeShortsRecReason("");
+    setActiveShortPreviewSlot(null);
+    api.getNativeShortsPlan(slug).then((p) => {
+      if (p?.shorts?.length) {
+        setNativeShortsPlan(p.shorts);
+        setNativeShortsRecReason(p.recommended_reason || "");
+      }
+    }).catch(() => {});
+  }, [slug]);
   const [selectedStep, setSelectedStep] = useState<string>("audit_meta");
   const [activeTab, setActiveTab] = useState<"review" | "seo" | "script" | "srt">("review");
   const [scriptDraft, setScriptDraft] = useState("");
@@ -1515,7 +1537,374 @@ export const ProjectWorkbench: React.FC<Props> = ({
           </div>
         )}
 
-        {/* Workbench Tabs */}
+        {/* Stage 8 Dedicated Native 9:16 Shorts Studio (Short-only workspace — no 16:9 main video clutter) */}
+        {selectedStep === "shorts" && (
+          <div className="bg-surface dark:bg-graphite-surface border border-amber-500/40 rounded-lg p-5 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line dark:border-graphite-line pb-3">
+              <div>
+                <h3 className="text-sm font-semibold text-amber-600 dark:text-amber-400">
+                  {lang === "vi"
+                    ? "Stage 8 · Native Full-Screen 9:16 Shorts Studio (Chuẩn #053)"
+                    : "Stage 8 · Native Full-Screen 9:16 Shorts Studio"}
+                </h3>
+                <p className="text-xs text-muted mt-0.5">
+                  {lang === "vi"
+                    ? "Quản lý riêng cho Shorts 9:16: Prompt dọc (+2 Thumbnail), dựng full màn hình, xem nhanh, tối ưu SEO và hẹn giờ đăng YouTube."
+                    : "Dedicated 9:16 Shorts workspace: vertical prompts (+2 thumbnails), full-screen build, quick preview, SEO & scheduled upload."}
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <select
+                  value={nativeShortsCount}
+                  onChange={(e) => setNativeShortsCount(Number(e.target.value))}
+                  className="px-2 py-1.5 rounded border border-line dark:border-graphite-line bg-paper dark:bg-graphite text-xs"
+                >
+                  <option value={0}>{lang === "vi" ? "Tự động đề xuất" : "Auto Recommend"}</option>
+                  <option value={1}>1 Short</option>
+                  <option value={2}>2 Shorts</option>
+                  <option value={3}>3 Shorts</option>
+                </select>
+                <button
+                  type="button"
+                  disabled={nativeShortsBusy}
+                  onClick={async () => {
+                    setNativeShortsBusy(true);
+                    setNativeShortsMsg("");
+                    try {
+                      const res = await api.exportNativeShortPrompts(slug, nativeShortsCount);
+                      setNativeShortsPlan(res.shorts || []);
+                      setNativeShortsRecReason(res.recommended_reason || "");
+                      setNativeShortsMsg(
+                        lang === "vi"
+                          ? `Đã đề xuất & xuất ${res.short_count} bộ prompt dọc 9:16 (kèm 2 Thumbnail) trong src/`
+                          : `Exported ${res.short_count} vertical 9:16 prompt packs (+2 thumbnails) in src/`
+                      );
+                    } catch (e: any) {
+                      setNativeShortsMsg(e?.message || "Export failed");
+                    } finally {
+                      setNativeShortsBusy(false);
+                    }
+                  }}
+                  className="px-3 py-1.5 rounded bg-amber-600 text-white text-xs font-medium hover:bg-amber-700 disabled:opacity-50"
+                >
+                  {nativeShortsBusy
+                    ? "..."
+                    : lang === "vi"
+                    ? "Đề xuất & Xuất Prompt 9:16"
+                    : "Plan & Export 9:16 Prompts"}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSelectedStep("audit_meta")}
+                  className="px-2.5 py-1.5 rounded border border-line dark:border-graphite-line text-xs hover:bg-stone-100 dark:hover:bg-stone-800"
+                >
+                  {lang === "vi" ? "← Video chính (16:9)" : "← Main Video (16:9)"}
+                </button>
+              </div>
+            </div>
+
+            {nativeShortsRecReason && (
+              <div className="text-xs text-amber-700 dark:text-amber-300 bg-amber-500/10 px-3 py-2 rounded">
+                {nativeShortsRecReason}
+              </div>
+            )}
+            {nativeShortsMsg && (
+              <div className="text-xs font-mono text-emerald-600 dark:text-emerald-400">
+                {nativeShortsMsg}
+              </div>
+            )}
+
+            {nativeShortsPlan.length === 0 ? (
+              <div className="p-6 text-center text-xs text-muted border border-dashed border-line dark:border-graphite-line rounded-lg">
+                {lang === "vi"
+                  ? "Chưa có bộ prompt Short 9:16 nào. Bấm 'Đề xuất & Xuất Prompt 9:16' ở trên để AI tự chia 1–3 Short độc lập kèm 2 Thumbnail dọc."
+                  : "No native 9:16 Short plans yet. Click 'Plan & Export 9:16 Prompts' above."}
+              </div>
+            ) : (
+              <div className="space-y-3">
+                {nativeShortsPlan.map((s: any) => (
+                  <div
+                    key={s.slot}
+                    className="p-3.5 rounded-lg border border-line dark:border-graphite-line bg-paper dark:bg-graphite space-y-3"
+                  >
+                    <div className="flex flex-wrap items-start justify-between gap-2">
+                      <div className="min-w-0 flex-1 space-y-0.5">
+                        <div className="text-xs font-semibold text-ink dark:text-stone-100">
+                          Short #{s.slot}: {s.short_title} ({s.duration_sec}s · {s.beat_count} ảnh + 2 thumb)
+                        </div>
+                        <div className="font-mono text-[11px] text-muted break-all">
+                          Prompt: {s.prompts_filename} · Folder Downloads: {s.downloads_folder}
+                        </div>
+                        {s.uploaded?.video_id && (
+                          <div className="text-[11px] text-emerald-600 dark:text-emerald-400 flex items-center gap-2 pt-0.5">
+                            <span>
+                              ✓ Đã đăng YouTube ({s.uploaded.video_id})
+                              {s.uploaded.publish_at ? ` · Hẹn: ${s.uploaded.publish_at}` : ""}
+                            </span>
+                            <a
+                              href={`https://studio.youtube.com/video/${s.uploaded.video_id}/edit`}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="underline font-medium"
+                            >
+                              Mở YouTube Studio
+                            </a>
+                          </div>
+                        )}
+                      </div>
+                      <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => api.openNativeShortPrompt(slug, s.slot).catch(() => {})}
+                          className="px-2.5 py-1 rounded border border-line dark:border-graphite-line text-[11px] hover:bg-stone-100 dark:hover:bg-stone-800"
+                        >
+                          Mở Prompt
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            navigator.clipboard.writeText(s.downloads_folder);
+                            setCopiedShortFolder(s.slot);
+                            setTimeout(() => setCopiedShortFolder(null), 1500);
+                          }}
+                          className="px-2.5 py-1 rounded border border-line dark:border-graphite-line text-[11px] hover:bg-stone-100 dark:hover:bg-stone-800"
+                        >
+                          {copiedShortFolder === s.slot ? "Đã Copy!" : "Copy Folder"}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (activeShortSeoSlot === s.slot) {
+                              setActiveShortSeoSlot(null);
+                              return;
+                            }
+                            setShortSeoDrafts((prev) => ({
+                              ...prev,
+                              [s.slot]: prev[s.slot] || {
+                                title: s.short_title || "",
+                                desc: s.short_description || "",
+                                tags: Array.isArray(s.tags) ? s.tags.join(", ") : "",
+                                comment: s.pinned_comment || "",
+                                publishAt: s.suggested_publish_at || "",
+                                thumb: (s.thumbnails && s.thumbnails[0]) || "",
+                              },
+                            }));
+                            setActiveShortSeoSlot(s.slot);
+                          }}
+                          className="px-2.5 py-1 rounded border border-amber-500/50 text-amber-600 dark:text-amber-400 text-[11px] hover:bg-amber-500/10"
+                        >
+                          {activeShortSeoSlot === s.slot ? "Đóng SEO" : "SEO & Đăng"}
+                        </button>
+                        <button
+                          type="button"
+                          disabled={nativeShortsBusy}
+                          onClick={async () => {
+                            setNativeShortsBusy(true);
+                            setNativeShortsMsg("");
+                            try {
+                              await api.buildNativeShort(slug, s.slot, s.downloads_folder);
+                              setNativeShortsMsg(`Đã dựng xong Short #${s.slot} Full-Screen 9:16!`);
+                              const p = await api.getNativeShortsPlan(slug);
+                              setNativeShortsPlan(p.shorts || []);
+                              onRefresh();
+                            } catch (e: any) {
+                              setNativeShortsMsg(e?.message || `Build Short #${s.slot} failed`);
+                            } finally {
+                              setNativeShortsBusy(false);
+                            }
+                          }}
+                          className="px-3 py-1 rounded bg-emerald-600 text-white text-[11px] font-medium hover:bg-emerald-700 disabled:opacity-50"
+                        >
+                          Dựng #{s.slot} (9:16)
+                        </button>
+                      </div>
+                    </div>
+
+                    {/* Quick 9:16 Video Preview + Separated Vertical Thumbnails */}
+                    <div className="flex flex-wrap items-start gap-4">
+                      {s.built ? (
+                        <video
+                          controls
+                          src={`/api/projects/${slug}/media/short_0${s.slot}?t=${cacheBust}`}
+                          className="w-40 aspect-[9/16] rounded-md bg-black shrink-0"
+                        />
+                      ) : (
+                        <div className="w-40 aspect-[9/16] rounded-md border border-dashed border-line dark:border-graphite-line flex items-center justify-center text-center p-3 text-[11px] text-muted shrink-0">
+                          Chưa dựng Short #{s.slot}
+                        </div>
+                      )}
+
+                      <div className="flex-1 min-w-[220px] space-y-2">
+                        {Array.isArray(s.thumbnails) && s.thumbnails.length > 0 && (
+                          <div>
+                            <div className="text-[11px] font-medium text-muted mb-1.5">
+                              Thumbnail dọc 9:16 ({s.thumbnails.length} ảnh — click để phóng to):
+                            </div>
+                            <div className="flex flex-wrap gap-2">
+                              {s.thumbnails.map((tn: string) => (
+                                <img
+                                  key={tn}
+                                  src={`/api/projects/${slug}/thumbnails/${encodeURIComponent(tn)}?t=${cacheBust}`}
+                                  alt={tn}
+                                  title={tn}
+                                  onClick={() =>
+                                    setZoomImage(`/api/projects/${slug}/thumbnails/${encodeURIComponent(tn)}?t=${cacheBust}`)
+                                  }
+                                  className="w-20 aspect-[9/16] object-cover rounded border border-line dark:border-graphite-line cursor-zoom-in hover:ring-2 hover:ring-amber-500"
+                                />
+                              ))}
+                            </div>
+                          </div>
+                        )}
+
+                        {activeShortSeoSlot === s.slot && shortSeoDrafts[s.slot] && (
+                          <div className="p-3 rounded border border-amber-500/30 bg-amber-500/5 space-y-2">
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                              <div className="sm:col-span-2">
+                                <label className="text-[10px] text-muted block mb-0.5">
+                                  Tiêu đề SEO Short ({shortSeoDrafts[s.slot].title.length}/62 ký tự)
+                                </label>
+                                <input
+                                  type="text"
+                                  value={shortSeoDrafts[s.slot].title}
+                                  onChange={(e) =>
+                                    setShortSeoDrafts((prev) => ({
+                                      ...prev,
+                                      [s.slot]: { ...prev[s.slot], title: e.target.value },
+                                    }))
+                                  }
+                                  className="w-full px-2 py-1 text-xs rounded border border-line dark:border-graphite-line bg-paper dark:bg-graphite"
+                                />
+                              </div>
+                              <div className="sm:col-span-2">
+                                <label className="text-[10px] text-muted block mb-0.5">Mô tả & Hashtags (0 emoji)</label>
+                                <textarea
+                                  rows={2}
+                                  value={shortSeoDrafts[s.slot].desc}
+                                  onChange={(e) =>
+                                    setShortSeoDrafts((prev) => ({
+                                      ...prev,
+                                      [s.slot]: { ...prev[s.slot], desc: e.target.value },
+                                    }))
+                                  }
+                                  className="w-full px-2 py-1 text-xs rounded border border-line dark:border-graphite-line bg-paper dark:bg-graphite"
+                                />
+                              </div>
+                              <div>
+                                <label className="text-[10px] text-muted block mb-0.5">Từ khoá (Tags)</label>
+                                <input
+                                  type="text"
+                                  value={shortSeoDrafts[s.slot].tags}
+                                  onChange={(e) =>
+                                    setShortSeoDrafts((prev) => ({
+                                      ...prev,
+                                      [s.slot]: { ...prev[s.slot], tags: e.target.value },
+                                    }))
+                                  }
+                                  className="w-full px-2 py-1 text-xs rounded border border-line dark:border-graphite-line bg-paper dark:bg-graphite"
+                                />
+                              </div>
+                              <div>
+                                <label className="text-[10px] text-muted block mb-0.5">Bình luận ghim</label>
+                                <input
+                                  type="text"
+                                  value={shortSeoDrafts[s.slot].comment}
+                                  onChange={(e) =>
+                                    setShortSeoDrafts((prev) => ({
+                                      ...prev,
+                                      [s.slot]: { ...prev[s.slot], comment: e.target.value },
+                                    }))
+                                  }
+                                  className="w-full px-2 py-1 text-xs rounded border border-line dark:border-graphite-line bg-paper dark:bg-graphite"
+                                />
+                              </div>
+                              <div>
+                                <label className="text-[10px] text-muted block mb-0.5">Hẹn giờ đăng (VN +07:00)</label>
+                                <input
+                                  type="datetime-local"
+                                  value={shortSeoDrafts[s.slot].publishAt}
+                                  onChange={(e) =>
+                                    setShortSeoDrafts((prev) => ({
+                                      ...prev,
+                                      [s.slot]: { ...prev[s.slot], publishAt: e.target.value },
+                                    }))
+                                  }
+                                  className="w-full px-2 py-1 text-xs rounded border border-line dark:border-graphite-line bg-paper dark:bg-graphite"
+                                />
+                              </div>
+                              <div>
+                                <label className="text-[10px] text-muted block mb-0.5">Thumbnail 9:16</label>
+                                <select
+                                  value={shortSeoDrafts[s.slot].thumb}
+                                  onChange={(e) =>
+                                    setShortSeoDrafts((prev) => ({
+                                      ...prev,
+                                      [s.slot]: { ...prev[s.slot], thumb: e.target.value },
+                                    }))
+                                  }
+                                  className="w-full px-2 py-1 text-xs rounded border border-line dark:border-graphite-line bg-paper dark:bg-graphite"
+                                >
+                                  <option value="">Tự động</option>
+                                  {(s.thumbnails || []).map((tn: string) => (
+                                    <option key={tn} value={tn}>
+                                      {tn}
+                                    </option>
+                                  ))}
+                                </select>
+                              </div>
+                            </div>
+                            <div className="flex justify-end">
+                              <button
+                                type="button"
+                                disabled={!s.built || uploadingShortSlot === s.slot}
+                                onClick={async () => {
+                                  const d = shortSeoDrafts[s.slot];
+                                  setUploadingShortSlot(s.slot);
+                                  setNativeShortsMsg("");
+                                  try {
+                                    const res = await api.uploadNativeShort(slug, {
+                                      slot: s.slot,
+                                      title: d.title,
+                                      description: d.desc,
+                                      tags: d.tags.split(",").map((x) => x.trim()).filter(Boolean),
+                                      pinned_comment: d.comment,
+                                      publish_at: d.publishAt,
+                                      account_id: ytAccountId || "",
+                                      thumbnail_filename: d.thumb || "",
+                                      localization_preset: ytLocalizationPreset || "global_15",
+                                    });
+                                    setNativeShortsMsg(
+                                      `Đã đăng Short #${s.slot} thành công (${res.upload?.video_id})!`
+                                    );
+                                    const p = await api.getNativeShortsPlan(slug);
+                                    setNativeShortsPlan(p.shorts || []);
+                                  } catch (e: any) {
+                                    setNativeShortsMsg(e?.message || `Upload Short #${s.slot} failed`);
+                                  } finally {
+                                    setUploadingShortSlot(null);
+                                  }
+                                }}
+                                className="px-3 py-1.5 rounded bg-red-600 text-white text-xs font-medium hover:bg-red-700 disabled:opacity-50"
+                              >
+                                {uploadingShortSlot === s.slot
+                                  ? `Đang đăng Short #${s.slot}...`
+                                  : `Đăng YouTube Short #${s.slot}`}
+                              </button>
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Workbench Tabs (Hidden while viewing dedicated Stage 8 Shorts Studio) */}
+        {selectedStep !== "shorts" && (
+        <>
         <div className="flex items-center gap-1 border-b border-line dark:border-graphite-line">
           {[
             { id: "review", label: t.tabReview },
@@ -2414,6 +2803,329 @@ export const ProjectWorkbench: React.FC<Props> = ({
                       captions and a channel CTA banner.
                     </p>
                   )}
+
+                  {/* Native Full-Screen 9:16 Multi-Short (#053 Gold Standard) */}
+                  <div className="pt-2.5 mt-2 border-t border-line dark:border-graphite-line space-y-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="text-[11px] font-semibold text-amber-600 dark:text-amber-400">
+                        {lang === "vi"
+                          ? "Native Full-Screen 9:16 Multi-Short (Chuẩn #053)"
+                          : "Native Full-Screen 9:16 Multi-Short"}
+                      </span>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <select
+                          value={nativeShortsCount}
+                          onChange={(e) => setNativeShortsCount(Number(e.target.value))}
+                          className="px-1.5 py-1 rounded border border-line dark:border-graphite-line bg-paper dark:bg-graphite text-[11px]"
+                        >
+                          <option value={0}>{lang === "vi" ? "Tự động đề xuất" : "Auto Recommend"}</option>
+                          <option value={1}>1 Short</option>
+                          <option value={2}>2 Shorts</option>
+                          <option value={3}>3 Shorts</option>
+                        </select>
+                        <button
+                          type="button"
+                          disabled={nativeShortsBusy}
+                          onClick={async () => {
+                            setNativeShortsBusy(true);
+                            setNativeShortsMsg("");
+                            try {
+                              const res = await api.exportNativeShortPrompts(slug, nativeShortsCount);
+                              setNativeShortsPlan(res.shorts || []);
+                              setNativeShortsRecReason(res.recommended_reason || "");
+                              setNativeShortsMsg(
+                                lang === "vi"
+                                  ? `Đã đề xuất & xuất ${res.short_count} bộ prompt dọc 9:16 trong src/`
+                                  : `Exported ${res.short_count} vertical 9:16 prompt packs in src/`
+                              );
+                            } catch (e: any) {
+                              setNativeShortsMsg(e?.message || "Export failed");
+                            } finally {
+                              setNativeShortsBusy(false);
+                            }
+                          }}
+                          className="px-2.5 py-1 rounded border border-amber-500/50 bg-amber-500/10 text-amber-700 dark:text-amber-300 text-[11px] font-medium hover:bg-amber-500/20 disabled:opacity-50"
+                        >
+                          {nativeShortsBusy
+                            ? "..."
+                            : lang === "vi"
+                            ? "Đề xuất & Xuất Prompt 9:16"
+                            : "Plan & Export 9:16 Prompts"}
+                        </button>
+                      </div>
+                    </div>
+                    {nativeShortsRecReason && (
+                      <div className="text-[11px] text-amber-700 dark:text-amber-300/90">
+                        {nativeShortsRecReason}
+                      </div>
+                    )}
+                    {nativeShortsMsg && (
+                      <div className="text-[11px] font-mono text-emerald-600 dark:text-emerald-400">
+                        {nativeShortsMsg}
+                      </div>
+                    )}
+                    {nativeShortsPlan.length > 0 && (
+                      <div className="space-y-2">
+                        {nativeShortsPlan.map((s: any) => (
+                          <div
+                            key={s.slot}
+                            className="p-2.5 rounded border border-line dark:border-graphite-line bg-paper dark:bg-graphite text-[11px] space-y-1.5"
+                          >
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <div className="min-w-0 flex-1">
+                                <div className="font-semibold text-ink dark:text-stone-100 truncate">
+                                  Short #{s.slot}: {s.short_title} ({s.duration_sec}s · {s.beat_count} ảnh 9:16)
+                                </div>
+                                <div className="font-mono text-[10px] text-muted truncate">
+                                  Prompt: {s.prompts_filename} · Folder: {s.downloads_folder}
+                                </div>
+                              </div>
+                              <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                                <button
+                                  type="button"
+                                  onClick={() => api.openNativeShortPrompt(slug, s.slot).catch(() => {})}
+                                  className="px-2 py-1 rounded border border-line dark:border-graphite-line text-[10px] hover:bg-stone-100 dark:hover:bg-stone-800"
+                                >
+                                  {lang === "vi" ? "Mở Prompt" : "Open Prompt"}
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    navigator.clipboard.writeText(s.downloads_folder);
+                                    setCopiedShortFolder(s.slot);
+                                    setTimeout(() => setCopiedShortFolder(null), 1500);
+                                  }}
+                                  className="px-2 py-1 rounded border border-line dark:border-graphite-line text-[10px] hover:bg-stone-100 dark:hover:bg-stone-800"
+                                >
+                                  {copiedShortFolder === s.slot
+                                    ? "Copied!"
+                                    : lang === "vi"
+                                    ? "Copy Folder"
+                                    : "Copy Folder"}
+                                </button>
+                                {s.built && (
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      setActiveShortPreviewSlot(activeShortPreviewSlot === s.slot ? null : s.slot)
+                                    }
+                                    className="px-2 py-1 rounded border border-sky-500/50 text-sky-600 dark:text-sky-400 text-[10px] hover:bg-sky-500/10"
+                                  >
+                                    {activeShortPreviewSlot === s.slot ? "Ẩn" : "Xem"}
+                                  </button>
+                                )}
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    if (activeShortSeoSlot === s.slot) {
+                                      setActiveShortSeoSlot(null);
+                                      return;
+                                    }
+                                    setShortSeoDrafts((prev) => ({
+                                      ...prev,
+                                      [s.slot]: prev[s.slot] || {
+                                        title: s.short_title || "",
+                                        desc: s.short_description || "",
+                                        tags: Array.isArray(s.tags) ? s.tags.join(", ") : "",
+                                        comment: s.pinned_comment || "",
+                                        publishAt: s.suggested_publish_at || "",
+                                        thumb: (s.thumbnails && s.thumbnails[0]) || "",
+                                      },
+                                    }));
+                                    setActiveShortSeoSlot(s.slot);
+                                  }}
+                                  className="px-2 py-1 rounded border border-amber-500/50 text-amber-600 dark:text-amber-400 text-[10px] hover:bg-amber-500/10"
+                                >
+                                  {activeShortSeoSlot === s.slot ? "Đóng SEO" : "SEO & Đăng"}
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={nativeShortsBusy}
+                                  onClick={async () => {
+                                    setNativeShortsBusy(true);
+                                    setNativeShortsMsg("");
+                                    try {
+                                      await api.buildNativeShort(slug, s.slot, s.downloads_folder);
+                                      setNativeShortsMsg(`Đã dựng xong Short #${s.slot} Full-Screen 9:16!`);
+                                      const p = await api.getNativeShortsPlan(slug);
+                                      setNativeShortsPlan(p.shorts || []);
+                                      onRefresh();
+                                    } catch (e: any) {
+                                      setNativeShortsMsg(e?.message || `Build Short #${s.slot} failed`);
+                                    } finally {
+                                      setNativeShortsBusy(false);
+                                    }
+                                  }}
+                                  className="px-2.5 py-1 rounded bg-emerald-600 text-white text-[10px] font-medium hover:bg-emerald-700 disabled:opacity-50"
+                                >
+                                  {lang === "vi" ? `Dựng #${s.slot} (9:16)` : `Build #${s.slot}`}
+                                </button>
+                              </div>
+                            </div>
+                            {s.uploaded?.video_id && (
+                              <div className="text-[10px] text-emerald-600 dark:text-emerald-400 flex items-center gap-2">
+                                <span>
+                                  ✓ Đã đăng YouTube ({s.uploaded.video_id})
+                                  {s.uploaded.publish_at ? ` · Hẹn: ${s.uploaded.publish_at}` : ""}
+                                </span>
+                                <a
+                                  href={`https://studio.youtube.com/video/${s.uploaded.video_id}/edit`}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                  className="underline font-medium"
+                                >
+                                  Mở Studio
+                                </a>
+                              </div>
+                            )}
+                            {activeShortSeoSlot === s.slot && shortSeoDrafts[s.slot] && (
+                              <div className="mt-1.5 p-2.5 rounded border border-amber-500/30 bg-amber-500/5 space-y-2">
+                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                                  <div className="sm:col-span-2">
+                                    <label className="text-[10px] text-muted block mb-0.5">
+                                      Tiêu đề SEO Short ({shortSeoDrafts[s.slot].title.length}/62 ký tự)
+                                    </label>
+                                    <input
+                                      type="text"
+                                      value={shortSeoDrafts[s.slot].title}
+                                      onChange={(e) =>
+                                        setShortSeoDrafts((prev) => ({
+                                          ...prev,
+                                          [s.slot]: { ...prev[s.slot], title: e.target.value },
+                                        }))
+                                      }
+                                      className="w-full px-2 py-1 text-xs rounded border border-line dark:border-graphite-line bg-paper dark:bg-graphite"
+                                    />
+                                  </div>
+                                  <div className="sm:col-span-2">
+                                    <label className="text-[10px] text-muted block mb-0.5">Mô tả & Hashtags (0 emoji)</label>
+                                    <textarea
+                                      rows={2}
+                                      value={shortSeoDrafts[s.slot].desc}
+                                      onChange={(e) =>
+                                        setShortSeoDrafts((prev) => ({
+                                          ...prev,
+                                          [s.slot]: { ...prev[s.slot], desc: e.target.value },
+                                        }))
+                                      }
+                                      className="w-full px-2 py-1 text-xs rounded border border-line dark:border-graphite-line bg-paper dark:bg-graphite"
+                                    />
+                                  </div>
+                                  <div>
+                                    <label className="text-[10px] text-muted block mb-0.5">Từ khoá (Tags, cách nhau dấu phẩy)</label>
+                                    <input
+                                      type="text"
+                                      value={shortSeoDrafts[s.slot].tags}
+                                      onChange={(e) =>
+                                        setShortSeoDrafts((prev) => ({
+                                          ...prev,
+                                          [s.slot]: { ...prev[s.slot], tags: e.target.value },
+                                        }))
+                                      }
+                                      className="w-full px-2 py-1 text-xs rounded border border-line dark:border-graphite-line bg-paper dark:bg-graphite"
+                                    />
+                                  </div>
+                                  <div>
+                                    <label className="text-[10px] text-muted block mb-0.5">Bình luận ghim (câu hỏi mở)</label>
+                                    <input
+                                      type="text"
+                                      value={shortSeoDrafts[s.slot].comment}
+                                      onChange={(e) =>
+                                        setShortSeoDrafts((prev) => ({
+                                          ...prev,
+                                          [s.slot]: { ...prev[s.slot], comment: e.target.value },
+                                        }))
+                                      }
+                                      className="w-full px-2 py-1 text-xs rounded border border-line dark:border-graphite-line bg-paper dark:bg-graphite"
+                                    />
+                                  </div>
+                                  <div>
+                                    <label className="text-[10px] text-muted block mb-0.5">Hẹn giờ đăng (Giờ VN +07:00)</label>
+                                    <input
+                                      type="datetime-local"
+                                      value={shortSeoDrafts[s.slot].publishAt}
+                                      onChange={(e) =>
+                                        setShortSeoDrafts((prev) => ({
+                                          ...prev,
+                                          [s.slot]: { ...prev[s.slot], publishAt: e.target.value },
+                                        }))
+                                      }
+                                      className="w-full px-2 py-1 text-xs rounded border border-line dark:border-graphite-line bg-paper dark:bg-graphite"
+                                    />
+                                  </div>
+                                  <div>
+                                    <label className="text-[10px] text-muted block mb-0.5">Thumbnail 9:16</label>
+                                    <select
+                                      value={shortSeoDrafts[s.slot].thumb}
+                                      onChange={(e) =>
+                                        setShortSeoDrafts((prev) => ({
+                                          ...prev,
+                                          [s.slot]: { ...prev[s.slot], thumb: e.target.value },
+                                        }))
+                                      }
+                                      className="w-full px-2 py-1 text-xs rounded border border-line dark:border-graphite-line bg-paper dark:bg-graphite"
+                                    >
+                                      <option value="">Tự động</option>
+                                      {(s.thumbnails || []).map((tn: string) => (
+                                        <option key={tn} value={tn}>
+                                          {tn}
+                                        </option>
+                                      ))}
+                                    </select>
+                                  </div>
+                                </div>
+                                <div className="flex items-center justify-end gap-2">
+                                  <button
+                                    type="button"
+                                    disabled={!s.built || uploadingShortSlot === s.slot}
+                                    onClick={async () => {
+                                      const d = shortSeoDrafts[s.slot];
+                                      setUploadingShortSlot(s.slot);
+                                      setNativeShortsMsg("");
+                                      try {
+                                        const res = await api.uploadNativeShort(slug, {
+                                          slot: s.slot,
+                                          title: d.title,
+                                          description: d.desc,
+                                          tags: d.tags.split(",").map((x) => x.trim()).filter(Boolean),
+                                          pinned_comment: d.comment,
+                                          publish_at: d.publishAt,
+                                          account_id: ytAccountId || "",
+                                          thumbnail_filename: d.thumb || "",
+                                          localization_preset: ytLocalizationPreset || "global_15",
+                                        });
+                                        setNativeShortsMsg(
+                                          `Đã đăng Short #${s.slot} thành công (${res.upload?.video_id})!`
+                                        );
+                                        const p = await api.getNativeShortsPlan(slug);
+                                        setNativeShortsPlan(p.shorts || []);
+                                      } catch (e: any) {
+                                        setNativeShortsMsg(e?.message || `Upload Short #${s.slot} failed`);
+                                      } finally {
+                                        setUploadingShortSlot(null);
+                                      }
+                                    }}
+                                    className="px-3 py-1.5 rounded bg-red-600 text-white text-[11px] font-medium hover:bg-red-700 disabled:opacity-50"
+                                  >
+                                    {uploadingShortSlot === s.slot
+                                      ? `Đang đăng Short #${s.slot}...`
+                                      : `Đăng YouTube Short #${s.slot}`}
+                                  </button>
+                                </div>
+                              </div>
+                            )}
+                            {activeShortPreviewSlot === s.slot && s.built && (
+                              <video
+                                controls
+                                src={`/api/projects/${slug}/media/short_0${s.slot}?t=${cacheBust}`}
+                                className="w-40 aspect-[9/16] rounded bg-black mt-1"
+                              />
+                            )}
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
                 </div>
               </div>
 
@@ -2893,6 +3605,8 @@ export const ProjectWorkbench: React.FC<Props> = ({
               className="w-full p-3.5 rounded-md bg-paper dark:bg-graphite border border-line dark:border-graphite-line text-xs font-mono leading-relaxed text-ink dark:text-stone-200 focus:outline-none focus:ring-2 focus:ring-ink/20"
             />
           </div>
+        )}
+        </>
         )}
       </div>
 

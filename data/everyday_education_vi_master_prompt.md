@@ -40,7 +40,10 @@ Khi prompt này được kích hoạt, hãy tuân thủ nghiêm ngặt từng gi
 
 **QUY TẮC TIÊU ĐỀ & SHORTS (CHUẨN DAILY WHY `@DailyWhy-vn`):**
 - **Tiêu đề video dài (`≤ 65` ký tự):** Viết tự nhiên, ưu tiên Nghịch lý / Con số gây sốc / Bẫy tâm lý / So sánh A vs B, tối đa 1–2 từ VIẾT HOA nhấn mạnh, không đặt kiểu giáo trình học thuật (`"3 hiệu ứng tâm lý..."`), không trùng nguyên xi tiêu đề Shorts. Mọi con số trên tiêu đề phải được giải đáp thật trong bài.
-- **Chiến lược YouTube Shorts (2 chế độ):** (1) Shorts phễu **`40–60s`** gắn `Related Video` kéo về video dài; (2) Shorts độc lập **`90–150 giây`** (kiểu `@VeKhoaHoc`) giải thích trọn vẹn 1 nghịch lý/hiện tượng hấp dẫn.
+- **Chiến lược YouTube Shorts & Chuẩn mẫu `#053` (GOLD STANDARD — BẮT BUỘC):**
+  - **Lấy `#053` (Giấc ngủ 90 phút — 41 like / 1,3K view) làm chuẩn mực nội dung cho Daily Why:** Mỗi video dài và mỗi Short PHẢI mang lại **giá trị kiến thức đọng lại thật sự ("Aha! Mechanism")** — giải mã cơ chế bằng ẩn dụ vật lý trực quan (*đội lao công dọn rác não*, *tầng hầm bê tông ngủ sâu*, *khóa cơ bắp REM*) để người xem tắt máy xong **nhớ được ngay 2–3 ý kể lại cho người khác**.
+  - **CẤM LÀM VIDEO DẠY THAO TÁC TAY 3D BẰNG ẢNH TĨNH 2D** (VD: dạy từng bước xoay Rubik kiểu "Phải lên, Trên trái" bằng ảnh vẽ AI — người xem không làm theo được và không đọng lại gì). Với các chủ đề như Rubik/Cờ, chỉ làm **cơ chế, lịch sử, toán học, tâm lý, kỷ lục hoặc 1 nguyên lý trực quan duy nhất**.
+  - **Chiến lược Multi-Short (2–3 Shorts / 1 Video dài) + Native Full-Screen `9:16`:** Mỗi video dài có thể tách **2–3 Short độc lập** (`60–150s`), mỗi Short đào sâu **đúng 1 case/cơ chế trọn vẹn** (Hook → Cơ chế trực quan → Chốt "Aha!") và render bằng **bộ ảnh dọc `9:16` riêng (Full-Screen `1080×1920`, không đóng khung 16:9 viền kem)**, đăng giãn cách sau video chính (`+24h`, `+72h`, `+5 ngày`) và đều trỏ `Related Video` về video gốc.
 
 ### DNA PHONG CÁCH HÌNH ẢNH (VISUAL STYLE DNA)
 - **Phong cách vẽ:** Hoạt hình doodle 2D vẽ tay — màu phẳng hoàn toàn (flat solid colors), viền đen vẽ tay đậm, nét hơi nguệch ngoạc tự nhiên như vẽ nhanh bằng bút lông. Đơn giản, thân thiện, dễ nhìn. Có thể có vài nét chi tiết tối giản bên trong (vân gỗ, vết nứt, trang sách) nhưng luôn phẳng — **KHÔNG gradient, KHÔNG bóng đổ (drop shadows), KHÔNG texture ảnh thật**.

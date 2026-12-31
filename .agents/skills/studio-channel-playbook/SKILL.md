@@ -34,9 +34,13 @@ description: >-
    - Daily Why 4 angles: `#01` `@VeKhoaHoc` pure white `#FFFFFF` bold black/red; `#02` editorial white with faint formulas; `#03` `@animvn` pure black `#0B0D12` Before→After; `#04` Daily Why mascot extreme reaction.
 6. **Metadata Hygiene:** **0 emojis** in `description`, chapters, and `pinned_comment`; `pinned_comment` = 1 open-ended question (`?`, `<= 16` words); `hashtags` = 5–8 single-token `#tags` with zero spaces; sync real **Chapters** from `out/output.srt` after build.
 
-## 3. Shorts Strategy (`@VeKhoaHoc` Model vs Level-0 Trap)
+## 3. Shorts Strategy (`#053` Gold Standard · Native 9:16 Multi-Short ONLY)
+- **HARD RULE — NO MORE 16:9 CROPPED/LETTERBOXED SHORTS:** **NEVER** generate or upload Shorts cropped from the 16:9 main video with cream top/bottom bars. **EVERY Short MUST be Native Full-Screen `9:16` (`1080×1920`)** rendered from dedicated vertical `9:16` images/clips (`src/short_0X_images/`).
+- **Gold Standard Reference (`#053` `nNo3EpjCL54` — Sleep 90-Minute Cycle):** Every Daily Why video/Short MUST deliver **concrete, memorable "Aha!" mechanisms** with vivid physical metaphors (NOT hollow image slideshows, and **NEVER 3D hand-twist tutorials** like step-by-step Rubik moves with static 2D AI images).
 - **NEVER** upload random 30–50s off-niche Shorts on a new Level-0 channel (destroys long-form audience targeting).
-- **Daily Why (`full_3m`):** Upload **2–3 min self-contained Shorts** locked 100% to the same Topic Cluster (Rubik/Chess), published **24–48h AFTER** the main long-form video, with **`Related Video`** linked + **`Global 15`** enabled.
+- **Multi-Short Funnel (2–3 Shorts per Long Video) + Native Full-Screen `9:16`:**
+  - Extract **2–3 distinct self-contained "Aha!" cases** (`60–150s` each) from 1 long video (exported via `POST /api/projects/{slug}/shorts/export-native-prompts` → `src/short_01_prompts_*.txt`, `short_02_prompts_*.txt`, ...).
+  - Generate dedicated **vertical `9:16` full-bleed images** (~20–30 per Short) and render via `POST /api/projects/{slug}/shorts/build-native` (**100% full-screen `1080×1920`**, zero cream letterbox bars!), published spaced out (`+24h`, `+72h`, `+5d`) after the main long-form video, all pointing `Related Video` back to the main video + **`Global 15`** enabled.
 - **US Channels:** 45–55s climax funnel Shorts published 48h after main video with `Related Video` linked.
 - **Shorts 9:16 Thumbnail Gotcha (CRITICAL):** YouTube Data API v3 `thumbnails.set` only updates the legacy 16:9 slot and **does NOT update the 9:16 Shorts cover** in YouTube Studio. After uploading any Short via API, ALWAYS attach `out/short_thumbnail_*.png` via YouTube Studio (`studio.youtube.com/video/<id>/edit` → `Hình thu nhỏ` `#file-loader` → `Lưu`, e.g. via `browsermcp`).
 
@@ -49,3 +53,9 @@ description: >-
   - **DE:** `00:00 – 01:00` đêm VN (or `18:30` VN = German lunch)
   - **ES / LATAM:** `20:00 – 22:00` VN | **BR:** `04:30` sáng VN
 - Select **`Global 15`** (includes `en, es, pt, fr, de, it, vi, id, th, ko, ja, hi, ar, tr, fil`) in the Upload panel + enable **Auto-Dubbing** in YouTube Studio.
+
+## 7. Native Full-Screen 9:16 Multi-Short Standard (Permanent Rule)
+- **NO MORE 16:9 Cropped/Letterboxed Shorts:** Stage 7 strictly builds the 16:9 main video (`output.mp4`). Stage 8 (`shorts`) NEVER crops/letterboxes 16:9 frames onto beige bars — every Short is built **100% Native Full-Screen `1080×1920` (`9:16`)** from dedicated vertical Flow images.
+- **1–3 Independent Shorts per Video (`#053` Gold Standard):** Each Short isolates **1 concrete mechanism / memorable "Aha!" case** (`< 4m → 1 Short`, `4–8m → 2 Shorts`, `>= 8m → 3 Shorts`), staggered at `18:30 VN` (`+1d / +3d / +5d` after main video, zero overlapping days).
+- **Bundled `+2` Vertical Thumbnails:** Every Native Short prompt pack (`src/short_XX_prompts_<slug>.txt`) automatically appends `[THUMB01]` & `[THUMB02]` (`9:16`) at the end. Download slides + thumbnails into the same `Downloads/<slug>-short-0X/` folder — `build_native_vertical_short()` auto-cleans watermarks and separates `[THUMBxx]` into `out/short_XX_thumb_01.png..`.
+- **YouTube Shorts Cover Upload:** Always set the vertical `9:16` cover in YouTube Studio (`#file-loader` on `studio.youtube.com/video/<id>/edit`) because Data API v3 `thumbnails.set` does not reliably update Shorts covers.

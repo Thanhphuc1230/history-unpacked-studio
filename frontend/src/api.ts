@@ -506,6 +506,61 @@ export const api = {
       `/api/projects/${encodeURIComponent(slug)}/export-hook-video-prompts`,
       { method: "POST" }
     ),
+  getNativeShortsPlan: (slug: string) =>
+    req<{
+      slug: string;
+      short_count: number;
+      recommended_count?: number;
+      recommended_reason?: string;
+      shorts: {
+        slot: number;
+        start_sec: number;
+        end_sec: number;
+        duration_sec: number;
+        angle: string;
+        headline: string;
+        short_title: string;
+        beat_count: number;
+        prompts_filename: string;
+        downloads_folder: string;
+        built?: boolean;
+        image_count?: number;
+      }[];
+    }>(`/api/projects/${encodeURIComponent(slug)}/shorts/plan`),
+  exportNativeShortPrompts: (slug: string, count = 0) =>
+    req<{ ok: boolean; short_count: number; recommended_count?: number; recommended_reason?: string; shorts: any[] }>(
+      `/api/projects/${encodeURIComponent(slug)}/shorts/export-native-prompts?count=${count}`,
+      { method: "POST" }
+    ),
+  openNativeShortPrompt: (slug: string, slot = 1) =>
+    req<{ ok: boolean; opened: string }>(
+      `/api/projects/${encodeURIComponent(slug)}/shorts/open-prompt?slot=${slot}`,
+      { method: "POST" }
+    ),
+  buildNativeShort: (slug: string, slot = 1, downloads_folder = "") =>
+    req<{ ok: boolean; slot: number; result: any }>(
+      `/api/projects/${encodeURIComponent(slug)}/shorts/build-native?slot=${slot}&downloads_folder=${encodeURIComponent(downloads_folder)}`,
+      { method: "POST" }
+    ),
+  uploadNativeShort: (
+    slug: string,
+    payload: {
+      slot: number;
+      title: string;
+      description: string;
+      tags: string[];
+      pinned_comment?: string;
+      publish_at?: string;
+      privacy_status?: string;
+      account_id?: string;
+      thumbnail_filename?: string;
+      localization_preset?: string;
+    }
+  ) =>
+    req<{ ok: boolean; slot: number; upload: any }>(
+      `/api/projects/${encodeURIComponent(slug)}/shorts/upload-native`,
+      { method: "POST", body: JSON.stringify(payload) }
+    ),
   previewVoice: async (payload: {
     text: string;
     tts_engine?: string;

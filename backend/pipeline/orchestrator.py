@@ -144,7 +144,17 @@ class PipelineOrchestrator:
             if DEFAULT_MASTER_PROMPT_PATH.exists()
             else ""
         )
-        title = slug.replace("_", " ").title()
+        title = ""
+        ym_file = out / "youtube_metadata.json"
+        if ym_file.exists():
+            try:
+                ym_data = json.loads(ym_file.read_text(encoding="utf-8"))
+                title = str(ym_data.get("recommended_title") or "").strip()
+            except Exception:
+                pass
+        if not title:
+            clean_slug = re.sub(r"^\d+[-_]+", "", slug)
+            title = clean_slug.replace("_", " ").replace("-", " ").strip().title() or slug
         state = ProjectState(
             slug=slug,
             title=title,
@@ -848,10 +858,30 @@ class PipelineOrchestrator:
                 st.status = StepStatus.PASSED
 
             elif step_id == "shorts":
-                res = generate_promo_short(pdir, state.title, settings, log=log_fn, on_progress=prog_fn)
-                st.metrics = res
-                st.message = f"9:16 Promo Short ({res['start_sec']}s–{res['end_sec']}s)"
-                st.status = StepStatus.PASSED
+                from backend.pipeline.step_shorts import build_native_vertical_short, export_native_short_prompts
+
+                short1_imgs = pdir / "src" / "short_01_images"
+                has_native_imgs = short1_imgs.is_dir() and any(
+                    f.is_file() and f.suffix.lower() in {".png", ".jpg", ".jpeg", ".webp", ".mp4", ".mov", ".webm"}
+                    for f in short1_imgs.iterdir()
+                )
+                if has_native_imgs:
+                    res = build_native_vertical_short(
+                        pdir, state.slug, settings, slot=1, log=log_fn, on_progress=prog_fn
+                    )
+                    st.metrics = res
+                    st.message = f"Native 9:16 Full-Screen Short #1 ({res.get('duration_sec', 0)}s)"
+                    st.status = StepStatus.PASSED
+                else:
+                    # Hard Rule: NEVER crop/letterbox 16:9 video into Shorts. Export auto-recommended Native 9:16 prompt packs.
+                    plan = export_native_short_prompts(
+                        pdir, state.slug, state.title, settings, short_count=0, log=log_fn
+                    )
+                    st.metrics = plan
+                    st.message = (
+                        f"Đề xuất {plan.get('short_count', 2)} Short 9:16 riêng — đã xuất prompt trong src/"
+                    )
+                    st.status = StepStatus.PASSED
 
             elif step_id == "audit_meta":
                 ff_meta = state.steps["build"].metrics.get("ffprobe")

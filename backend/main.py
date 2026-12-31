@@ -1894,6 +1894,213 @@ def api_export_hook_video_prompts(slug: str) -> dict[str, Any]:
     return {"ok": True, "count": len(hook_lines), "path": str(out_file), "filename": out_file.name}
 
 
+@app.get("/api/projects/{slug}/shorts/plan")
+def api_get_native_shorts_plan(slug: str) -> dict[str, Any]:
+    from datetime import datetime, timedelta, timezone
+
+    pdir = orchestrator.project_dir(slug)
+    out_dir = pdir / "out"
+    plan_path = out_dir / "shorts_plan.json"
+    if not plan_path.exists():
+        return {"slug": slug, "short_count": 0, "shorts": []}
+    plan = json.loads(plan_path.read_text(encoding="utf-8"))
+    up_res_path = out_dir / "youtube_upload_result.json"
+    up_res = json.loads(up_res_path.read_text(encoding="utf-8")) if up_res_path.exists() else {}
+
+    # Compute smart staggered schedule base from main video publish_at (or +2 days 18:30 VN)
+    vn_tz = timezone(timedelta(hours=7))
+    base_dt: datetime | None = None
+    main_pub = str((up_res.get("main") or {}).get("publish_at") or "").strip()
+    if main_pub:
+        try:
+            base_dt = datetime.fromisoformat(main_pub.replace("Z", "+00:00")).astimezone(vn_tz)
+        except Exception:
+            base_dt = None
+    if base_dt is None:
+        now_vn = datetime.now(vn_tz)
+        base_dt = (now_vn + timedelta(days=1)).replace(hour=18, minute=30, second=0, microsecond=0)
+
+    fallback_thumbs = sorted([p.name for p in out_dir.glob("short_thumbnail_*.png")])
+    for s in plan.get("shorts", []):
+        slot = int(s.get("slot") or 1)
+        mp4 = Path(str(s.get("output_mp4") or ""))
+        s["built"] = mp4.is_file()
+        img_d = Path(str(s.get("images_dir") or ""))
+        s["image_count"] = len([f for f in img_d.iterdir() if f.is_file()]) if img_d.is_dir() else 0
+        slot_thumbs = sorted([p.name for p in out_dir.glob(f"short_{slot:02d}_thumb*.png")])
+        if (out_dir / f"short_{slot:02d}_thumbnail.png").is_file() and f"short_{slot:02d}_thumbnail.png" not in slot_thumbs:
+            slot_thumbs.insert(0, f"short_{slot:02d}_thumbnail.png")
+        s["thumbnails"] = slot_thumbs or fallback_thumbs
+        s["uploaded"] = up_res.get(f"short_{slot:02d}") or (up_res.get("short") if slot == 1 else None)
+        offset_days = {1: 1, 2: 3, 3: 5}.get(slot, slot * 2)
+        sug_dt = (base_dt + timedelta(days=offset_days)).replace(hour=18, minute=30, second=0, microsecond=0)
+        s["suggested_publish_at"] = sug_dt.strftime("%Y-%m-%dT%H:%M")
+        if not s.get("tags"):
+            desc = str(s.get("short_description") or "")
+            htags = [h.lstrip("#").strip() for h in re.findall(r"#([A-Za-z0-9_À-ỹ]+)", desc)]
+            s["tags"] = htags or ["shorts", "daily why", "kien thuc"]
+    return plan
+
+
+from pydantic import BaseModel as _PydanticBaseModel, Field as _PydanticField
+
+
+class NativeShortUploadRequest(_PydanticBaseModel):
+    slot: int = 1
+    title: str = ""
+    description: str = ""
+    tags: list[str] = _PydanticField(default_factory=list)
+    pinned_comment: str = ""
+    publish_at: str = ""
+    privacy_status: str = "private"
+    account_id: str = ""
+    thumbnail_filename: str = ""
+    localization_preset: str = "global_15"
+
+
+@app.post("/api/projects/{slug}/shorts/upload-native")
+def api_upload_native_short(slug: str, body: NativeShortUploadRequest) -> dict[str, Any]:
+    """Save SEO edits and upload a Native 9:16 Short (#1..#3) to YouTube with smart schedule & likes hidden."""
+    from datetime import datetime, timedelta, timezone
+    from backend.services.youtube_uploader import generate_youtube_localizations, upload_video_to_youtube
+
+    pdir = orchestrator.project_dir(slug)
+    out_dir = pdir / "out"
+    slot = max(1, min(3, int(body.slot or 1)))
+    video_path = out_dir / f"short_{slot:02d}.mp4"
+    if not video_path.is_file():
+        raise HTTPException(status_code=400, detail=f"Chưa dựng {video_path.name}. Hãy bấm Dựng #{slot} (9:16) trước.")
+
+    plan_path = out_dir / "shorts_plan.json"
+    plan = json.loads(plan_path.read_text(encoding="utf-8")) if plan_path.exists() else {"slug": slug, "shorts": []}
+    seg = next((s for s in plan.get("shorts", []) if int(s.get("slot", 0)) == slot), None)
+
+    eff_title = (body.title or (seg or {}).get("short_title") or f"{slug} #shorts").strip()[:100]
+    eff_desc = (body.description or (seg or {}).get("short_description") or "").strip()[:5000]
+    eff_tags = [t.strip() for t in (body.tags or []) if t.strip()][:25]
+    eff_comment = (body.pinned_comment or (seg or {}).get("pinned_comment") or "").strip()
+
+    # Persist SEO edits back into shorts_plan.json
+    if seg is not None:
+        seg["short_title"] = eff_title
+        seg["short_description"] = eff_desc
+        seg["tags"] = eff_tags
+        seg["pinned_comment"] = eff_comment
+        plan_path.write_text(json.dumps(plan, indent=2, ensure_ascii=False), encoding="utf-8")
+
+    # Convert local YYYY-MM-DDTHH:MM (VN +07:00) to UTC ISO if provided
+    publish_iso: str | None = None
+    if body.publish_at.strip():
+        raw_p = body.publish_at.strip()
+        try:
+            if raw_p.endswith("Z") or "+" in raw_p[10:]:
+                publish_iso = raw_p
+            else:
+                vn_tz = timezone(timedelta(hours=7))
+                dt_local = datetime.fromisoformat(raw_p).replace(tzinfo=vn_tz)
+                publish_iso = dt_local.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+        except Exception:
+            publish_iso = None
+
+    thumb_path: Path | None = None
+    if body.thumbnail_filename and body.thumbnail_filename != "__none__":
+        cand = out_dir / Path(body.thumbnail_filename).name
+        if cand.is_file():
+            thumb_path = cand
+    if thumb_path is None:
+        for pat in (f"short_{slot:02d}_thumbnail.png", f"short_{slot:02d}_thumb_01.png", "short_thumbnail_02.png", "short_thumbnail_01.png"):
+            cand = out_dir / pat
+            if cand.is_file():
+                thumb_path = cand
+                break
+
+    settings = load_settings()
+    st = orchestrator.load_state(slug)
+    src_lang = "vi" if str(getattr(st, "language", "vi") or "vi").lower().startswith("vi") else "en"
+    locs = None
+    if body.localization_preset and body.localization_preset != "none":
+        try:
+            locs = generate_youtube_localizations(
+                eff_title,
+                eff_desc,
+                source_lang=src_lang,
+                preset=body.localization_preset,
+                settings=settings,
+                cache_path=out_dir / f"short_{slot:02d}_localizations.json",
+            ) or None
+        except Exception:
+            locs = None
+
+    try:
+        up = upload_video_to_youtube(
+            video_path=video_path,
+            title=eff_title,
+            description=eff_desc,
+            tags=eff_tags or None,
+            privacy_status="private" if publish_iso else (body.privacy_status or "private"),
+            publish_at_iso=publish_iso,
+            thumbnail_path=thumb_path,
+            category_id="27",
+            account_id=body.account_id or None,
+            default_language=src_lang,
+            public_stats_viewable=False,
+            localizations=locs,
+        )
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    res_path = out_dir / "youtube_upload_result.json"
+    existing = json.loads(res_path.read_text(encoding="utf-8")) if res_path.exists() else {}
+    existing[f"short_{slot:02d}"] = up
+    if slot == 1:
+        existing["short"] = up
+    res_path.write_text(json.dumps(existing, indent=2, ensure_ascii=False), encoding="utf-8")
+    return {"ok": True, "slot": slot, "upload": up}
+
+
+@app.post("/api/projects/{slug}/shorts/export-native-prompts")
+def api_export_native_short_prompts(slug: str, count: int = 0) -> dict[str, Any]:
+    """Plan 1-3 self-contained 'Aha!' Shorts (#053 Gold Standard) and export dedicated 9:16 vertical Flow prompts."""
+    from backend.pipeline.step_shorts import export_native_short_prompts
+
+    try:
+        st = orchestrator.load_state(slug)
+        pdir = orchestrator.project_dir(slug)
+        settings = load_settings()
+        plan = export_native_short_prompts(pdir, slug, st.title, settings, short_count=count)
+        return {"ok": True, **plan}
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@app.post("/api/projects/{slug}/shorts/open-prompt")
+def api_open_native_short_prompt(slug: str, slot: int = 1) -> dict[str, Any]:
+    pdir = orchestrator.project_dir(slug)
+    pfile = pdir / "src" / f"short_{max(1, min(3, slot)):02d}_prompts_{slug}.txt"
+    if not pfile.exists():
+        raise HTTPException(status_code=404, detail=f"Prompt file not found: {pfile.name}")
+    try:
+        os.startfile(str(pfile))
+    except Exception:
+        pass
+    return {"ok": True, "opened": str(pfile)}
+
+
+@app.post("/api/projects/{slug}/shorts/build-native")
+def api_build_native_vertical_short(slug: str, slot: int = 1, downloads_folder: str = "") -> dict[str, Any]:
+    """Build a 100% full-screen 1080x1920 Native 9:16 Short for slot 1..3."""
+    from backend.pipeline.step_shorts import build_native_vertical_short
+
+    try:
+        pdir = orchestrator.project_dir(slug)
+        settings = load_settings()
+        dl_path = (Path.home() / "Downloads" / downloads_folder.strip()) if downloads_folder.strip() else None
+        res = build_native_vertical_short(pdir, slug, settings, slot=slot, downloads_dir=dl_path)
+        return {"ok": True, "slot": slot, "result": res}
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
 @app.get("/api/projects/{slug}/thumbnails/{filename}")
 def api_serve_thumbnail(slug: str, filename: str) -> FileResponse:
     if "/" in filename or "\\" in filename or ".." in filename:
@@ -1912,6 +2119,9 @@ def api_serve_media(slug: str, kind: str) -> FileResponse:
     mapping = {
         "video": pdir / "out" / "output.mp4",
         "short": pdir / "out" / "short_promo.mp4",
+        "short_01": pdir / "out" / "short_01.mp4",
+        "short_02": pdir / "out" / "short_02.mp4",
+        "short_03": pdir / "out" / "short_03.mp4",
         "tiktok": pdir / "out" / "tiktok_full.mp4",
         "srt": pdir / "out" / "output.srt",
         "voice": pdir / "src" / "voice.mp3",

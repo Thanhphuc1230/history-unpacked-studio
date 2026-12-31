@@ -889,3 +889,591 @@ def generate_tiktok_full_video(
         "headline": headline,
         "tiktok_metadata": tt_meta,
     }
+
+
+def _build_native_fullscreen_ass(
+    srt_items: list[tuple[float, float, str]],
+    clip_start: float,
+    clip_end: float,
+    out_ass: Path,
+    *,
+    is_vi: bool = False,
+) -> None:
+    """Build crisp bottom safe-zone ASS captions for full-screen 1080x1920 native 9:16 Shorts."""
+    font = "Arial" if is_vi else "Arial Black"
+    header = f"""[Script Info]
+ScriptType: v4.00+
+PlayResX: 1080
+PlayResY: 1920
+WrapStyle: 2
+ScaledBorderAndShadow: yes
+
+[V4+ Styles]
+Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
+Style: Cap,{font},56,&H00FFFFFF,&H0000FFFF,&H00000000,&H96000000,1,0,0,0,100,100,0,0,1,7,2,2,85,85,430,1
+
+[Events]
+Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
+"""
+    clip_dur = max(1.0, clip_end - clip_start)
+    events: list[str] = []
+    for st, en, txt in srt_items:
+        if en <= clip_start or st >= clip_end:
+            continue
+        rel_st = max(0.0, st - clip_start)
+        rel_en = min(clip_dur, en - clip_start)
+        if rel_en - rel_st < 0.08:
+            continue
+        for c_st, c_en, chunk in _split_short_caption_chunks(rel_st, rel_en, txt, max_words=7, max_chars=34):
+            events.append(
+                f"Dialogue: 0,{_sec_to_ass_ts(c_st)},{_sec_to_ass_ts(c_en)},Cap,,0,0,0,,{_escape_ass(chunk)}"
+            )
+    out_ass.write_text(header + "\n".join(events) + "\n", encoding="utf-8")
+
+
+def _snap_range_to_srt_sentences(
+    srt_items: list[tuple[float, float, str]],
+    start_sec: float,
+    end_sec: float,
+    *,
+    max_dur: float = 174.0,
+) -> tuple[float, float]:
+    """Snap start_sec and end_sec to exact complete-sentence SRT boundaries so Shorts never cut mid-phrase."""
+    if not srt_items:
+        return round(start_sec, 2), round(end_sec, 2)
+
+    # Snap start_sec to the start of the nearest SRT cue (never mid-cue)
+    snapped_start = start_sec
+    if start_sec <= 1.0:
+        snapped_start = 0.0
+    else:
+        best_st = min(srt_items, key=lambda x: abs(x[0] - start_sec))
+        snapped_start = best_st[0]
+
+    # Snap end_sec to the end of a cue ending in sentence punctuation (. ! ? …) near end_sec
+    candidates = [x for x in srt_items if x[1] > snapped_start + 15.0 and x[1] - snapped_start <= max_dur]
+    if not candidates:
+        return round(snapped_start, 2), round(end_sec, 2)
+
+    # Prefer cues ending cleanly in . ! ? within [-12s, +12s] of target end_sec
+    near_clean = [
+        x for x in candidates
+        if abs(x[1] - end_sec) <= 12.0 and x[2].strip().endswith((".", "!", "?", "…"))
+    ]
+    if near_clean:
+        best_en = min(near_clean, key=lambda x: abs(x[1] - end_sec))
+    else:
+        best_en = min(candidates, key=lambda x: abs(x[1] - end_sec))
+    # Never pad past the start of the next cue
+    try:
+        idx_en = srt_items.index(best_en)
+        next_start = srt_items[idx_en + 1][0] if idx_en + 1 < len(srt_items) else best_en[1] + 0.15
+    except ValueError:
+        next_start = best_en[1] + 0.15
+    snapped_end = min(best_en[1], max(best_en[0] + 0.5, next_start - 0.04))
+    return round(snapped_start, 2), round(snapped_end, 2)
+
+
+def _refine_end_to_audio_silence(media_path: Path, target_end: float, search_back: float = 0.65, search_fwd: float = 0.35) -> float:
+    """Snap target_end to the midpoint of the nearest real silence gap in the audio waveform (prevents bleeding next sentence)."""
+    win_start = max(0.0, target_end - search_back)
+    win_dur = search_back + search_fwd
+    try:
+        proc = subprocess.run(
+            [
+                "ffmpeg", "-ss", f"{win_start:.3f}", "-t", f"{win_dur:.3f}",
+                "-i", str(media_path), "-vn",
+                "-af", "silencedetect=n=-35dB:d=0.08",
+                "-f", "null", "-",
+            ],
+            capture_output=True,
+            text=True,
+            timeout=10,
+            stdin=subprocess.DEVNULL,
+        )
+        txt = (proc.stderr or "") + "\n" + (proc.stdout or "")
+        starts = [float(m.group(1)) for m in re.finditer(r"silence_start:\s*([0-9.]+)", txt)]
+        ends = [float(m.group(1)) for m in re.finditer(r"silence_end:\s*([0-9.]+)", txt)]
+        gaps: list[tuple[float, float, float]] = []
+        for s_rel, e_rel in zip(starts, ends):
+            s_abs = win_start + s_rel
+            e_abs = win_start + e_rel
+            dur = e_abs - s_abs
+            if dur >= 0.08:
+                mid = (s_abs + e_abs) / 2.0
+                gaps.append((mid, dur, abs(mid - target_end)))
+        if gaps:
+            # Prefer a clear sentence-break pause (>= 0.14s) before or very close to target_end
+            before_or_near = [g for g in gaps if g[0] <= target_end + 0.12]
+            pool = before_or_near or gaps
+            strong = [g for g in pool if g[1] >= 0.14]
+            chosen = min(strong or pool, key=lambda g: g[2])
+            return round(chosen[0], 2)
+    except Exception:
+        pass
+    return round(target_end, 2)
+
+
+def recommend_short_count(duration_sec: float) -> tuple[int, str]:
+    """Recommend optimal number of Native 9:16 Shorts based on main video duration."""
+    if duration_sec >= 480.0:
+        return 3, "Video dài >= 8 phút — nên tách 3 Short độc lập (mỗi Short 1 cơ chế/case) đăng giãn cách +24h, +72h, +5 ngày."
+    if duration_sec >= 240.0:
+        return 2, "Video 4–8 phút — nên tách 2 Short độc lập (Hook chính + Case bất ngờ nhất) đăng giãn cách +24h và +72h."
+    return 1, "Video < 4 phút — tập trung 1 Short 9:16 trọn vẹn nhất trỏ về video chính."
+
+
+def export_native_short_prompts(
+    project_dir: Path,
+    slug: str,
+    title: str,
+    settings: dict[str, Any],
+    *,
+    short_count: int = 0,
+    log: Callable[[str], None] | None = None,
+) -> dict[str, Any]:
+    """Plan 1-3 self-contained 'Aha!' Shorts (Gold Standard #053) and export dedicated 9:16 vertical prompt packs."""
+    from backend.services.llm_router import LLMRouter
+
+    src_dir = project_dir / "src"
+    out_dir = project_dir / "out"
+    out_dir.mkdir(parents=True, exist_ok=True)
+    srt_path = out_dir / "output.srt"
+    main_video = out_dir / "output.mp4"
+
+    srt_items = _parse_srt(srt_path) if srt_path.exists() else []
+    if not srt_items:
+        raise FileNotFoundError("out/output.srt not found. Run Stage 4 (Align) first.")
+
+    total_dur = _probe_duration(main_video) if main_video.exists() else max(en for _, en, _ in srt_items)
+    rec_count, rec_reason = recommend_short_count(total_dur)
+    short_count = rec_count if int(short_count or 0) <= 0 else max(1, min(3, int(short_count)))
+    sample_text = title + " " + " ".join(txt for _, _, txt in srt_items[:10])
+    is_vi = _is_vietnamese_text(sample_text)
+
+    transcript_lines = "\n".join(
+        f"[{int(st // 60):02d}:{int(st % 60):02d} - {int(en // 60):02d}:{int(en % 60):02d}] {txt}"
+        for st, en, txt in srt_items[:260]
+    )
+
+    # 1. Select 1-3 distinct, non-overlapping 'Aha!' Short segments
+    segments: list[dict[str, Any]] = []
+    try:
+        router = LLMRouter(settings)
+        lang_rule = "Write ALL titles, headlines, descriptions, and pinned_comments in 100% natural Vietnamese." if is_vi else "Write in English."
+        plan_prompt = f"""You are a viral YouTube Shorts strategist following the #053 Gold Standard ('1 Concrete Mechanism — 1 Memorable Aha! Takeaway').
+Split this long video into {short_count} DISTINCT, NON-OVERLAPPING, self-contained YouTube Short segments (each 60–150 seconds, strictly < 175s).
+
+RULES:
+1. Every Short MUST focus on ONE concrete, memorable mechanism, myth-buster, or mind-blowing case viewers can retell after watching (NO hollow filler, NO mid-sentence cuts).
+2. Segment 1 should cover the strongest opening/core paradox; Segment 2 (and 3) should cover a completely different turning point, surprising case, or practical takeaway later in the video.
+3. Short titles <= 62 chars (include #shorts), 0 emojis in description/pinned_comment.
+{lang_rule}
+
+VIDEO TITLE: {title}
+TOTAL DURATION: {total_dur:.1f}s
+TRANSCRIPT:
+{transcript_lines}
+
+Return ONLY valid JSON:
+{{
+  "shorts": [
+    {{
+      "slot": 1,
+      "start_sec": 0.0,
+      "end_sec": 120.0,
+      "angle": "Core mechanism / case summary",
+      "headline": "4-6 word punchy banner",
+      "short_title": "High-CTR Short title #shorts",
+      "short_description": "2 short lines + 6 relevant hashtags (0 emojis)",
+      "pinned_comment": "1 short natural question (<= 14 words, 0 emojis)"
+    }}
+  ]
+}}"""
+        raw, _ = router.generate_json("qa_critic", plan_prompt, temperature=0.35)
+        if isinstance(raw, dict) and isinstance(raw.get("shorts"), list):
+            for s in raw["shorts"][:short_count]:
+                if not isinstance(s, dict):
+                    continue
+                st_s = max(0.0, float(s.get("start_sec", 0.0)))
+                en_s = min(total_dur, float(s.get("end_sec", st_s + 100.0)))
+                if en_s - st_s < 35.0:
+                    en_s = min(total_dur, st_s + 95.0)
+                if en_s - st_s > 174.0:
+                    en_s = st_s + 170.0
+                st_s, en_s = _snap_range_to_srt_sentences(srt_items, st_s, en_s)
+                segments.append({
+                    "start_sec": round(st_s, 1),
+                    "end_sec": round(en_s, 1),
+                    "angle": str(s.get("angle") or "").strip(),
+                    "headline": _word_safe_headline(str(s.get("headline") or title), 44),
+                    "short_title": str(s.get("short_title") or f"{_word_safe_headline(title, 54)} #shorts").strip(),
+                    "short_description": str(s.get("short_description") or "").strip(),
+                    "pinned_comment": str(s.get("pinned_comment") or ("Bản đầy đủ mình gắn ở video liên quan bên dưới nha." if is_vi else "Full video is linked below.")).strip(),
+                })
+    except Exception as exc:
+        if log:
+            log(f"[Native 9:16 Shorts] LLM planner fallback: {exc}")
+
+    # Deterministic fallback if LLM returned fewer than short_count
+    if len(segments) < short_count:
+        chunk_len = min(145.0, max(65.0, total_dur / max(1, short_count)))
+        for idx in range(len(segments), short_count):
+            st_s = round(min(max(0.0, total_dur - 50.0), idx * chunk_len), 1)
+            en_s = round(min(total_dur, st_s + chunk_len), 1)
+            segments.append({
+                "start_sec": st_s,
+                "end_sec": en_s,
+                "angle": f"Case {idx + 1}",
+                "headline": _word_safe_headline(title, 44),
+                "short_title": f"{_word_safe_headline(title, 50)} (Phần {idx + 1}) #shorts" if is_vi else f"{_word_safe_headline(title, 50)} (Part {idx + 1}) #shorts",
+                "short_description": f"Xem bản đầy đủ tại video liên quan bên dưới: {title}\n\n#shorts #DailyWhy #khoahoc #kienthuc" if is_vi else f"Watch the full episode linked below: {title}\n\n#shorts #explained",
+                "pinned_comment": "Bản đầy đủ mình gắn ở video liên quan bên dưới nha." if is_vi else "Full video is linked right below.",
+            })
+
+    # 2. For each segment, sample ~20-32 visual beats (every ~4.5s) and write 9:16 full-screen prompts
+    plan_entries: list[dict[str, Any]] = []
+    router_opt = LLMRouter(settings)
+    for slot_idx, seg in enumerate(segments, 1):
+        st_s, en_s = seg["start_sec"], seg["end_sec"]
+        seg_beats = [(st, en, txt) for st, en, txt in srt_items if en > st_s and st < en_s]
+        # Group beats into ~4.5s visual slides (~20-32 slides per 2-min Short)
+        grouped: list[tuple[float, str]] = []
+        cur_start: float | None = None
+        cur_texts: list[str] = []
+        for st, en, txt in seg_beats:
+            rel_st = max(0.0, st - st_s)
+            if cur_start is None:
+                cur_start = rel_st
+                cur_texts = [txt]
+            elif rel_st - cur_start >= 4.3:
+                grouped.append((cur_start, " ".join(cur_texts)))
+                cur_start = rel_st
+                cur_texts = [txt]
+            else:
+                cur_texts.append(txt)
+        if cur_start is not None and cur_texts:
+            grouped.append((cur_start, " ".join(cur_texts)))
+
+        beat_spec = "\n".join(
+            f"[{int(t // 60):02d}:{int(t % 60):02d}] {txt[:140]}" for t, txt in grouped
+        )
+        prompts_out: list[str] = []
+        try:
+            p_prompt = f"""Generate EXACTLY {len(grouped)} vertical 9:16 FULL-SCREEN 2D hand-drawn doodle image prompts (one per line, preserving each exact [MM:SS] timestamp).
+
+VISUAL DNA (STRICT):
+- Hand-drawn 2D doodle cartoon animation, flat solid colors, bold black hand-drawn outlines, slightly wobbly imperfect marker lines, VERTICAL 9:16 FULL-SCREEN composition (1080x1920, fill the ENTIRE vertical frame top-to-bottom — NO horizontal letterbox, NO empty bars).
+- Keep bottom 22% clean for Shorts captions; place bold short Vietnamese ALL-CAPS label (1-4 words, accurate diacritics) in upper third ONLY when it clarifies a key mechanism.
+- Use vivid physical metaphors & close-up diagrams so viewers immediately grasp the mechanism (Gold Standard #053).
+- When the host appears, use: minimalist whiteboard stick-figure doodle with circular chalk-white (#FFFFFF) head, spiky bright red hair, oversized round black-rimmed glasses, plain white t-shirt, thin black ink stick limbs. Keep 40% of frames host-free (diagrams/objects/cutaways).
+- End every line with: vertical 9:16 full-screen portrait, flat solid colors, no gradients, no drop shadows, no 3D render, no English text.
+
+BEATS ({len(grouped)}):
+{beat_spec}
+
+Return ONLY the {len(grouped)} prompt lines starting with [MM:SS]."""
+            raw_txt, _ = router_opt.generate_text("script_writer", p_prompt, temperature=0.55)
+            for line in str(raw_txt or "").splitlines():
+                s = line.strip()
+                if re.match(r"^\[\d{2}:\d{2}\]", s):
+                    prompts_out.append(s)
+        except Exception as exc:
+            if log:
+                log(f"[Native 9:16 Shorts] Slot {slot_idx} prompt fallback: {exc}")
+
+        # Ensure exact count match with deterministic fallback
+        if len(prompts_out) != len(grouped):
+            prompts_out = [
+                f"[{int(t // 60):02d}:{int(t % 60):02d}] Hand-drawn 2D doodle cartoon animation, vertical 9:16 full-screen portrait illustration, flat solid colors, bold black hand-drawn outlines, expressive visual diagram illustrating: {txt[:110]}, minimalist whiteboard stick-figure doodle with circular chalk-white head, spiky bright red hair, round black-rimmed glasses, plain white t-shirt, clean lower safe zone for captions, vertical 9:16 full-screen portrait, no gradients, no drop shadows, no 3D render, no English text."
+                for t, txt in grouped
+            ]
+
+        # Always append 2 dedicated 9:16 vertical Thumbnail prompts ([THUMB01] & [THUMB02]) to every Short pack
+        raw_hl = str(seg.get("headline") or seg.get("short_title") or title).replace("#shorts", "").strip()
+        # Keep short punchy 2-5 whole words (never slice mid-word!)
+        hl_words = raw_hl.split()
+        thumb_headline = " ".join(hl_words[:5]).rstrip(":,-").upper()
+        thumb_angle = str(seg.get("angle") or seg.get("short_title") or title).strip()[:160]
+        if is_vi:
+            thumb_prompts = [
+                f"[THUMB01] Vertical 9:16 YouTube Shorts thumbnail, ultra-high CTR, crisp hand-drawn 2D comic doodle illustration with bold black ink outlines on a bright clean white background. TOP 42% OF FRAME (generous top margin, massive bold stacked Vietnamese typography, crisp black outline): huge pitch-black & fiery crimson-red condensed letters displaying \"{thumb_headline}\". BOTTOM 58% OF FRAME: dramatic, instantly readable visual payoff illustrating {thumb_angle}, expressive cartoon stickman with round glasses and spiky red hair reacting in shock, bold comic speed lines, vibrant flat colors. Leave bottom-right corner clean and uncluttered. Accurate Vietnamese diacritics, zero watermarks, zero logos, no extra English text.",
+                f"[THUMB02] Vertical 9:16 YouTube Shorts thumbnail, ultra-high CTR, clean 2D editorial comic art with thick black outlines on a bright warm yellow-cream background. TOP 42% OF FRAME (generous top margin, huge bold Vietnamese typography): massive stacked black & red block letters displaying \"{thumb_headline}\". BOTTOM 58% OF FRAME: bold split-contrast before/after or vs-showdown diagram illustrating {thumb_angle}, crisp visual metaphor that viewers understand in 0.5 seconds without reading the title, high contrast flat colors. Leave bottom-right corner clean and empty. Accurate Vietnamese diacritics, zero watermarks, zero logos, no extra English text.",
+            ]
+        else:
+            thumb_prompts = [
+                f"[THUMB01] Vertical 9:16 YouTube Shorts thumbnail, ultra-high CTR, crisp hand-drawn 2D comic doodle illustration with bold ink outlines on a bright clean white background. TOP 42% OF FRAME (generous top margin, massive bold stacked typography): huge black & crimson-red condensed letters displaying \"{thumb_headline}\". BOTTOM 58% OF FRAME: dramatic visual payoff illustrating {thumb_angle}, expressive doodle character reacting in shock, vibrant flat colors. Leave bottom-right corner clean. Zero watermarks, zero logos.",
+                f"[THUMB02] Vertical 9:16 YouTube Shorts thumbnail, ultra-high CTR, clean 2D editorial comic art on a bright warm cream background. TOP 42% OF FRAME (generous top margin, huge bold stacked typography): massive black & red block letters displaying \"{thumb_headline}\". BOTTOM 58% OF FRAME: bold split-contrast visual metaphor illustrating {thumb_angle}, instantly readable in 0.5 seconds. Leave bottom-right corner clean. Zero watermarks, zero logos.",
+            ]
+        prompts_out.extend(thumb_prompts)
+
+        prompts_file = src_dir / f"short_{slot_idx:02d}_prompts_{slug}.txt"
+        prompts_file.write_text("\n".join(prompts_out) + "\n", encoding="utf-8")
+        images_dir = src_dir / f"short_{slot_idx:02d}_images"
+        images_dir.mkdir(parents=True, exist_ok=True)
+        dl_folder = f"{slug}-short-{slot_idx:02d}"
+
+        entry = {
+            "slot": slot_idx,
+            **seg,
+            "duration_sec": round(en_s - st_s, 1),
+            "beat_count": len(prompts_out) - len(thumb_prompts),
+            "thumb_prompt_count": len(thumb_prompts),
+            "prompts_file": str(prompts_file),
+            "prompts_filename": prompts_file.name,
+            "images_dir": str(images_dir),
+            "downloads_folder": dl_folder,
+            "output_mp4": str(out_dir / f"short_{slot_idx:02d}.mp4"),
+        }
+        plan_entries.append(entry)
+        if log:
+            log(f"[Native 9:16 Shorts] Exported Short #{slot_idx} ({entry['duration_sec']}s, {len(prompts_out)} vertical 9:16 prompts) -> {prompts_file.name}")
+
+    plan = {
+        "slug": slug,
+        "title": title,
+        "duration_sec": round(total_dur, 1),
+        "recommended_count": rec_count,
+        "recommended_reason": rec_reason,
+        "short_count": len(plan_entries),
+        "shorts": plan_entries,
+    }
+    plan_path = out_dir / "shorts_plan.json"
+    plan_path.write_text(json.dumps(plan, indent=2, ensure_ascii=False), encoding="utf-8")
+    return plan
+
+
+def build_native_vertical_short(
+    project_dir: Path,
+    slug: str,
+    settings: dict[str, Any],
+    *,
+    slot: int = 1,
+    downloads_dir: Path | None = None,
+    log: Callable[[str], None] | None = None,
+    on_progress: Callable[[int, str], None] | None = None,
+) -> dict[str, Any]:
+    """Build a 100% FULL-SCREEN 1080x1920 (9:16) Native Short from vertical images/clips in src/short_XX_images/."""
+    import shutil
+    from backend.engine_runner import run_engine_script
+
+    src_dir = project_dir / "src"
+    out_dir = project_dir / "out"
+    main_video = out_dir / "output.mp4"
+    srt_path = out_dir / "output.srt"
+    plan_path = out_dir / "shorts_plan.json"
+
+    if not main_video.exists():
+        raise FileNotFoundError("out/output.mp4 not found. Run Stage 7 (Build) first.")
+
+    slot = max(1, min(3, int(slot or 1)))
+    seg: dict[str, Any] | None = None
+    if plan_path.exists():
+        plan = json.loads(plan_path.read_text(encoding="utf-8"))
+        for s in plan.get("shorts", []):
+            if int(s.get("slot", 0)) == slot:
+                seg = s
+                break
+    if seg is None and slot == 1 and (out_dir / "short_metadata.json").exists():
+        seg = json.loads((out_dir / "short_metadata.json").read_text(encoding="utf-8"))
+    if seg is None:
+        raise FileNotFoundError(f"Short slot #{slot} not found in out/shorts_plan.json. Export native 9:16 prompts first.")
+
+    raw_dir = src_dir / f"short_{slot:02d}_images"
+    clean_dir = src_dir / f"short_{slot:02d}_images_clean"
+    raw_dir.mkdir(parents=True, exist_ok=True)
+
+    # Auto-sync from Downloads/<slug>-short-0X if present and raw_dir is empty or downloads_dir passed
+    dl_cand = downloads_dir or (Path.home() / "Downloads" / str(seg.get("downloads_folder") or f"{slug}-short-{slot:02d}"))
+    if dl_cand and dl_cand.is_dir():
+        dl_media = sorted([
+            f for f in dl_cand.iterdir()
+            if f.is_file() and f.suffix.lower() in {".png", ".jpg", ".jpeg", ".webp", ".mp4", ".mov", ".webm"}
+        ])
+        if dl_media:
+            for f in list(raw_dir.iterdir()):
+                if f.is_file():
+                    f.unlink()
+            for f in dl_media:
+                shutil.copy2(f, raw_dir / f.name)
+            if log:
+                log(f"[Native 9:16 Short #{slot}] Synced {len(dl_media)} vertical files from {dl_cand}")
+
+    media_files = sorted([
+        f for f in raw_dir.iterdir()
+        if f.is_file() and f.suffix.lower() in {".png", ".jpg", ".jpeg", ".webp", ".mp4", ".mov", ".webm"}
+    ])
+    if not media_files:
+        raise FileNotFoundError(f"No 9:16 images/clips found in {raw_dir} or {dl_cand}.")
+
+    if on_progress:
+        on_progress(15, f"Cleaning watermarks on {len(media_files)} 9:16 slides...")
+    if clean_dir.exists():
+        shutil.rmtree(clean_dir)
+    clean_dir.mkdir(parents=True, exist_ok=True)
+
+    # Clean static images via bundled clean_watermarks.py; copy mp4s directly
+    img_only = [f for f in media_files if f.suffix.lower() in {".png", ".jpg", ".jpeg", ".webp"}]
+    if img_only:
+        clean_script = Path(__file__).resolve().parents[2] / "engine" / "clean_watermarks.py"
+        run_engine_script(clean_script, ["--images", str(raw_dir), "--out", str(clean_dir)], slug=slug, log=log)
+    for f in media_files:
+        if f.suffix.lower() in {".mp4", ".mov", ".webm"}:
+            shutil.copy2(f, clean_dir / f.name)
+
+    all_cleaned = sorted([
+        f for f in clean_dir.iterdir()
+        if f.is_file() and f.suffix.lower() in {".png", ".jpg", ".jpeg", ".webp", ".mp4", ".mov", ".webm"}
+    ])
+    # Separate [THUMB01]/[THUMB02] files into out/short_XX_thumb_01.png.. so they never mix into video slides
+    cleaned_slides: list[Path] = []
+    short_thumbs_saved: list[str] = []
+    t_idx = 0
+    for f in all_cleaned:
+        if re.search(r"THUMB\d*", f.name, re.IGNORECASE):
+            t_idx += 1
+            dst_t = out_dir / f"short_{slot:02d}_thumb_{t_idx:02d}.png"
+            try:
+                from PIL import Image
+                Image.open(f).convert("RGB").save(dst_t)
+            except Exception:
+                shutil.copy2(f, dst_t)
+            short_thumbs_saved.append(str(dst_t))
+        else:
+            cleaned_slides.append(f)
+    if short_thumbs_saved and log:
+        log(f"[Native 9:16 Short #{slot}] Separated {len(short_thumbs_saved)} vertical thumbnail(s) -> out/short_{slot:02d}_thumb_01.png..")
+
+    start_sec = float(seg.get("start_sec", 0.0))
+    end_sec = float(seg.get("end_sec", start_sec + 90.0))
+    srt_items = _parse_srt(srt_path) if srt_path.exists() else []
+    if srt_items:
+        start_sec, end_sec = _snap_range_to_srt_sentences(srt_items, start_sec, end_sec)
+    end_sec = _refine_end_to_audio_silence(main_video, end_sec)
+    clip_dur = max(10.0, end_sec - start_sec)
+
+    # Parse relative [MMSS] timestamps if present; otherwise distribute evenly
+    slide_starts: list[float] = []
+    for idx, f in enumerate(cleaned_slides):
+        m = re.search(r"\[(\d{2})(\d{2})\]", f.name)
+        if m:
+            t_val = int(m.group(1)) * 60 + int(m.group(2))
+            if slide_starts and t_val <= slide_starts[-1]:
+                t_val = slide_starts[-1] + 2.0
+            slide_starts.append(float(t_val))
+        else:
+            slide_starts.append(idx * (clip_dur / max(1, len(cleaned_slides))))
+
+    if slide_starts and slide_starts[-1] >= clip_dur:
+        # Scale timestamps proportionally to fit clip_dur
+        scale_f = (clip_dur * 0.92) / max(1.0, slide_starts[-1])
+        slide_starts = [round(t * scale_f, 2) for t in slide_starts]
+
+    durations: list[float] = []
+    for i, t0 in enumerate(slide_starts):
+        t1 = slide_starts[i + 1] if i + 1 < len(slide_starts) else clip_dur
+        durations.append(max(1.0, round(t1 - t0, 3)))
+
+    sample_text = str(seg.get("short_title") or "") + " " + " ".join(txt for _, _, txt in srt_items[:10])
+    is_vi = _is_vietnamese_text(sample_text)
+
+    out_mp4 = out_dir / f"short_{slot:02d}.mp4"
+    enc_args = _get_best_short_encoder()
+
+    if on_progress:
+        on_progress(40, f"Rendering {len(cleaned_slides)} full-screen 9:16 clips...")
+
+    with tempfile.TemporaryDirectory() as td:
+        td_p = Path(td)
+        seg_clips: list[Path] = []
+        for idx, (sf, d_sec) in enumerate(zip(cleaned_slides, durations)):
+            seg_out = td_p / f"s_{idx:03d}.mp4"
+            frames = max(15, int(round(d_sec * 30)))
+            if sf.suffix.lower() in {".mp4", ".mov", ".webm"}:
+                cmd = [
+                    "ffmpeg", "-y", "-stream_loop", "-1", "-i", str(sf),
+                    "-t", f"{d_sec:.3f}",
+                    "-vf", "scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,setsar=1,fps=30,format=yuv420p",
+                    "-an", *enc_args, str(seg_out),
+                ]
+            else:
+                # Smooth 2.0x oversampled 9:16 Ken Burns (2160x3840 -> 1080x1920, zero jitter)
+                z_expr = f"1+0.04*(on/{frames})" if idx % 2 == 0 else f"1.04-0.04*(on/{frames})"
+                vf_img = (
+                    f"scale=2160:3840:force_original_aspect_ratio=increase:flags=lanczos,"
+                    f"crop=2160:3840,"
+                    f"zoompan=z='{z_expr}':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d={frames}:s=1080x1920:fps=30,"
+                    f"setsar=1,format=yuv420p"
+                )
+                cmd = [
+                    "ffmpeg", "-y", "-i", str(sf),
+                    "-vf", vf_img, "-t", f"{d_sec:.3f}", "-an", *enc_args, str(seg_out),
+                ]
+            res = subprocess.run(cmd, capture_output=True, stdin=subprocess.DEVNULL)
+            if res.returncode != 0:
+                # Auto-fallback libx264 if QSV fails
+                cmd_fb = [a for a in cmd if a not in enc_args]
+                idx_out = len(cmd_fb) - 1
+                cmd_fb = cmd_fb[:idx_out] + ["-c:v", "libx264", "-preset", "veryfast", "-crf", "20"] + cmd_fb[idx_out:]
+                subprocess.run(cmd_fb, check=True, capture_output=True, stdin=subprocess.DEVNULL)
+            seg_clips.append(seg_out)
+
+        concat_txt = td_p / "concat.txt"
+        concat_txt.write_text("\n".join(f"file '{c.as_posix()}'" for c in seg_clips) + "\n", encoding="utf-8")
+
+        ass_path = td_p / "native_short.ass"
+        _build_native_fullscreen_ass(srt_items, start_sec, end_sec, ass_path, is_vi=is_vi)
+        ass_esc = ass_path.as_posix().replace(":", "\\:")
+
+        if on_progress:
+            on_progress(80, "Muxing synced audio + burned 9:16 captions...")
+
+        fade_st = max(0.5, clip_dur - 0.12)
+        af_chain = f"loudnorm=I=-14.0:TP=-1.5:LRA=11,afade=t=out:st={fade_st:.3f}:d=0.12"
+        final_cmd = [
+            "ffmpeg", "-y",
+            "-f", "concat", "-safe", "0", "-i", str(concat_txt),
+            "-ss", f"{start_sec:.3f}", "-t", f"{clip_dur:.3f}", "-i", str(main_video),
+            "-map", "0:v", "-map", "1:a",
+            "-vf", f"ass='{ass_esc}',format=yuv420p",
+            *enc_args,
+            "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709",
+            "-af", af_chain,
+            "-c:a", "aac", "-b:a", "192k", "-ar", "48000",
+            "-shortest", "-movflags", "+faststart",
+            str(out_mp4),
+        ]
+        r_fin = subprocess.run(final_cmd, capture_output=True, stdin=subprocess.DEVNULL)
+        if r_fin.returncode != 0:
+            # Fallback to libx264
+            fb_cmd = [
+                "ffmpeg", "-y",
+                "-f", "concat", "-safe", "0", "-i", str(concat_txt),
+                "-ss", f"{start_sec:.3f}", "-t", f"{clip_dur:.3f}", "-i", str(main_video),
+                "-map", "0:v", "-map", "1:a",
+                "-vf", f"ass='{ass_esc}',format=yuv420p",
+                "-c:v", "libx264", "-preset", "veryfast", "-crf", "20",
+                "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709",
+                "-af", af_chain,
+                "-c:a", "aac", "-b:a", "192k", "-ar", "48000",
+                "-shortest", "-movflags", "+faststart",
+                str(out_mp4),
+            ]
+            subprocess.run(fb_cmd, check=True, capture_output=True, stdin=subprocess.DEVNULL)
+
+    meta_out = {
+        **seg,
+        "native_9_16": True,
+        "slide_count": len(cleaned_slides),
+        "short_video_path": str(out_mp4),
+    }
+    (out_dir / f"short_{slot:02d}_metadata.json").write_text(json.dumps(meta_out, indent=2, ensure_ascii=False), encoding="utf-8")
+    if slot == 1:
+        shutil.copy2(out_mp4, out_dir / "short_promo.mp4")
+        (out_dir / "short_metadata.json").write_text(json.dumps(meta_out, indent=2, ensure_ascii=False), encoding="utf-8")
+
+    if on_progress:
+        on_progress(100, f"Native 9:16 Short #{slot} ready ({clip_dur:.0f}s)")
+    if log:
+        log(f"[Native 9:16 Short #{slot}] Saved {out_mp4.name} ({clip_dur:.1f}s, {len(cleaned_slides)} full-screen 9:16 slides)")
+    return meta_out
