@@ -252,32 +252,75 @@ def merge_supplement_folder(
     dest_thumb_dir: Path | None = None,
     downloads_dir: Path | None = None,
 ) -> dict[str, object]:
-    """Rename images in supplement_dir sequentially onto the exact missing prompt slots and merge."""
+    """Merge images from supplement_dir onto exact prompt slots without slot-shifting or duplicating.
+
+    Matching order (prevents duplicate-offset shifts when re-merging the same Downloads folder):
+    1. Explicit `[THUMBxx]` / `[STHUMBxx]` filename tag -> exact thumbnail slot (never into `src/image/`).
+    2. Exact `[MMSS]` timestamp in filename -> exact matching scene slot (never shifts onto wrong slot or into thumbnails).
+    3. Positional fallback onto remaining missing scene slots ONLY for untagged files without `[MMSS]`/`[THUMBxx]`.
+    """
     if not supplement_dir.is_dir():
         raise FileNotFoundError(f"Supplement folder not found: {supplement_dir}")
     scenes = parse_prompt_file(prompts_path)
     thumbs = parse_thumbnail_prompts(prompts_path)
     status = analyze_missing_images(prompts_path, dest_image_dir, downloads_dir, thumb_dir=dest_thumb_dir)
     missing_nums: list[int] = list(status["missing_numbers"])  # type: ignore[assignment]
+    missing_set: set[int] = set(missing_nums)
     supp_files = scan_flow_folder(supplement_dir)
 
     dest_image_dir.mkdir(parents=True, exist_ok=True)
     thumb_dir = dest_thumb_dir or (dest_image_dir.parent / "thumbnails")
+    short_thumb_dir = dest_image_dir.parent / "short_thumbnails"
 
-    # Anti-collision guard: never copy already-merged scene slides into thumbnail slots!
+    # Build timestamp -> ordered list of 1-based scene slots (handles rare identical [MMSS] gracefully)
+    ts_to_slots: dict[str, list[int]] = {}
+    for idx_s, (mm, ss, _) in enumerate(scenes, start=1):
+        ts_to_slots.setdefault(f"{mm}{ss}", []).append(idx_s)
+
+    # Anti-collision guard: track MD5s already in src/image/ and src/thumbnails/
     import hashlib
     existing_scene_md5s: set[str] = set()
+    existing_scene_slots: set[int] = set()
     for ef in dest_image_dir.iterdir():
         if ef.is_file():
+            m_ex = re.match(r"^(\d+)[_\-\s]", ef.name)
+            if m_ex:
+                existing_scene_slots.add(int(m_ex.group(1)))
             try:
                 existing_scene_md5s.add(hashlib.md5(ef.read_bytes()).hexdigest())
             except Exception:
                 pass
 
-    # Filter out supplement files whose exact bytes already live in src/image/
-    fresh_supp_files: list[Path] = []
+    merged_scenes = 0
+    merged_thumbs = 0
     skipped_dup_scenes = 0
+    untagged_files: list[Path] = []
+    ts_re = re.compile(r"\[(\d{4})\]")
+
     for sf in supp_files:
+        ext = sf.suffix.lower()
+        # 1a. Explicit [STHUMBxx]
+        stm = STHUMB_TAG_RE.search(sf.name)
+        if stm:
+            short_thumb_dir.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(sf, short_thumb_dir / f"short_thumb_{stm.group(1)}{ext}")
+            merged_thumbs += 1
+            continue
+
+        # 1b. Explicit [THUMBxx]
+        tm = THUMB_TAG_RE.search(sf.name)
+        if tm:
+            t_num = tm.group(1)
+            thumb_dir.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(sf, thumb_dir / f"thumbnail_{t_num}{ext}")
+            for t_idx, (tn, _) in enumerate(thumbs):
+                if tn == t_num:
+                    missing_set.discard(len(scenes) + t_idx + 1)
+                    break
+            merged_thumbs += 1
+            continue
+
+        # Compute MD5 once for dedup guard
         try:
             h = hashlib.md5(sf.read_bytes()).hexdigest()
         except Exception:
@@ -285,32 +328,52 @@ def merge_supplement_folder(
         if h and h in existing_scene_md5s:
             skipped_dup_scenes += 1
             continue
-        fresh_supp_files.append(sf)
 
-    merged_scenes = 0
-    merged_thumbs = 0
-    for src_file, slot_num in zip(fresh_supp_files, missing_nums):
+        # 2. Exact [MMSS] timestamp match -> pin strictly to its true scene slot!
+        ts_m = ts_re.search(sf.name)
+        if ts_m and ts_m.group(1) in ts_to_slots:
+            cand_slots = ts_to_slots[ts_m.group(1)]
+            # Prefer an unfilled slot matching this exact timestamp
+            chosen_slot = next((s for s in cand_slots if s not in existing_scene_slots), None)
+            if chosen_slot is None:
+                skipped_dup_scenes += 1
+                continue
+            mm, ss, _ = scenes[chosen_slot - 1]
+            target = dest_image_dir / f"{chosen_slot:03d}_[{mm}{ss}]-supplement{ext}"
+            shutil.copy2(sf, target)
+            if h:
+                existing_scene_md5s.add(h)
+            existing_scene_slots.add(chosen_slot)
+            missing_set.discard(chosen_slot)
+            merged_scenes += 1
+            continue
+
+        # Timestamped file whose [MMSS] isn't even in current prompts -> never corrupt thumbnails or shift other scenes
+        if VALID_PREFIX_RE.match(sf.name):
+            skipped_dup_scenes += 1
+            continue
+
+        untagged_files.append(sf)
+
+    # 3. Positional fallback ONLY for genuinely untagged files (no [MMSS] and no [THUMBxx])
+    remaining_slots = sorted(missing_set)
+    for src_file, slot_num in zip(untagged_files, remaining_slots):
         ext = src_file.suffix.lower()
         if slot_num <= len(scenes):
             mm, ss, _ = scenes[slot_num - 1]
             target = dest_image_dir / f"{slot_num:03d}_[{mm}{ss}]-supplement{ext}"
             shutil.copy2(src_file, target)
-            try:
-                existing_scene_md5s.add(hashlib.md5(src_file.read_bytes()).hexdigest())
-            except Exception:
-                pass
+            existing_scene_slots.add(slot_num)
+            missing_set.discard(slot_num)
             merged_scenes += 1
         else:
-            # Never allow a timestamped scene file ([MMSS]) to be placed into src/thumbnails/
-            if VALID_PREFIX_RE.match(src_file.name) and not THUMB_TAG_RE.search(src_file.name):
-                skipped_dup_scenes += 1
-                continue
             t_idx = slot_num - len(scenes) - 1
             if 0 <= t_idx < len(thumbs):
                 thumb_num = thumbs[t_idx][0]
                 thumb_dir.mkdir(parents=True, exist_ok=True)
                 target = thumb_dir / f"thumbnail_{thumb_num}{ext}"
                 shutil.copy2(src_file, target)
+                missing_set.discard(slot_num)
                 merged_thumbs += 1
 
     after = analyze_missing_images(prompts_path, dest_image_dir, downloads_dir, thumb_dir=dest_thumb_dir)

@@ -2245,3 +2245,56 @@ def test_mandatory_hook_video_gate_blocks_without_mp4_clips(tmp_path: Path):
     res_ok = check_project_audio_visual_sync(p)
     assert res_ok["passed"] is True, res_ok
     assert res_ok["hook_mp4_count"] == 3
+
+
+def test_merge_supplement_matches_mmss_and_is_idempotent(tmp_path: Path):
+    """Re-merging the same supplement folder (even with duplicate serial prefixes like 052-[0341] & 052-[0344])
+    MUST pin each file to its exact [MMSS] slot, never duplicate onto later slots, and never spill into thumbnails."""
+    from backend.providers.image_flow_bridge import merge_supplement_folder
+
+    p = tmp_path / "094-test"
+    img_dir = p / "src" / "image"
+    thumb_dir = p / "src" / "thumbnails"
+    supp_dir = tmp_path / "bosung"
+    img_dir.mkdir(parents=True)
+    supp_dir.mkdir(parents=True)
+
+    prompts = p / "src" / "image_prompts_094-test.txt"
+    prompts.write_text(
+        "[00:00] Scene 1\n"
+        "[00:04] Scene 2\n"
+        "[00:08] Scene 3\n"
+        "[00:12] Scene 4\n"
+        "[THUMB01] Thumb 1\n"
+        "[THUMB02] Thumb 2\n",
+        encoding="utf-8",
+    )
+
+    # First batch: 2 images in bosung -> merge
+    (supp_dir / "001-[0000]-flow.webp").write_bytes(b"IMG_1")
+    (supp_dir / "002-[0004]-flow.webp").write_bytes(b"IMG_2")
+    r1 = merge_supplement_folder(supp_dir, img_dir, prompts, dest_thumb_dir=thumb_dir)
+    assert r1["merged_scenes"] == 2
+    assert r1["merged_thumbs"] == 0
+    assert r1["remaining_missing"] == 4
+
+    # Second batch: same folder now also has duplicate-serial 002-[0008] (which belongs to slot 3!)
+    (supp_dir / "002-[0008]-flow.webp").write_bytes(b"IMG_3")
+    r2 = merge_supplement_folder(supp_dir, img_dir, prompts, dest_thumb_dir=thumb_dir)
+    assert r2["merged_scenes"] == 1
+    assert r2["merged_thumbs"] == 0
+    assert r2["skipped_duplicate_scenes"] == 2
+    assert r2["remaining_missing"] == 3  # slot 4 + THUMB01 + THUMB02
+    assert sorted(f.name for f in img_dir.iterdir()) == [
+        "001_[0000]-supplement.webp",
+        "002_[0004]-supplement.webp",
+        "003_[0008]-supplement.webp",
+    ]
+    assert not thumb_dir.exists() or len(list(thumb_dir.iterdir())) == 0
+
+    # Third merge on same folder -> 100% idempotent (0 added, 0 shifted)
+    r3 = merge_supplement_folder(supp_dir, img_dir, prompts, dest_thumb_dir=thumb_dir)
+    assert r3["merged_scenes"] == 0
+    assert r3["merged_thumbs"] == 0
+    assert r3["remaining_missing"] == 3
+
