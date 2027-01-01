@@ -1167,7 +1167,7 @@ def export_native_short_prompts(
 
     transcript_lines = "\n".join(
         f"[{int(st // 60):02d}:{int(st % 60):02d} - {int(en // 60):02d}:{int(en % 60):02d}] {txt}"
-        for st, en, txt in srt_items[:260]
+        for st, en, txt in srt_items[:380]
     )
 
     # 1. Select 1-3 distinct, non-overlapping 'Aha!' Short segments
@@ -1216,7 +1216,16 @@ Return ONLY valid JSON:
                     en_s = min(total_dur, st_s + 95.0)
                 if en_s - st_s > 174.0:
                     en_s = st_s + 170.0
+                if st_s > max(0.0, total_dur - 50.0):
+                    st_s = max(0.0, total_dur - 115.0)
+                    en_s = total_dur
+                if en_s - st_s < 45.0:
+                    st_s = max(0.0, en_s - 105.0)
                 st_s, en_s = _snap_range_to_srt_sentences(srt_items, st_s, en_s)
+                if en_s - st_s < 40.0:
+                    st_s = max(0.0, min(total_dur - 90.0, st_s - 90.0))
+                    en_s = min(total_dur, st_s + 110.0)
+                    st_s, en_s = _snap_range_to_srt_sentences(srt_items, st_s, en_s)
                 segments.append({
                     "start_sec": round(st_s, 1),
                     "end_sec": round(en_s, 1),
