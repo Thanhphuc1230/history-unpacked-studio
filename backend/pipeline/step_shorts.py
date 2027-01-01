@@ -1023,6 +1023,118 @@ def recommend_short_count(duration_sec: float) -> tuple[int, str]:
     return 1, "Video < 4 phút — tập trung 1 Short 9:16 trọn vẹn nhất trỏ về video chính."
 
 
+def _detect_short_channel_dna(
+    project_dir: Path,
+    title: str,
+    sample_text: str,
+) -> dict[str, Any]:
+    """Detect canonical channel Visual DNA & language for Native 9:16 Shorts (Daily Why VI / Chronicles EN / History Unpacked EN)."""
+    prof = ""
+    cat = ""
+    lang = ""
+    state_file = project_dir / "pipeline_state.json"
+    if state_file.exists():
+        try:
+            st = json.loads(state_file.read_text(encoding="utf-8"))
+            prof = str(st.get("channel_profile") or "").strip().lower()
+            cat = str(st.get("category") or "").strip().lower()
+            lang = str(st.get("language") or "").strip().lower()
+        except Exception:
+            pass
+
+    title_cat = f"{title} {cat}".lower()
+    is_capital = (
+        prof in ("capital_chronicles", "en_capital_chronicles")
+        or "capital chronicles" in cat
+        or "chronicles of empires" in title_cat
+    )
+    is_vi = (not is_capital) and (
+        lang.startswith("vi")
+        or prof == "vi_short_edutainment"
+        or "daily why" in cat
+        or _is_vietnamese_text(sample_text)
+    )
+
+    if is_capital:
+        return {
+            "channel_key": "capital_chronicles",
+            "is_vi": False,
+            "lang_rule": "Write ALL titles, headlines, descriptions, and pinned_comments in 100% natural American English (EN-US). ZERO Vietnamese words.",
+            "angle_rule": "Every Short MUST zoom in on ONE fatal corporate decision, billion-dollar collapse, or iconic strategic turning point with concrete real numbers viewers can immediately retell.",
+            "visual_dna_block": (
+                "VISUAL DNA (CHRONICLES OF EMPIRES — EDITORIAL BUSINESS 2D, STRICT):\n"
+                "- Editorial business/financial 2D graphic illustration, flat solid colors, bold crisp black ink outlines, VERTICAL 9:16 FULL-SCREEN composition (1080x1920, fill the ENTIRE vertical frame top-to-bottom — NO horizontal letterbox, NO empty bars).\n"
+                "- ZERO recurring host, NO mascot, NO red-haired stickman, NO glasses narrator. Use iconic storefronts, cracked/split logos, physical products, boardroom tables, stock crash tickers, clear financial charts & numbers, cash stacks, timelines, newspaper headlines, and anonymous minimalist editorial figures in flat navy suits with blank white circular heads only when people are needed.\n"
+                "- Brand palette: deep royal blue (#0033A0), bright gold-yellow (#FFD200), crisp cream (#F5F1E6), alert red (#E0302B), cash green (#2E8B57), charcoal (#3A3D45).\n"
+                "- Keep bottom 22% clean for burned-in Shorts captions; place bold short ENGLISH ALL-CAPS callouts / shocking numbers (1–4 words max, e.g. \"$9 BILLION\", \"48 HOURS\", \"FATAL MISTAKE\", \"BANKRUPT\") in upper third ONLY when clarifying a key number or decision. ZERO Vietnamese text.\n"
+                "- End every line with: vertical 9:16 full-screen portrait, flat solid colors, bold black ink outlines, editorial business case-study explainer style, no recurring host character, no red-haired stickman, no gradients, no drop shadows, no 3D render, no Vietnamese text."
+            ),
+            "fallback_suffix": (
+                "editorial business 2D graphic illustration, bold crisp black ink outlines, deep royal blue and gold-yellow accents, "
+                "anonymous minimalist business graphic metaphor, clean lower safe zone for captions, vertical 9:16 full-screen portrait, "
+                "no recurring host character, no red-haired stickman, no gradients, no drop shadows, no 3D render, no Vietnamese text."
+            ),
+            "default_hashtags": "#shorts #business #casestudy #finance #history #corporate",
+            "default_pinned": "Full breakdown is linked in the related video below.",
+            "thumb_templates": (
+                "[THUMB01] Vertical 9:16 YouTube Shorts thumbnail, ultra-high CTR, crisp editorial 2D business graphic illustration with bold black ink outlines on a deep royal blue (#0033A0) background. TOP 42% OF FRAME (generous top margin, massive bold stacked English typography): huge bright gold-yellow (#FFD200) & fiery crimson-red (#E0302B) condensed ALL-CAPS letters displaying \"{headline}\". BOTTOM 58% OF FRAME: dramatic corporate collapse / shocking financial metaphor illustrating {angle}, bold stock-crash arrows, cracked corporate icons, high-contrast flat colors. Leave bottom-right corner clean and empty. NO recurring host, NO red-haired stickman, ZERO Vietnamese text, zero watermarks, zero logos.",
+                "[THUMB02] Vertical 9:16 YouTube Shorts thumbnail, ultra-high CTR, bold 2D editorial infographic comic art on a high-contrast split cream (#F5F1E6) and dark navy (#101B38) background. TOP 42% OF FRAME (generous top margin, huge bold English typography): massive stacked pitch-black & crimson-red ALL-CAPS block letters displaying \"{headline}\". BOTTOM 58% OF FRAME: stark split-contrast before/after or rise-vs-collapse visual metaphor illustrating {angle}, instantly readable in 0.5 seconds without reading the title. Leave bottom-right corner clean and empty. NO recurring host, NO red-haired stickman, ZERO Vietnamese text, zero watermarks, zero logos.",
+            ),
+        }
+
+    if is_vi:
+        return {
+            "channel_key": "daily_why_vi",
+            "is_vi": True,
+            "lang_rule": "Write ALL titles, headlines, descriptions, and pinned_comments in 100% natural Vietnamese.",
+            "angle_rule": "Every Short MUST focus on ONE concrete, memorable mechanism, myth-buster, or mind-blowing case viewers can retell after watching (NO hollow filler, NO mid-sentence cuts).",
+            "visual_dna_block": (
+                "VISUAL DNA (DAILY WHY — 2D DOODLE, STRICT):\n"
+                "- Hand-drawn 2D doodle cartoon animation, flat solid colors, bold black hand-drawn outlines, slightly wobbly imperfect marker lines, VERTICAL 9:16 FULL-SCREEN composition (1080x1920, fill the ENTIRE vertical frame top-to-bottom — NO horizontal letterbox, NO empty bars).\n"
+                "- Keep bottom 22% clean for Shorts captions; place bold short Vietnamese ALL-CAPS label (1-4 words, accurate diacritics) in upper third ONLY when it clarifies a key mechanism.\n"
+                "- Use vivid physical metaphors & close-up diagrams so viewers immediately grasp the mechanism (Gold Standard #053).\n"
+                "- When the host appears, use: minimalist whiteboard stick-figure doodle with circular chalk-white (#FFFFFF) head, spiky bright red hair, oversized round black-rimmed glasses, plain white t-shirt, thin black ink stick limbs. Keep 40% of frames host-free (diagrams/objects/cutaways).\n"
+                "- End every line with: vertical 9:16 full-screen portrait, flat solid colors, no gradients, no drop shadows, no 3D render, no English text."
+            ),
+            "fallback_suffix": (
+                "minimalist whiteboard stick-figure doodle with circular chalk-white head, spiky bright red hair, round black-rimmed glasses, "
+                "plain white t-shirt, clean lower safe zone for captions, vertical 9:16 full-screen portrait, no gradients, no drop shadows, no 3D render, no English text."
+            ),
+            "default_hashtags": "#shorts #DailyWhy #khoahoc #kienthuc",
+            "default_pinned": "Bản đầy đủ mình gắn ở video liên quan bên dưới nha.",
+            "thumb_templates": (
+                "[THUMB01] Vertical 9:16 YouTube Shorts thumbnail, ultra-high CTR, crisp hand-drawn 2D comic doodle illustration with bold black ink outlines on a bright clean white background. TOP 42% OF FRAME (generous top margin, massive bold stacked Vietnamese typography, crisp black outline): huge pitch-black & fiery crimson-red condensed letters displaying \"{headline}\". BOTTOM 58% OF FRAME: dramatic, instantly readable visual payoff illustrating {angle}, expressive cartoon stickman with round glasses and spiky red hair reacting in shock, bold comic speed lines, vibrant flat colors. Leave bottom-right corner clean and uncluttered. Accurate Vietnamese diacritics, zero watermarks, zero logos, no extra English text.",
+                "[THUMB02] Vertical 9:16 YouTube Shorts thumbnail, ultra-high CTR, clean 2D editorial comic art with thick black outlines on a bright warm yellow-cream background. TOP 42% OF FRAME (generous top margin, huge bold Vietnamese typography): massive stacked black & red block letters displaying \"{headline}\". BOTTOM 58% OF FRAME: bold split-contrast before/after or vs-showdown diagram illustrating {angle}, crisp visual metaphor that viewers understand in 0.5 seconds without reading the title, high contrast flat colors. Leave bottom-right corner clean and empty. Accurate Vietnamese diacritics, zero watermarks, zero logos, no extra English text.",
+            ),
+        }
+
+    # Default EN educational/historical channel: History Unpacked
+    return {
+        "channel_key": "history_unpacked",
+        "is_vi": False,
+        "lang_rule": "Write ALL titles, headlines, descriptions, and pinned_comments in 100% natural American English (EN-US). ZERO Vietnamese words.",
+        "angle_rule": "Every Short MUST focus on ONE evolutionary paradox, extreme survival mechanism, or shocking historical fact viewers can retell immediately after watching.",
+        "visual_dna_block": (
+            "VISUAL DNA (HISTORY UNPACKED — MINIMALIST 2D HISTORY & SCIENCE DOODLE, STRICT):\n"
+            "- Minimalist 2D hand-drawn historical/science doodle & cutaway diagram animation, flat solid colors, bold black hand-drawn outlines, VERTICAL 9:16 FULL-SCREEN composition (1080x1920, fill the ENTIRE vertical frame top-to-bottom — NO horizontal letterbox, NO empty bars).\n"
+            "- DO NOT use the Vietnamese Daily Why red-haired glasses mascot. Prioritize authentic historical/prehistoric humans (simple chalk-white circular heads with period clothing/tunics/armor), ancient creatures, tools, maps, anatomical or architectural cutaway diagrams, and extreme survival environments.\n"
+            "- Keep bottom 22% clean for burned-in Shorts captions; place bold short ENGLISH ALL-CAPS label (1–4 words max) in upper third ONLY when clarifying a key date, number, or survival mechanism. ZERO Vietnamese text.\n"
+            "- Palette: warm cream (#F5F1E6), prehistoric orange (#F58220), sky blue (#7FB5D5), earth tan (#D2B488), deep night navy (#283A6E), alert crimson (#E0302B).\n"
+            "- End every line with: vertical 9:16 full-screen portrait, flat solid colors, bold black ink outlines, minimalist 2D historical explainer doodle & cutaway style, no red-haired glasses mascot, no gradients, no drop shadows, no 3D render, no Vietnamese text."
+        ),
+        "fallback_suffix": (
+            "minimalist 2D hand-drawn historical explainer doodle & cutaway diagram, bold black outlines, flat warm editorial colors, "
+            "clean lower safe zone for captions, vertical 9:16 full-screen portrait, no red-haired glasses mascot, no gradients, no drop shadows, no 3D render, no Vietnamese text."
+        ),
+        "default_hashtags": "#shorts #history #survival #science #ancienthistory #explained",
+        "default_pinned": "Full episode is linked in the related video below.",
+        "thumb_templates": (
+            "[THUMB01] Vertical 9:16 YouTube Shorts thumbnail, ultra-high CTR, crisp hand-drawn 2D historical doodle illustration with bold black ink outlines on a bright warm cream (#F5F1E6) background. TOP 42% OF FRAME (generous top margin, massive bold stacked English typography): huge pitch-black & fiery crimson-red condensed ALL-CAPS letters displaying \"{headline}\". BOTTOM 58% OF FRAME: dramatic historical/survival cutaway or extreme danger scene illustrating {angle}, bold comic speed lines, vibrant flat colors. Leave bottom-right corner clean and empty. NO red-haired glasses mascot, ZERO Vietnamese text, zero watermarks, zero logos.",
+            "[THUMB02] Vertical 9:16 YouTube Shorts thumbnail, ultra-high CTR, bold 2D educational science & history art on a high-contrast deep navy (#283A6E) and fiery orange (#F58220) background. TOP 42% OF FRAME (generous top margin, massive bold English typography): massive stacked bright-yellow & white ALL-CAPS block letters displaying \"{headline}\". BOTTOM 58% OF FRAME: stark split-contrast survival/before-after visual metaphor illustrating {angle}, instantly readable in 0.5 seconds. Leave bottom-right corner clean and empty. NO red-haired glasses mascot, ZERO Vietnamese text, zero watermarks, zero logos.",
+        ),
+    }
+
+
 def export_native_short_prompts(
     project_dir: Path,
     slug: str,
@@ -1049,7 +1161,9 @@ def export_native_short_prompts(
     rec_count, rec_reason = recommend_short_count(total_dur)
     short_count = rec_count if int(short_count or 0) <= 0 else max(1, min(3, int(short_count)))
     sample_text = title + " " + " ".join(txt for _, _, txt in srt_items[:10])
-    is_vi = _is_vietnamese_text(sample_text)
+    dna = _detect_short_channel_dna(project_dir, title, sample_text)
+    is_vi = bool(dna["is_vi"])
+    channel_key = str(dna["channel_key"])
 
     transcript_lines = "\n".join(
         f"[{int(st // 60):02d}:{int(st % 60):02d} - {int(en // 60):02d}:{int(en % 60):02d}] {txt}"
@@ -1060,14 +1174,15 @@ def export_native_short_prompts(
     segments: list[dict[str, Any]] = []
     try:
         router = LLMRouter(settings)
-        lang_rule = "Write ALL titles, headlines, descriptions, and pinned_comments in 100% natural Vietnamese." if is_vi else "Write in English."
-        plan_prompt = f"""You are a viral YouTube Shorts strategist following the #053 Gold Standard ('1 Concrete Mechanism — 1 Memorable Aha! Takeaway').
+        lang_rule = dna["lang_rule"]
+        angle_rule = dna["angle_rule"]
+        plan_prompt = f"""You are a viral YouTube Shorts strategist following the Gold Standard ('1 Concrete Case/Mechanism — 1 Memorable Aha! Takeaway').
 Split this long video into {short_count} DISTINCT, NON-OVERLAPPING, self-contained YouTube Short segments (each 60–150 seconds, strictly < 175s).
 
 RULES:
-1. Every Short MUST focus on ONE concrete, memorable mechanism, myth-buster, or mind-blowing case viewers can retell after watching (NO hollow filler, NO mid-sentence cuts).
+1. {angle_rule}
 2. Segment 1 should cover the strongest opening/core paradox; Segment 2 (and 3) should cover a completely different turning point, surprising case, or practical takeaway later in the video.
-3. Short titles <= 62 chars (include #shorts), 0 emojis in description/pinned_comment.
+3. Short titles <= 62 chars (include #shorts), max 1–2 ALL-CAPS emphasis words, 0 emojis in title/description/pinned_comment.
 {lang_rule}
 
 VIDEO TITLE: {title}
@@ -1127,7 +1242,7 @@ Return ONLY valid JSON:
                 "angle": f"Case {idx + 1}",
                 "headline": _word_safe_headline(title, 44),
                 "short_title": f"{_word_safe_headline(title, 50)} (Phần {idx + 1}) #shorts" if is_vi else f"{_word_safe_headline(title, 50)} (Part {idx + 1}) #shorts",
-                "short_description": f"Xem bản đầy đủ tại video liên quan bên dưới: {title}\n\n#shorts #DailyWhy #khoahoc #kienthuc" if is_vi else f"Watch the full episode linked below: {title}\n\n#shorts #explained",
+                "short_description": (f"Xem bản đầy đủ tại video liên quan bên dưới: {title}\n\n{dna['default_hashtags']}" if is_vi else f"Watch the full episode linked below: {title}\n\n{dna['default_hashtags']}"),
                 "pinned_comment": "Bản đầy đủ mình gắn ở video liên quan bên dưới nha." if is_vi else "Full video is linked right below.",
             })
 
@@ -1160,14 +1275,9 @@ Return ONLY valid JSON:
         )
         prompts_out: list[str] = []
         try:
-            p_prompt = f"""Generate EXACTLY {len(grouped)} vertical 9:16 FULL-SCREEN 2D hand-drawn doodle image prompts (one per line, preserving each exact [MM:SS] timestamp).
+            p_prompt = f"""Generate EXACTLY {len(grouped)} vertical 9:16 FULL-SCREEN 2D illustration prompts (one per line, preserving each exact [MM:SS] timestamp).
 
-VISUAL DNA (STRICT):
-- Hand-drawn 2D doodle cartoon animation, flat solid colors, bold black hand-drawn outlines, slightly wobbly imperfect marker lines, VERTICAL 9:16 FULL-SCREEN composition (1080x1920, fill the ENTIRE vertical frame top-to-bottom — NO horizontal letterbox, NO empty bars).
-- Keep bottom 22% clean for Shorts captions; place bold short Vietnamese ALL-CAPS label (1-4 words, accurate diacritics) in upper third ONLY when it clarifies a key mechanism.
-- Use vivid physical metaphors & close-up diagrams so viewers immediately grasp the mechanism (Gold Standard #053).
-- When the host appears, use: minimalist whiteboard stick-figure doodle with circular chalk-white (#FFFFFF) head, spiky bright red hair, oversized round black-rimmed glasses, plain white t-shirt, thin black ink stick limbs. Keep 40% of frames host-free (diagrams/objects/cutaways).
-- End every line with: vertical 9:16 full-screen portrait, flat solid colors, no gradients, no drop shadows, no 3D render, no English text.
+{dna['visual_dna_block']}
 
 BEATS ({len(grouped)}):
 {beat_spec}
@@ -1185,7 +1295,7 @@ Return ONLY the {len(grouped)} prompt lines starting with [MM:SS]."""
         # Ensure exact count match with deterministic fallback
         if len(prompts_out) != len(grouped):
             prompts_out = [
-                f"[{int(t // 60):02d}:{int(t % 60):02d}] Hand-drawn 2D doodle cartoon animation, vertical 9:16 full-screen portrait illustration, flat solid colors, bold black hand-drawn outlines, expressive visual diagram illustrating: {txt[:110]}, minimalist whiteboard stick-figure doodle with circular chalk-white head, spiky bright red hair, round black-rimmed glasses, plain white t-shirt, clean lower safe zone for captions, vertical 9:16 full-screen portrait, no gradients, no drop shadows, no 3D render, no English text."
+                f"[{int(t // 60):02d}:{int(t % 60):02d}] Vertical 9:16 full-screen portrait illustration, flat solid colors, bold black ink outlines, vivid visual scene illustrating: {txt[:120]}, {dna['fallback_suffix']}"
                 for t, txt in grouped
             ]
 
@@ -1195,16 +1305,11 @@ Return ONLY the {len(grouped)} prompt lines starting with [MM:SS]."""
         hl_words = raw_hl.split()
         thumb_headline = " ".join(hl_words[:5]).rstrip(":,-").upper()
         thumb_angle = str(seg.get("angle") or seg.get("short_title") or title).strip()[:160]
-        if is_vi:
-            thumb_prompts = [
-                f"[THUMB01] Vertical 9:16 YouTube Shorts thumbnail, ultra-high CTR, crisp hand-drawn 2D comic doodle illustration with bold black ink outlines on a bright clean white background. TOP 42% OF FRAME (generous top margin, massive bold stacked Vietnamese typography, crisp black outline): huge pitch-black & fiery crimson-red condensed letters displaying \"{thumb_headline}\". BOTTOM 58% OF FRAME: dramatic, instantly readable visual payoff illustrating {thumb_angle}, expressive cartoon stickman with round glasses and spiky red hair reacting in shock, bold comic speed lines, vibrant flat colors. Leave bottom-right corner clean and uncluttered. Accurate Vietnamese diacritics, zero watermarks, zero logos, no extra English text.",
-                f"[THUMB02] Vertical 9:16 YouTube Shorts thumbnail, ultra-high CTR, clean 2D editorial comic art with thick black outlines on a bright warm yellow-cream background. TOP 42% OF FRAME (generous top margin, huge bold Vietnamese typography): massive stacked black & red block letters displaying \"{thumb_headline}\". BOTTOM 58% OF FRAME: bold split-contrast before/after or vs-showdown diagram illustrating {thumb_angle}, crisp visual metaphor that viewers understand in 0.5 seconds without reading the title, high contrast flat colors. Leave bottom-right corner clean and empty. Accurate Vietnamese diacritics, zero watermarks, zero logos, no extra English text.",
-            ]
-        else:
-            thumb_prompts = [
-                f"[THUMB01] Vertical 9:16 YouTube Shorts thumbnail, ultra-high CTR, crisp hand-drawn 2D comic doodle illustration with bold ink outlines on a bright clean white background. TOP 42% OF FRAME (generous top margin, massive bold stacked typography): huge black & crimson-red condensed letters displaying \"{thumb_headline}\". BOTTOM 58% OF FRAME: dramatic visual payoff illustrating {thumb_angle}, expressive doodle character reacting in shock, vibrant flat colors. Leave bottom-right corner clean. Zero watermarks, zero logos.",
-                f"[THUMB02] Vertical 9:16 YouTube Shorts thumbnail, ultra-high CTR, clean 2D editorial comic art on a bright warm cream background. TOP 42% OF FRAME (generous top margin, huge bold stacked typography): massive black & red block letters displaying \"{thumb_headline}\". BOTTOM 58% OF FRAME: bold split-contrast visual metaphor illustrating {thumb_angle}, instantly readable in 0.5 seconds. Leave bottom-right corner clean. Zero watermarks, zero logos.",
-            ]
+        t1, t2 = dna["thumb_templates"]
+        thumb_prompts = [
+            t1.format(headline=thumb_headline, angle=thumb_angle),
+            t2.format(headline=thumb_headline, angle=thumb_angle),
+        ]
         prompts_out.extend(thumb_prompts)
 
         prompts_file = src_dir / f"short_{slot_idx:02d}_prompts_{slug}.txt"
@@ -1216,6 +1321,7 @@ Return ONLY the {len(grouped)} prompt lines starting with [MM:SS]."""
         entry = {
             "slot": slot_idx,
             **seg,
+            "channel_key": channel_key,
             "duration_sec": round(en_s - st_s, 1),
             "beat_count": len(prompts_out) - len(thumb_prompts),
             "thumb_prompt_count": len(thumb_prompts),
@@ -1227,11 +1333,12 @@ Return ONLY the {len(grouped)} prompt lines starting with [MM:SS]."""
         }
         plan_entries.append(entry)
         if log:
-            log(f"[Native 9:16 Shorts] Exported Short #{slot_idx} ({entry['duration_sec']}s, {len(prompts_out)} vertical 9:16 prompts) -> {prompts_file.name}")
+            log(f"[Native 9:16 Shorts] ({channel_key}) Exported Short #{slot_idx} ({entry['duration_sec']}s, {len(prompts_out)} vertical 9:16 prompts) -> {prompts_file.name}")
 
     plan = {
         "slug": slug,
         "title": title,
+        "channel_key": channel_key,
         "duration_sec": round(total_dur, 1),
         "recommended_count": rec_count,
         "recommended_reason": rec_reason,
