@@ -1366,6 +1366,7 @@ def build_native_vertical_short(
     *,
     slot: int = 1,
     downloads_dir: Path | None = None,
+    use_hybrid_cards: bool = False,
     log: Callable[[str], None] | None = None,
     on_progress: Callable[[int, str], None] | None = None,
 ) -> dict[str, Any]:
@@ -1467,6 +1468,31 @@ def build_native_vertical_short(
         start_sec, end_sec = _snap_range_to_srt_sentences(srt_items, start_sec, end_sec)
     end_sec = _refine_end_to_audio_silence(main_video, end_sec)
     clip_dur = max(10.0, end_sec - start_sec)
+
+    hybrid_cards_created: list[dict[str, Any]] = []
+    if use_hybrid_cards and srt_items:
+        try:
+            from backend.services.hybrid_motion import apply_hybrid_25_to_short_dir
+            hybrid_cards_created = apply_hybrid_25_to_short_dir(
+                clean_dir,
+                srt_items,
+                start_sec,
+                end_sec,
+                out_dir / f"short_{slot:02d}_hybrid_cards",
+                target_ratio=0.22,
+            )
+            if hybrid_cards_created:
+                cleaned_slides = sorted([
+                    f for f in clean_dir.iterdir()
+                    if f.is_file()
+                    and f.suffix.lower() in {".png", ".jpg", ".jpeg", ".webp", ".mp4", ".mov", ".webm"}
+                    and not re.search(r"THUMB\d*", f.name, re.IGNORECASE)
+                ])
+                if log:
+                    log(f"[Native 9:16 Short #{slot}] Injected {len(hybrid_cards_created)}/{len(cleaned_slides)} vertical 9:16 Motion Cards")
+        except Exception as exc:
+            if log:
+                log(f"[Native 9:16 Short #{slot}] Hybrid vertical cards skipped: {exc}")
 
     # Parse relative [MMSS] timestamps if present; otherwise distribute evenly
     slide_starts: list[float] = []
@@ -1581,6 +1607,7 @@ def build_native_vertical_short(
         **seg,
         "native_9_16": True,
         "slide_count": len(cleaned_slides),
+        "hybrid_card_count": len(hybrid_cards_created),
         "short_video_path": str(out_mp4),
     }
     (out_dir / f"short_{slot:02d}_metadata.json").write_text(json.dumps(meta_out, indent=2, ensure_ascii=False), encoding="utf-8")

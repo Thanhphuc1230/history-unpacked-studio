@@ -1,25 +1,25 @@
 {
-  "generated_at": "2026-12-31T23:33:41",
+  "generated_at": "2027-01-01T21:59:59",
   "master_prompts_all_passed": true,
   "master_prompts": [
     {
       "channel": "Daily Why (@DailyWhy-vn)",
       "file": "everyday_education_vi_master_prompt.md",
-      "chars": 35742,
+      "chars": 35718,
       "passed": true,
       "missing": []
     },
     {
       "channel": "History Unpacked (@HistoryUnpackedLab)",
       "file": "default_master_prompt.md",
-      "chars": 22269,
+      "chars": 22583,
       "passed": true,
       "missing": []
     },
     {
       "channel": "Chronicles of Empires (@ChroniclesOfEmpiresUS)",
       "file": "capital_chronicles_master_prompt.md",
-      "chars": 9664,
+      "chars": 10100,
       "passed": true,
       "missing": []
     }
@@ -108,10 +108,12 @@
       "words": 1804,
       "excl_pct": 0.0,
       "audio_dur_sec": 778.7,
-      "slides": 0,
+      "slides": 178,
       "prompts": 178,
-      "sync_passed": true,
-      "sync_errors": []
+      "sync_passed": false,
+      "sync_errors": [
+        "Hook Video Gate BLOCKED: Cần tối thiểu 3 clip Video Hook động (.mp4) trong 0:00–0:30 (hiện có 0/3). Mở src/hook_video_prompts_*.txt chạy Google Flow Veo (16:9 · 4–5s) rồi lưu vào src/image/ trước khi Build!"
+      ]
     }
   ]
 }

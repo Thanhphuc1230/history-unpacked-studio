@@ -59,3 +59,11 @@ description: >-
 - **1–3 Independent Shorts per Video (`#053` Gold Standard):** Each Short isolates **1 concrete mechanism / memorable "Aha!" case** (`< 4m → 1 Short`, `4–8m → 2 Shorts`, `>= 8m → 3 Shorts`), staggered at `18:30 VN` (`+1d / +3d / +5d` after main video, zero overlapping days).
 - **Bundled `+2` Vertical Thumbnails:** Every Native Short prompt pack (`src/short_XX_prompts_<slug>.txt`) automatically appends `[THUMB01]` & `[THUMB02]` (`9:16`) at the end. Download slides + thumbnails into the same `Downloads/<slug>-short-0X/` folder — `build_native_vertical_short()` auto-cleans watermarks and separates `[THUMBxx]` into `out/short_XX_thumb_01.png..`.
 - **YouTube Shorts Cover Upload:** Always set the vertical `9:16` cover in YouTube Studio (`#file-loader` on `studio.youtube.com/video/<id>/edit`) because Data API v3 `thumbnails.set` does not reliably update Shorts covers.
+
+## 8. Hybrid 30% Remotion + Editorial Motion Cards Standard (`backend/services/hybrid_motion.py`)
+- **Daily Why 16:9 (`28–30%` Motion Cards + `70%` Flow AI):**
+  - Bright neo-brutalist palette matching `DailyWhyFormulaCard.tsx` (`#F5F1E6` dot-grid cream, white card with `7px` `#18181B` border & hard ink shadow, `Segoe UI Bold` 100% Vietnamese diacritics, smooth `zoompan` + `0.22s` `fade-in`).
+  - Script-driven selection (0 random): `BIG_NUMBER` → `VS_SPLIT` → `TIMELINE` → `VERDICT_QUOTE` (`<= 12` words). Never replace slide 1 (`00:00`), max `2` consecutive cards.
+  - Stage 5 (`step_prompts.py`) auto-exports `src/image_prompts_hybrid70_<slug>.txt` so creators only render ~70% Flow images.
+- **Daily Why `9:16` Shorts (`20–25%` Vertical Motion Cards via `apply_hybrid_25_to_short_dir`):**
+  - Supported cleanly at `1080×1920` with the **bottom 24% kept empty** for burned ASS captions, never replacing slide 1 (`00:00` hook), max `1` card consecutive (no 2 cards back-to-back).
